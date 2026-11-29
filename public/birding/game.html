@@ -90,8 +90,8 @@
 } }
 </script>
 <!-- Google Analytics（Scotty Lai 帳號，xarts.games 資源）：看玩家停留多久；遊戲事件用 window.gtag?.('event', …) -->
-<script async src="https://www.googletagmanager.com/gtag/js?id=G-5JJDGLR6Z4"></script>
-<script>window.dataLayer = window.dataLayer || []; function gtag(){dataLayer.push(arguments)} gtag('js', new Date()); gtag('config', 'G-5JJDGLR6Z4')</script>
+<!-- 自己人不算：localhost／自動測試（webdriver、rec=1）／開過 ?noga=1 的瀏覽器都不送 GA（?noga=0 取消） -->
+<script>(function(){var q=location.search,off=null;try{if(/[?&]noga=1/.test(q))localStorage.setItem('xarts_noga','1');if(/[?&]noga=0/.test(q))localStorage.removeItem('xarts_noga');off=localStorage.getItem('xarts_noga')}catch(e){}window.dataLayer=window.dataLayer||[];window.gtag=function(){dataLayer.push(arguments)};if(location.hostname!=='xarts.games'||navigator.webdriver||/[?&]rec=1/.test(q)||off)return;var s=document.createElement('script');s.async=true;s.src='https://www.googletagmanager.com/gtag/js?id=G-5JJDGLR6Z4';document.head.appendChild(s);gtag('js',new Date());gtag('config','G-5JJDGLR6Z4')})()</script>
 </head>
 <body>
 <canvas id="scene"></canvas>
