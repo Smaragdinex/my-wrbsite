@@ -90,6 +90,7 @@ const CATS = [
   [/鴿子|斑鳩|鴿|pigeon|dove|비둘기|ハト/i, /鳩|鴿/],
   [/鴨子|鴨|duck|오리|カモ/i, /鴨|鴛鴦/],
   [/鷺|heron|egret|백로|왜가리|サギ/i, /鷺/],
+  [/燕子|燕|swallow|swift|제비|ツバメ/i, /燕/],   // 2026-11-29 使用者問「有沒有燕子」：園裡沒有家燕，報最像的黑雨燕／燕鴴
   [/鶴|crane|두루미|ツル/i, /鶴/],
   [/水鳥|shorebird|waterbird|물새|水鳥/i, /鷺|鴨|鴴|鷸|琵鷺|鵜鶘|鸕鷀|秧雞|水雞|鶴|鸛/],
 ]
@@ -102,7 +103,7 @@ const ASK_FOCUS = /對焦|快門|光圈|ISO|曝光|模糊|糊掉|focus|shutter|e
 
 // ---------- 鳥的知識（2026-11-27 使用者：「測試老闆 Irene 懂不懂鳥的知識」→ 測 12 題全答成「牠在哪」）----------
 // 答案只從圖鑑資料來（birdinfo 的 intro＋facts，各語言版本）：照問題的主題（吃、巢、公母、叫聲、長相…）挑最對的一句
-const ASK_WHERE = /在哪|哪裡|哪邊|去哪|找|看到|where|find|어디|찾|どこ|探/i
+const ASK_WHERE = /在哪|哪裡|住哪|住在|哪邊|去哪|找|看到|有沒有|where|find|어디|찾|どこ|探/i
 const TOPICS = [
   [/吃|食|抓|獵|捕|魚|蟲|eat|food|feed|hunt|prey|catch|fish|insect|먹|사냥|食べ|狩り|餌/i, /吃|食|抓|獵|捕|啄|吞|踢|踩|夾|魚|蟲|蹴|踏|걷어차|차서|발로|kick|stomp|eat|feed|hunt|prey|catch|fish|insect|먹|사냥|잡|食べ|狩|捕|魚|虫/i],
   [/巢|窩|蛋|繁殖|育雛|寶寶|小鳥|nest|egg|breed|chick|baby|둥지|알|번식|巣|卵|ひな|子育て/i, /巢|窩|蛋|繁殖|育雛|雛|nest|egg|breed|chick|둥지|알|새끼|巣|卵|ひな/i],
@@ -272,7 +273,7 @@ export function createPhone({ world, camera, hud, state, presence, getHour, play
   function facts(b) {
     const p = b.target, d = Math.hypot(p.x - camera.position.x, p.z - camera.position.z)
     const where = birdText(b.def).where, region = L(REGION[regionOf(p.x, p.y, p.z)])
-    return { name: nameOf(b), where, region, loc: PLACE_WORD.test(where) ? where : L({ zh: `${region}的${where}`, en: `${where.toLowerCase()} in ${region}`, ko: `${region} ${where}`, ja: `${region}の${where}` }), dir: relDir(camera, p.x, p.z), dist: roundDist(d), rare: isRare(b.def.id), seen: (state.seen ?? []).includes(b.def.id), ...presence.status(b.def.id, getHour()), here: !b.absent }
+    return { name: nameOf(b), where, region, loc: PLACE_WORD.test(where) ? where : L({ zh: `${region}的${where}`, en: `${where.toLowerCase()} in ${region}`, ko: `${region} ${where}`, ja: `${region}の${where}` }), dir: relDir(camera, p.x, p.z), dist: roundDist(d), rare: isRare(b.def.id), seen: (state.seen ?? []).includes(b.def.id), ...presence.status(b.def.id, getHour()), here: !b.absent, b }
   }
   // f.loc：地點（棲地說明已經有地名就只講它；沒有就「分區＋棲地」）
   const T = {
@@ -315,8 +316,31 @@ export function createPhone({ world, camera, hud, state, presence, getHour, play
   }
   const SHOP = { x: -80, z: 0 }   // 相機行（store.js，公園最西邊）
   const LBL_EN = { '白天': 'during the day', '清晨到白天': 'from early morning through the day', '清晨': 'in the early morning', '晨昏': 'at dawn and dusk', '夜間': 'at night', '黃昏到夜間': 'from dusk into the night', '偶爾過境（上午）': 'in the morning, when it passes through', '偶爾過境（白天）': 'during the day, when it passes through' }
-  let lastBird = null
+  let lastBird = null, lastQ = null
+  // 2026-11-29 使用者：「他沒有記憶。假如我說 那草鴞呢」→ 記住上一題問什麼、問哪隻：
+  //   「那草鴞呢」「草鴞咧」「what about X」只換鳥、照上一題再問一次；「牠吃什麼」「那隻在哪」的代名詞換成上一隻鳥
+  const FOLLOW_PART = /^(那|那麼|那如果是|還有|然後|換|換成|那換|and|whatabout|howabout|그럼|그러면|じゃあ|では)|(呢|咧|勒|啊|嗎|好了|的話|\?|？|は\?|は？|は|는요?|은요?)$/gi
+  const PRONOUN = /(牠|它|他|她|這隻|那隻|這種|那種|這個鳥|那個鳥|\bit\b|\bthat one\b|\bthat bird\b|걔|그 새|その鳥|あの鳥)/i
   function answer(text) {
+    const birds = world.birds.filter((b) => b.def?.id)
+    const b = findBird(text, birds)
+    if (b && lastQ && lastQ.bird && b.def.id !== lastQ.bird.def.id) {
+      const nm = birdText(b.def).name, rest = norm(text).replace(norm(nm), '').replace(FOLLOW_PART, '').replace(FOLLOW_PART, '')
+      if (!rest.length) {   // 只有「那＋鳥名＋呢」：照上一題換鳥
+        const q2 = lastQ.kind === 'fact' ? lastQ.text.split(birdText(lastQ.bird.def).name).join(nm) : nm + '在哪'
+        if (q2.includes(nm)) return answer1(q2)
+      }
+    }
+    if (!b && lastBird && PRONOUN.test(text)) return answer1(text.replace(PRONOUN, birdText(lastBird.def).name))
+    return answer1(text)
+  }
+  function answer1(text) {
+    const a = answer0(text)
+    if (a.f?.b) lastBird = a.f.b
+    if (lastBird && (a.kind === 'fact' || a.kind === 'here' || a.kind === 'later' || a.kind === 'away' || a.kind === 'rec')) lastQ = { kind: a.kind === 'fact' ? 'fact' : 'where', text, bird: lastBird }
+    return a
+  }
+  function answer0(text) {
     const birds = world.birds.filter((b) => b.def?.id)
     const b = findBird(text, birds)
     // 類別（貓頭鷹、老鷹、鴿子…）：挑那一類今天有出來、離玩家最近的那隻
@@ -339,9 +363,9 @@ export function createPhone({ world, camera, hud, state, presence, getHour, play
       const k = birdFact(b, text)
       if (k) { lastBird = b; return { kind: 'fact', text: L(T_FACT)(nameOf(b), k.text, k.topic) } }
     }
-    if (!b && lastBird && /^(要|好|好啊|好喔|好的|嗯|對|要啊|在哪|在哪裡|告訴我|yes|yeah|sure|ok|okay|please|where|네|좋아요?|응|うん|はい|どこ|教えて)$/i.test(norm(text))) return answer(birdText(lastBird.def).name + '在哪')   // 「要」：接著問剛剛那隻在哪
+    if (!b && lastBird && /^(要|好|好啊|好喔|好的|嗯|對|要啊|在哪|在哪裡|告訴我|yes|yeah|sure|ok|okay|please|where|네|좋아요?|응|うん|はい|どこ|教えて)$/i.test(norm(text))) return answer0(birdText(lastBird.def).name + '在哪')   // 「要」：接著問剛剛那隻在哪
     if (b) {
-      const f = facts(b); f.labelEn = LBL_EN[f.label] ?? f.label
+      lastBird = b; const f = facts(b); f.labelEn = LBL_EN[f.label] ?? f.label
       return { kind: f.here ? 'here' : f.today ? 'later' : 'away', f, text: L(f.here ? T.here : f.today ? T.later : T.away)(f) }
     }
     { const gq = GENERAL.find((x) => x.q.test(text)); if (gq) return { kind: 'general', clip: gq.key, text: L(gq.a) } }
@@ -358,6 +382,7 @@ export function createPhone({ world, camera, hud, state, presence, getHour, play
   }
   // AI 老闆（有載入才用）：只換說法。講出來少了鳥名、地名或距離就不用
   async function polish(a) {
+    return a.text   // 2026-11-29 使用者：「跟我說在哪裡 都用預設 不然那個 LLM 很笨」→ 報位置一律照寫好的句子，不給 AI 改
     if (llm.status !== 'ready' || !a.f) return a.text
     if (LANG === 'zh') { await segReady; if (tile(a.text)) return a.text }   // 有 Lucy 錄好的就照原句念，不讓 AI 改字
     const lang = { zh: '繁體中文', en: 'English', ko: '한국어', ja: '日本語' }[LANG]
@@ -500,6 +525,6 @@ export function createPhone({ world, camera, hud, state, presence, getHour, play
     const s = Math.floor((performance.now() - t0) / 1000); tEl.textContent = `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
     if (!busy && !listening && input.hidden && (idle += dt) > 30) hang()   // 30 秒沒講話自動掛斷
   }
-  window.__phone = { answer, ask, homophone, tile: (t) => tile(t), get segReady() { return segReady }, call, hang, regionOf, factsOf: (id) => { const b = world.birds.find((x) => x.def?.id === id); if (!b) return null; const f = facts(b); const bt = birdText(b.def); return { id, ...f, intro: bt.intro, facts: bt.facts } }, ids: () => world.birds.filter((b) => b.def?.id).map((b) => b.def.id), get on() { return on } }
+  window.__phone = { answer, ask, homophone, tile: (t) => tile(t), get segReady() { return segReady }, call, hang, regionOf, factsOf: (id) => { const b = world.birds.find((x) => x.def?.id === id); if (!b) return null; const { b: _b, ...f } = facts(b); const bt = birdText(b.def); return { id, ...f, intro: bt.intro, facts: bt.facts } }, ids: () => world.birds.filter((b) => b.def?.id).map((b) => b.def.id), get on() { return on } }
   return { key, update, call, hang, get on() { return on }, get cursor() { return on && (micAsk || !input.hidden) }, answer, chat }
 }
