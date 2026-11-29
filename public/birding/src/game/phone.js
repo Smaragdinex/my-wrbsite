@@ -97,6 +97,7 @@ const GREET = /^(你好|妳好|您好|哈囉|嗨|喂|安安|早安|午安|晚安
 const ASK_TIME = /幾點|時間|現在.*(早上|晚上|白天)|what time|몇 시|何時/i
 const ASK_SHOP = /店在哪|相機行|回店|回去店|怎麼回|迷路|回家|入口在哪|shop|store|lost|가게|길을 잃|店|迷子/i
 const ASK_MONEY = /賺錢|錢|賣|價錢|多少錢|值錢|money|sell|price|earn|돈|팔|お金|売/i
+const ASK_WEATHER = /天氣|下雨|會不會下|雨停|颳風|晴天|出太陽|weather|rain|sunny|날씨|비 와|天気|雨/i   // 2026-11-29 使用者：「天氣如何 可以知道遊戲當下天氣嗎」
 const ASK_FOCUS = /對焦|快門|光圈|ISO|曝光|模糊|糊掉|focus|shutter|exposure|blur|초점|셔터|ピント|シャッター/i
 
 // ---------- 鳥的知識（2026-11-27 使用者：「測試老闆 Irene 懂不懂鳥的知識」→ 測 12 題全答成「牠在哪」）----------
@@ -129,6 +130,8 @@ function birdFact(b, q) {
   let best = null, bs = -1
   for (const p of pool) {
     let sc = 0; for (const [, has] of want) if (has.test(p.t)) sc += 3
+    // 2026-11-29 「麻雀吃什麼」答成「把羽毛裡的小蟲抖掉」（有「蟲」就算吃）→ 問吃的：真的寫「動作＋食物」的句子再加分
+    if (want.some(([, has]) => has === TOPICS[0][1]) && /(吃|食|啄|抓|捕|吞|撿|找|吸|濾|挖|翻)[^。；]{0,10}(籽|種子|果|穀|花蜜|蚯蚓|魚|蝦|螺|鼠|蛇|蜥蜴|蛙|昆蟲|蟲|碎屑|嫩葉|水草|白蟻|甲蟲)|(籽|種子|果實|花蜜|蚯蚓|魚|昆蟲|老鼠)[^。；]{0,4}(都吃|為食|為主|吃)|^主要吃|^雜食|^最愛吃/.test(p.t)) sc += 4
     const pb = bigrams(p.t); for (const x of qb) if (pb.has(x)) sc += 1
     for (const ch of new Set(qq.replace(STOP, ''))) if (/[\u4e00-\u9fff]/.test(ch) && p.t.includes(ch)) sc += 0.5   // 單字也算（「抓蛇」→「蛇還來不及反應」）
     if (/為什麼|為何|why|왜|なぜ/i.test(q) && /所以|因為|用來|才|方便|就|來自|吃出來|so |because|comes? from|to help|그래서|때문|에서 나와|덕분|ので|から/i.test(p.t)) sc += 1.5   // 問為什麼：有講原因的句子優先
@@ -301,6 +304,12 @@ export function createPhone({ world, camera, hud, state, presence, getHour, play
     shop: { zh: (f) => `相機行在公園最西邊，從你那邊看在${f.dir}，大概 ${f.dist} 公尺。往那個方向走就會看到。`, en: (f) => `The camera shop is at the far west of the park, ${f.dir}, about ${f.dist} meters from you.`, ko: (f) => `카메라 가게는 공원 맨 서쪽이에요. ${f.dir}, 약 ${f.dist}미터예요.`, ja: (f) => `カメラ屋は公園のいちばん西。${f.dir}、だいたい${f.dist}メートルだよ。` },
     money: { zh: () => '拍到好照片拿來店裡賣給我就有錢。鳥拍得大、清楚、沒被擋住、正在做事，像吃東西、飛起來，價錢就高；稀有的鳥更值錢。賣的錢可以換更長的鏡頭。', en: () => "Bring good shots to the shop and I'll buy them. Big, sharp, unblocked, and doing something (eating, taking off) pays more, and rare birds pay the most. Spend it on longer lenses.", ko: () => '좋은 사진을 가게에 팔면 돼요. 크고 선명하고 가려지지 않고, 먹거나 나는 순간이면 더 비싸요. 희귀한 새는 더 비싸요.', ja: () => 'いい写真を店に持ってきたら買い取るよ。大きく、くっきり、隠れてなくて、食べたり飛んだりしてる瞬間は高いし、珍しい鳥はもっと高い。' },
     focus: { zh: () => '鳥放在畫面中間、對焦對到牠的眼睛再按快門。鳥在動的話快門要快，不然會糊；太暗就調高 ISO，但顆粒會變粗。', en: () => "Put the bird in the middle and focus on its eye before you shoot. If it's moving use a fast shutter or it'll blur; if it's dark, raise ISO, but it gets grainy.", ko: () => '새를 화면 가운데 두고 눈에 초점을 맞춘 뒤 찍어요. 움직이면 셔터를 빠르게, 어두우면 ISO를 올리세요.', ja: () => '鳥を真ん中に入れて、目にピントを合わせてから撮ってね。動いてたらシャッターを速く、暗ければISOを上げて。' },
+    // 天氣：照 world.weather.name（sunny 大太陽／clear 晴／cloudy 多雲／rain 雨／storm 雷雨）；zh 跟 Lucy 錄音一字不差
+    weather: {
+      zh: (w) => ({ sunny: '現在大太陽，光線很好，快門可以開快一點，拍飛起來的鳥最適合。', clear: '現在天氣晴朗，很適合出來拍鳥。', cloudy: '現在多雲，光線比較柔和，拍出來的顏色反而很好看。', rain: '現在在下雨，很多鳥會躲起來，可以去濕地找找水鳥，記得顧好相機。', storm: '外面在打雷下大雨，鳥都躲起來了，先找個地方躲雨，等雨停再出去吧。' })[w] ?? '現在天氣晴朗，很適合出來拍鳥。',
+      en: (w) => ({ sunny: "Bright sun right now. Great light, use a fast shutter. Perfect for birds in flight.", clear: "It's clear out, great for birding.", cloudy: "It's cloudy. Softer light, colors actually look nice.", rain: "It's raining. Lots of birds hide, so try the wetlands for waterbirds, and keep your camera dry.", storm: "There's a thunderstorm. Birds are all hiding. Find shelter and head out once it stops." })[w] ?? "It's clear out, great for birding.",
+      ko: (w) => ({ sunny: '지금 햇빛이 쨍해요. 빛이 좋아서 나는 새 찍기 딱 좋아요.', clear: '지금 맑아요. 새 찍기 좋은 날씨예요.', cloudy: '지금 흐려요. 빛이 부드러워서 색이 오히려 예쁘게 나와요.', rain: '지금 비가 와요. 새들이 많이 숨으니까 습지에서 물새를 찾아보세요.', storm: '천둥 치고 비가 많이 와요. 비 그칠 때까지 피해 있다가 나가세요.' })[w] ?? '지금 맑아요.',
+      ja: (w) => ({ sunny: '今は日差しが強いよ。光がいいから、飛んでる鳥を撮るのにぴったり。', clear: '今は晴れてて、鳥撮りにいい天気だよ。', cloudy: '今は曇り。光がやわらかくて、色がきれいに出るよ。', rain: '今は雨。鳥はよく隠れるから、湿地で水鳥を探してみて。カメラは濡らさないでね。', storm: '雷雨だよ。鳥はみんな隠れてるから、雨宿りして止んでから出かけよう。' })[w] ?? '今は晴れてるよ。' },
     hello: { zh: () => '喂，我是 Irene。怎麼了，找不到鳥嗎？', en: () => "Hey, Irene here. What's up, can't find a bird?", ko: () => '여보세요, 아이린이에요. 새를 못 찾겠어요?', ja: () => 'もしもし、アイリーンだよ。どうした、鳥が見つからない？' },
     bye: { zh: () => '好，拍到好照片記得拿來給我看。', en: () => 'Alright. Bring me the good shots.', ko: () => '네, 좋은 사진 찍으면 가져와요.', ja: () => 'はいよ。いい写真が撮れたら持ってきてね。' },
   }
@@ -321,6 +330,7 @@ export function createPhone({ world, camera, hud, state, presence, getHour, play
       if (GREET.test(norm(text)) || GREET.test(text)) return { kind: 'greet', clip: 'greet', text: L(T.greet)() }
       if (ASK_SHOP.test(text)) { const d = Math.hypot(SHOP.x - camera.position.x, SHOP.z - camera.position.z); const f = { dir: relDir(camera, SHOP.x, SHOP.z), dist: roundDist(d) }; return { kind: 'shop', text: d < 15 ? L({ zh: '你就在店門口附近呀，相機行就在這。', en: "You're right by the shop.", ko: '가게 바로 앞이에요.', ja: 'もう店のすぐそばだよ。' }) : L(T.shop)(f) } }
       if (ASK_TIME.test(text)) { const hh = getHour(), hr = Math.round(hh * 2) / 2, h = Math.floor(hr) % 24, m = (hr % 1) ? 30 : 0; /* 只講整點／半點（Lucy 錄好的） */ return { kind: 'time', text: L(T.time)(h, m, hh < 5.5 || hh > 19) } }
+      if (ASK_WEATHER.test(text)) return { kind: 'weather', text: L(T.weather)(world.weather?.name ?? 'clear') }
       if (ASK_MONEY.test(text)) return { kind: 'money', clip: 'money', text: L(T.money)() }
       if (ASK_FOCUS.test(text)) return { kind: 'focus', clip: 'focus', text: L(T.focus)() }
     }
