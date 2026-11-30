@@ -16,6 +16,7 @@ const REGION = {
   delta: { zh: '非洲那邊的奧卡萬戈三角洲', en: 'the Okavango Delta in the Africa area', ko: '아프리카 구역의 오카방고 삼각주', ja: 'アフリカエリアのオカバンゴ・デルタ' },
   savanna: { zh: '非洲稀樹草原', en: 'the African savanna', ko: '아프리카 사바나', ja: 'アフリカのサバンナ' },
   lagoon: { zh: '夕陽潟湖', en: 'Sunset Lagoon', ko: '석양 석호', ja: '夕陽ラグーン' },
+  westcoast: { zh: '西海岸的沙洲潟湖', en: 'the sandbar lagoon on the west coast', ko: '서해안 모래톱 석호', ja: '西海岸の砂州ラグーン' },   // 2026-12-01
   marsh: { zh: '翡翠沼澤', en: 'Emerald Marsh', ko: '에메랄드 습지', ja: 'エメラルド湿地' },
   meadow: { zh: '北邊的大草原', en: 'the big meadow', ko: '큰 초원', ja: '大きな草原' },
   redwoods: { zh: '紅杉巨木林', en: 'the giant redwood forest', ko: '거대 삼나무 숲', ja: 'セコイアの巨木の森' },
@@ -27,8 +28,9 @@ const REGION = {
   midforest: { zh: '山區的森林', en: 'the mountain forest', ko: '산림 지대', ja: '山の森' },
 }
 // 棲地說明（birdinfo 的 where）本身就寫了地名（「翡翠沼澤的紙莎草角落」）→ 不再加分區名稱，免得講兩次、或兩個地名對不上
-const PLACE_WORD = /潟湖|沼澤|草原|三角洲|峽谷|瀑布|花園|荷花|紅杉|高山|山頂|溪|lagoon|marsh|savanna|delta|gorge|waterfall|garden|lotus|redwood|alpine|summit|stream|석호|습지|사바나|삼각주|협곡|폭포|정원|ラグーン|湿地|サバンナ|デルタ|峡谷|滝|庭園/i
+const PLACE_WORD = /海岸|沙洲|潟湖|沼澤|草原|三角洲|峽谷|瀑布|花園|荷花|紅杉|高山|山頂|溪|lagoon|marsh|savanna|delta|gorge|waterfall|garden|lotus|redwood|alpine|summit|stream|석호|습지|사바나|삼각주|협곡|폭포|정원|ラグーン|湿地|サバンナ|デルタ|峡谷|滝|庭園/i
 export function regionOf(x, y, z) {
+  if (x < -88 && z > -268 && z < 268 && !(z < -80 && x > -150)) return 'westcoast'   // 2026-12-01 西海岸（南邊靠夕陽潟湖那段還算潟湖）
   if (savK(x, z) > 0.3) return deltaK(x, z) > 0.3 ? 'delta' : 'savanna'
   { const lb = [['lagoon', LOBES.lagoon], ['marsh', LOBES.wet], ['meadow', LOBES.grass]].map(([k, o]) => [k, Math.hypot((x - o.x) / o.rx, (z - o.z) / o.rz)]).sort((a, b) => a[1] - b[1])[0]
     if (lb[1] < 1.05) return lb[0] }   // 兩塊濕地的橢圓有重疊：取比較近的那塊

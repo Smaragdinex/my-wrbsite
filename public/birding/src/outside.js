@@ -7,7 +7,10 @@
 //   遠山：三層山脊（640、760、880 公尺），自己算空氣透視（不吃場景的霧），顏色跟著日夜
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { TAU, domeRho, inAlpine, alpineHeight, terrainHeight, smoothstep, lerp, LOBES, lobeSweep, DELTA, deltaK, afRidgeAdd } from './layout.js'
+import { TAU, domeRho, inAlpine, alpineHeight, terrainHeight, smoothstep, lerp, LOBES, lobeSweep, DELTA, deltaK, afRidgeAdd, WEST, EAST } from './layout.js'
+// 2026-12-01 西海岸：海岸線（x = WEST.SEA_X）以西整片是海——外面的草地往下沉到海面下、靠海那段是沙灘；樹林、遠山都不放在海上
+const seaDip = (x, y) => x > WEST.SEA_X + 45 ? y : Math.min(y, x > WEST.SEA_X ? EAST.W + 0.15 + (x - WEST.SEA_X) * 0.035 : EAST.W - 0.4 - (WEST.SEA_X - x) * 0.05)
+
 // 2026-11-16 東北稀樹草原外面：草地接成金黃的乾草、樹林帶在那個方向幾乎不長（看出去是一望無際的草原）
 const DCOL = [2.2, 1.35, 1.6]   // 外面的草地貼圖（grassGroundTex，線性約 0.11, 0.21, 0.04）很綠：頂點色要除回去，乘出來才跟園區裡（灰色細節貼圖 × 黃綠頂點色）一樣
 const savOut = (x, z) => smoothstep(2.7, 1.3, lobeSweep(LOBES.sav, x, z))
@@ -96,7 +99,7 @@ export function buildOutside(renderer = null) {
     const n = fbm3(x * 0.006, 0, z * 0.006, 4), n2 = fbm3(x * 0.02 + 5, 0, z * 0.02, 3)
     return smoothstep(15, 220, d) * (4 + 18 * Math.max(0, n + 0.25) + 3 * n2) + smoothstep(3, 25, d) * 0.6 * n2
   }
-  const outY = (i, t, x, z, d) => lerp(lerp(hE[i], hE[(i + 1) % NA], t), 0, smoothstep(0, 40, d)) + hills(x, z, d) + afRidgeAdd(x, z)   // 2026-11-17 紅杉屏障的山脊延伸到柵欄外
+  const outY = (i, t, x, z, d) => seaDip(x, lerp(lerp(hE[i], hE[(i + 1) % NA], t), 0, smoothstep(0, 40, d)) + hills(x, z, d) + afRidgeAdd(x, z))   // 2026-11-17 紅杉屏障的山脊延伸到柵欄外
   {
     const pos = [], col = [], uv = [], idx = [], c = new THREE.Color(), NR = RINGS.length
     for (let i = 0; i < NA; i++) {
@@ -111,6 +114,7 @@ export function buildOutside(renderer = null) {
         { const w = savOut(x, z); if (w > 0) c.lerp(new THREE.Color(2.6 + n * 0.4, 1.05 + n * 0.15, 1.8 + n * 0.3), w) }   // 2026-11-17 同上：草原外面的金黃（除回貼圖的綠）
         // 2026-11-17 使用者（圈起三角洲圍籬外）「外面草地顏色一樣」：三角洲那一側的外面接成跟園區裡一樣的黃綠濕草地（河兩旁也是）
         { const w = savOut(x, z) * deltaK(x, z); if (w > 0) c.lerp(new THREE.Color(DCOL[0] + n * 0.3, DCOL[1] + n * 0.15, DCOL[2] + n * 0.3), w) }
+        { const w = smoothstep(WEST.SEA_X + 32, WEST.SEA_X + 8, x); if (w > 0) c.lerp(new THREE.Color(3.4 + n * 0.4, 2.0 + n * 0.2, 2.4 + n * 0.3), w) }   // 2026-12-01 海邊：沙灘色（除回貼圖的綠）
         col.push(c.r, c.g, c.b)
       }
     }
@@ -159,7 +163,7 @@ for (let k = 0; k < NR - 1; k++) { const a = i * NR + k, b = j * NR + k; idx.pus
       while (acc <= L) { const t = acc / L; posts.push([lerp(x0, x1, t), lerp(z0, z1, t)]); acc += 2.4 }
       acc -= L
     }
-    const gap = (x, z) => x < 0 && Math.abs(z) < ENTRY_W
+    const gap = (x, z) => (x < 0 && Math.abs(z) < ENTRY_W) || x < -88   // 2026-12-01 西海岸那一大片：海、潟湖邊不圍籬笆（水本身就擋住）
     const yAt = (x, z) => { const h = groundH(x, z); return Math.abs(h) < 100 ? h : 0 }
     const M = { bw_post: [], bw_rail_top: [], bw_rail_mid: [] }
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), X = new THREE.Vector3(), Yv = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(), bm = new THREE.Matrix4()
@@ -196,6 +200,7 @@ for (let k = 0; k < NR - 1; k++) { const a = i * NR + k, b = j * NR + k; idx.pus
       const a = rnd() * TAU, d = 30 + Math.pow(rnd(), 0.9) * 260
       const [x, z, y] = place(a, d)
       if (x < -70 && Math.abs(z) < 30 && d < 60) continue   // 相機行門口那一片空著
+      if (x < WEST.SEA_X + 70) continue   // 2026-12-01 西邊是海、沙灘
       if (rnd() > 0.2 + 0.8 * smoothstep(30, 130, d)) continue   // 近的稀稀落落、看得到草地，越遠越密
       // 山區那側（東邊）多針葉樹，花園那側多闊葉樹
       const con = rnd() < 0.1 + 0.8 * smoothstep(-20, 140, x)
@@ -280,6 +285,7 @@ for (let k = 0; k < NR - 1; k++) { const a = i * NR + k, b = j * NR + k; idx.pus
         const a = r2() * TAU, d = 70 + Math.pow(r2(), 0.75) * 230
         const [x, z, y] = place(a, d)
         if (x < -70 && Math.abs(z) < 40 && d < 110) continue   // 相機行門口看出去那片留著草地
+        if (x < WEST.SEA_X + 80) continue   // 2026-12-01 西邊是海
         const patch = fbm3(x * 0.011, 3.3, z * 0.011, 3)
         if (patch < -0.12 + 0.18 * (1 - smoothstep(70, 200, d))) continue
         const R = 10 + r2() * 9, H = 9 + r2() * 8
@@ -363,6 +369,7 @@ for (let k = 0; k < NR - 1; k++) { const a = i * NR + k, b = j * NR + k; idx.pus
         // 2026-11-17 使用者（三角洲往外看，圈起遠山）「背景要再往外移」：東北的三角洲邊界到 620 m，原本固定 560 m 的近山就在公園邊上。
         // 各層至少離「這個方位的公園邊界」近山 450、中山 750、遠山 1150 公尺（西邊邊界近，維持原本半徑）
         const RR = layer === 3 ? edgePoint(a)[2] + 310 : Math.max(R, edgePoint(a)[2] + [450, 750, 1150][layer])
+        ridge = lerp(ridge, -6, smoothstep(-250, -430, cx * RR))   // 2026-12-01 西邊是海：遠山沉到海平面下（看出去是海平線）
         P.push(cx * RR, -80, sz * RR, cx * RR, ridge, sz * RR)   // 山腳拉到 -80（ChatGPT：往下接進雲層 40～80 m）
         AL.push(layer, layer); AV.push(0, 1)
       }

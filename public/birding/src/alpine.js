@@ -11,7 +11,7 @@ import { canopyGeometry, canopyBump, leafify, barkify, leafCardGeometry, leafCar
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { buildSummit } from './summit.js'
 import { WATER_FX } from './waterfx.js'
-import { ALP_WALKS, AS, CABIN, CAMP, ALP, ALP_S, savK, DELTA, deltaK, LOBES, lobeSweep, ALP_STREAM, ALP_STREAMS, RIVER_BRIDGES, bridgeLanterns, ALP_POND, ALP_TRAIL, ALP_BRIDGE, ALP_GRID, ALP_HEIGHTS, ALP_PEAK, BRIDGE_DIM, alpineHeight, alpineTrailDist, alpineStreamDist, alpineStreamS, streamWater, streamLatOff, inAlpine, domeY, domeRho, outerR, addCollider, gardenRho, pathClearAt, terrainHeight, YOSE, FIG_FORCED, eastZone, EAST, wetSD, inLagoon, grassSD } from './layout.js'
+import { ALP_WALKS, AS, CABIN, CAMP, ALP, ALP_S, savK, DELTA, deltaK, LOBES, lobeSweep, ALP_STREAM, ALP_STREAMS, RIVER_BRIDGES, bridgeLanterns, ALP_POND, ALP_TRAIL, ALP_BRIDGE, ALP_GRID, ALP_HEIGHTS, ALP_PEAK, BRIDGE_DIM, alpineHeight, alpineTrailDist, alpineStreamDist, alpineStreamS, streamWater, streamLatOff, inAlpine, domeY, domeRho, outerR, addCollider, gardenRho, pathClearAt, terrainHeight, YOSE, FIG_FORCED, eastZone, EAST, wetSD, inLagoon, grassSD, WEST, westBarX, westH, westWaterSD, westMudSD } from './layout.js'
 import { scatter, parts } from './plants.js'
 import { lampLit, LAMP_U } from './walkway.js'
 import { nearGiant, forestK } from './giants.js'
@@ -273,7 +273,7 @@ function buildInterior(lib, avoid = []) {
     }
     // 只留山區（花園橢圓外、溫室裡）的格子；花園那邊有自己的地面
     const keep = new Uint8Array(nx * nz)
-    for (let k = 0; k < nx * nz; k++) { const x = pos[k * 3], z = pos[k * 3 + 2]; keep[k] = inAlpine(x, z, -1) && (domeRho(x, z) < 1.0 || Math.hypot(x, z) < outerR(x, z) + 1) ? 1 : 0 }   // 2026-11-11 新地塊旁邊的凹口也畫
+    for (let k = 0; k < nx * nz; k++) { const x = pos[k * 3], z = pos[k * 3 + 2]; keep[k] = inAlpine(x, z, -1) && (domeRho(x, z) < 1.0 || Math.hypot(x, z) < outerR(x, z) + 1) && !(x < WEST.X && x < westBarX(z) - 42) ? 1 : 0 }   /* 2026-12-01 沙洲外 42 m 以外的海底不畫（海面不透明） */   // 2026-11-11 新地塊旁邊的凹口也畫
     for (let j = 0; j < nz - 1; j++) for (let i = 0; i < nx - 1; i++) { const a = j * nx + i, b = a + 1, c = a + nx, d = c + 1; if (keep[a] | keep[b] | keep[c] | keep[d]) idx.push(a, c, b, b, c, d) }
     const geo = new THREE.BufferGeometry()
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); geo.setIndex(idx)
@@ -368,6 +368,29 @@ function buildInterior(lib, avoid = []) {
           c.lerp(new THREE.Color().setHSL(0.17 + n * 0.04, 0.34, 0.2 + n * 0.05), ss(6, 2.5, wd) * (1 - tr))   // 岸上的矮草
           c.lerp(mud, Math.max(ss(2.6, 0.5, wd), ss(EAST.W + 0.5, EAST.W + 0.1, y)) * (1 - tr))
           if (inLagoon(x, z)) c.lerp(new THREE.Color().setHSL(0.09 + stone * 0.02, 0.22, 0.27 + stone * 0.06 + n * 0.04), ss(4, 0.5, wd) * 0.75 * (1 - tr))   // 2026-11-11 潟湖：岸邊、沙洲是淺色的鹽灘沙（不是沼澤的深色泥）
+        } else if (ez === 'westc') {
+          // 2026-12-01 西海岸：草地 → 耐鹽草（金黃綠、一叢叢紅色海蓬子）→ 泥灘（深色濕泥）／沙灘（濕沙 → 乾沙）→ 水底
+          const y = pos[k * 3 + 1], r = y - EAST.W, bx = westBarX(z), onBar = Math.abs(x - bx) < 34
+          const sw = westWaterSD(x, z), n1 = fbm2(x * 0.05 + 3, z * 0.05 - 8, 3), n2 = fbm2(x * 0.3, z * 0.3 + 2, 2)
+          const meadow = new THREE.Color().setHSL(0.2 + 0.03 * n1, 0.42, 0.2 + 0.05 * n1)
+          const salt = new THREE.Color().setHSL(0.14 + 0.02 * n1, 0.45, 0.27 + 0.04 * n2)
+          salt.lerp(new THREE.Color().setHSL(0.015, 0.5, 0.24), ss(0.62, 0.74, fbm2(x * 0.12 - 5, z * 0.12 + 3, 2)) * 0.8)   // 海蓬子（紅）
+          const mud = new THREE.Color().setHSL(0.08, 0.16, 0.16 + 0.04 * n2 + 0.03 * n1)   // 濕泥：灰褐（太深像一塊貼上去的巧克力）
+          const sandDry = new THREE.Color().setHSL(0.11, 0.34, 0.5 + 0.06 * n2), sandWet = new THREE.Color().setHSL(0.09, 0.26, 0.3 + 0.04 * n2)
+          const g0 = meadow.clone()
+          if (onBar || x < bx) {   // 沙洲、外海那側：沙灘（低處濕、高處乾），沙丘頂上零星沙丘草
+            g0.copy(sandWet).lerp(sandDry, ss(0.15, 0.7, r)).lerp(new THREE.Color().setHSL(0.17, 0.35, 0.28), ss(1.3, 2.0, r) * ss(0.45, 0.62, n2) * 0.7)
+          } else {
+            const land = Math.max(0, sw), low = sandWet.clone().lerp(mud, ss(30, 6, westMudSD(x, z)))   // 泥灘附近是泥、其他岸邊是濕沙
+            g0.lerp(salt, ss(18, 5, land))                       // 水邊 5～18 m：耐鹽草
+            g0.lerp(low, ss(0.45, 0.16, r))                      // 很低的地方：濕泥／濕沙
+            const I = WEST.island, ie = Math.hypot((x - I.x) / I.rx, (z - I.z) / I.rz)
+            if (ie < 1.5) g0.lerp(sandWet.clone().lerp(sandDry, ss(0.1, 0.45, r) * 0.6), ss(1.5, 1.1, ie))   // 停棲沙洲：沙
+          }
+          if (r < -0.05) g0.lerp(onBar || x < bx ? sandWet : new THREE.Color().setHSL(0.09, 0.2, 0.17), 0.8)   // 水底
+          const td = alpineTrailDist(x, z); g0.lerp(new THREE.Color().setHSL(0.09, 0.3, 0.33 + 0.04 * n2), ss(1.5, 0.8, td))   // 小路：沙土
+          const gr = gardenRho(x, z), gb = 1 - ss(0, GB_OUT, Math.hypot(x, z) * (1 - 1.03 / gr))
+          c.lerp(g0, 1 - Math.max(0, gb))
         }
       }
       col.set([c.r, c.g, c.b], k * 3)
@@ -589,6 +612,13 @@ function buildInterior(lib, avoid = []) {
             lagCol = mix(lagCol, vec3(0.08, 0.1, 0.105), smoothstep(1.7, 2.6, vDepth));
             col = mix(col, lagCol, lagK);
           #endif
+          #ifdef WESTLAG
+            // 2026-12-01 西海岸大潟湖：平靜的藍綠鹹水；南邊接夕陽潟湖那段還是粉色（使用者：潟湖保持粉色），往西、往北漸變成藍綠
+            float pk = smoothstep(-185.0, -105.0, vW.x) * smoothstep(-45.0, -95.0, vW.z);
+            vec3 pinkC = mix(vec3(0.30, 0.14, 0.12), vec3(0.2, 0.15, 0.14), smoothstep(0.4, 1.6, vDepth));
+            vec3 tealC = mix(vec3(0.075, 0.17, 0.15), vec3(0.018, 0.092, 0.10), smoothstep(0.12, 1.2, vDepth));
+            col = mix(tealC, pinkC, pk);
+          #endif
         #endif
         // 2026-11-13 使用者（石橋上往湖看）「兩邊水沒接好、顏色要一樣 這很明顯不同」：
         // 瀑布湖是 yosemite.js 的 poolM（翡翠綠），流出來的河是這支 shader（淺處黃褐），兩片水在湖口對接，顏色硬生生換一塊。
@@ -791,6 +821,30 @@ function buildInterior(lib, avoid = []) {
       wetM.defines = { ...(waterM.defines || {}), LAKE: 1, MIRROR: 1 }
       const wet = new THREE.Mesh(wg, wetM); wet.renderOrder = 2; wet.name = 'eastWetland'; g.add(wet)
       wetMirror.hide.push(wet); g.userData.wetMirror = wetMirror
+    }
+    {   // 2026-12-01 西海岸大潟湖的水面（1.5 m 一格；沒有真倒影，倒映天空）。東邊到 x -76 為止（再過去是上面那片濕地水面）
+      const x0 = -318, x1 = EAST.wetBox[0], z0 = -216, z1 = 254, cs = 1.5, nxw = Math.ceil((x1 - x0) / cs), nzw = Math.ceil((z1 - z0) / cs)
+      const P = [], U = [], D = [], I = []
+      for (let j = 0; j <= nzw; j++) for (let i = 0; i <= nxw; i++) {
+        const x = x0 + i * cs, z = z0 + j * cs, xc = Math.max(x, westBarX(z))   // 西邊貼著沙洲中線（再往西是海面）
+        const dd = EAST.W - alpineHeight(xc, z)
+        P.push(xc, EAST.W, z); U.push(xc * 0.35, z * 0.35); D.push(dd > 0 ? dd * 1.7 + 0.07 : dd)
+      }
+      for (let j = 0; j < nzw; j++) for (let i = 0; i < nxw; i++) {
+        const a = j * (nxw + 1) + i, b = a + 1, c2 = a + nxw + 1, d = c2 + 1
+        if (Math.max(D[a], D[b], D[c2], D[d]) > -0.05) I.push(a, c2, b, b, c2, d)
+      }
+      const n = D.length, wg = new THREE.BufferGeometry()
+      wg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); wg.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2))
+      wg.setAttribute('aDepth', new THREE.Float32BufferAttribute(D, 1)); wg.setAttribute('aSlope', new THREE.Float32BufferAttribute(new Float32Array(n), 1))
+      wg.setAttribute('aFoam', new THREE.Float32BufferAttribute(new Float32Array(n), 1))
+      for (const nm of Object.keys(geo.attributes)) if (!wg.attributes[nm]) wg.setAttribute(nm, new THREE.Float32BufferAttribute(new Float32Array(n * geo.attributes[nm].itemSize), geo.attributes[nm].itemSize))
+      wg.setIndex(I); wg.computeBoundingSphere()
+      const wmir = g.userData.wetMirror   // 跟夕陽潟湖共用同一張倒影（同一個水面高度；兩片水接起來的地方才不會一邊亮一邊暗）
+      const westM = waterM.clone(); westM.uniforms = wmir ? { ...waterM.uniforms, uRefl: wmir.uRefl, uReflMat: wmir.uReflMat, uReflOn: wmir.uReflOn } : waterM.uniforms
+      westM.defines = { ...(waterM.defines || {}), LAKE: 1, WESTLAG: 1, ...(wmir ? { MIRROR: 1 } : {}) }
+      const wm = new THREE.Mesh(wg, westM); wm.renderOrder = 2; wm.name = 'westLagoon'; g.add(wm)
+      if (g.userData.wetMirror) g.userData.wetMirror.hide.push(wm)
     }
     // 溪（2026-11-07 改成階梯式：一個個水潭、潭和潭之間一道跌水，layout.js buildSteps）
     // 沿著溪中線每 0.25 公尺一個斷面；水面高度照沿溪距離查（潭裡平的、跌水往下彎）。
@@ -1905,7 +1959,7 @@ function buildInterior(lib, avoid = []) {
     for (let k = 0; k < 8000 * AK; k++) {
       const x = ALP_S.X0 + rnd() * (ALP_S.X1 - ALP_S.X0), z = -ALP_S.HZ + rnd() * ALP_S.HZ * 2
       if (YOSE.behind(x, z) || YOSE.inArch(x, z, 1.5) || YOSE.inEastLake(x, z, 0.4) || YOSE.inOutlet(x, z, 0.5)) continue
-      { const ez0 = eastZone(x, z); if (ez0 === 'wet' || ez0 === 'hide') continue }   // 濕地、觀察屋旁不放山區的石頭（草原留著零星的）
+      { const ez0 = eastZone(x, z); if (ez0 === 'wet' || ez0 === 'hide' || ez0 === 'westc') continue }   // 濕地、觀察屋旁不放山區的石頭（草原留著零星的）
       if (!inAlpine(x, z, 2) || domeRho(x, z) > 0.95 || (Math.hypot(x - CABIN.x, z - CABIN.z) < CABIN.R + 2.4 || Math.hypot(x - CAMP.x, z - CAMP.z) < CAMP.R + 2.4) || alpineTrailDist(x, z) < 2.2 || bridgeDist(x, z) < 2.5 || nearBird(avoid, x, z, 3, 1.5)) continue
       const h = alpineHeight(x, z), slope = Math.hypot(alpineHeight(x + 1, z) - h, alpineHeight(x, z + 1) - h)
       if (h < ALP_POND.water - 0.2 && Math.hypot(x - ALP_POND.x, z - ALP_POND.z) < ALP_POND.r + 0.5) continue   // 2026-11-10 檢查員：河口挖深後一顆苔石留在湖底、像一團褐色珊瑚 → 湖裡（水深 > 0.2）不放

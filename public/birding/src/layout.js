@@ -24,7 +24,7 @@ export const DECK = { r: 7, x: 0, z: 0, y: 0 }   // 頂端圓形觀景台（2026
 export const STORE = { X0: -75.6, X1: -88.6, HZ: 7.5, H: 5.0, DOOR_W: 3.4 }
 // 高山區（alpine.js）：溫室東半邊、原本花園橢圓外面那一塊。花園的 alpine 步道走到 x≈74 接上山的步道；
 // 入口一小片平地、水池，往東爬升到約 26 公尺的山頂，一條溪從東南高處沿山谷流到水池，步道之字形上山、吊橋過溪谷
-export const ALP = { X0: -90, X1: 620, HZ: 270 }   /* 2026-11-17 再擴：奧卡萬戈三角洲 X1 515→620、HZ 215→270 */   /* 2026-11-16 X1 378→515、HZ 192→215：東北的非洲稀樹草原（LOBES.sav） */
+export const ALP = { X0: -380, X1: 620, HZ: 270 }   /* 2026-11-17 再擴：奧卡萬戈三角洲 X1 515→620、HZ 215→270 */   /* 2026-11-16 X1 378→515、HZ 192→215：東北的非洲稀樹草原（LOBES.sav） */
 // 隨機撒植物（alpine.js）用的範圍維持原本的大小：格子變大以後亂數序列才不會變（不然整片森林重新洗牌）；草原自己的植物在 savanna.js
 export const ALP_S = { X0: -90, X1: 378, HZ: 192 }
 //   /* 2026-11-11 HZ 150→170：西南的潟湖往南到 z -158 */   // 2026-11-11 X0 25→-62：西北的草原那塊在花園北邊（x 到 -56）   // X0 45→25：inAlpine 從 x 30 就開始，以前 30～45 那一小段沒有地形資料（高度 1e9）   // 山區地形格子的範圍（實際能走的是 inAlpine）
@@ -79,7 +79,7 @@ function domeRho0(x, z) {
 // 2026-11-11 使用者：濕地走不過去。潟湖那塊是從東邊 (40,-110) 拉出去的，它的西半邊跟花園北緣之間留了一個凹口：地面有畫、圍籬也在更外面，
 // 但 domeRho 在那裡 > 0.955，被當成園區的牆擋住。再從花園裡面往北拉兩條到潟湖，把凹口整個包進園區
 const LAG_FILL = [[-22, -34], [8, -40]].map((from) => ({ ...LOBES.lagoon, from, r0: 24 }))
-export const domeRho = (x, z) => smin(smin(smin(smin(smin(smin(domeRho0(x, z), lobeSweep(LOBES.grass, x, z), 0.3), lobeSweep(LOBES.wet, x, z), 0.3), lobeSweep(LOBES.lagoon, x, z), 0.3), lobeSweep(LAG_FILL[0], x, z), 0.3), lobeSweep(LAG_FILL[1], x, z), 0.3), lobeSweep(LOBES.sav, x, z), 0.3)
+export const domeRho = (x, z) => smin(smin(smin(smin(smin(smin(smin(domeRho0(x, z), lobeSweep(LOBES.grass, x, z), 0.3), lobeSweep(LOBES.wet, x, z), 0.3), lobeSweep(LOBES.lagoon, x, z), 0.3), lobeSweep(LAG_FILL[0], x, z), 0.3), lobeSweep(LAG_FILL[1], x, z), 0.3), lobeSweep(LOBES.sav, x, z), 0.3), westRho(x, z), 0.3)
 // 同一個方位上「最外面」的邊界半徑（outside.js 的草地從這裡往外鋪）：比它近、但在邊界外的凹口，山區地形網格要自己畫（不然是一個洞）
 const OUTER_N = 1440, outerTab = new Float32Array(OUTER_N).fill(-1)
 export function outerR(x, z) {
@@ -735,6 +735,72 @@ EAST.decks = [
   // 2026-11-12 使用者：兩座單獨的觀賞台（潟湖東北岸的夕陽台、沼澤東岸長滿蘆葦的鶴台）移除；剩下的都是接在棧道上的觀景灣（下面 push 的）
 ]
 export const inLagoon = (x, z) => x < 31
+/* ---------- 2026-12-01 西海岸：七股式沙洲潟湖（docs/expansion/qigu_full_v2.png；使用者：「往外都應該是海、做大一點」） ----------
+   細長的離岸沙洲（三段，中間兩個潮口）隔開外海的浪；沙洲內側是平靜的大潟湖，東南接到夕陽潟湖（保持粉色，往西漸變成藍綠）。
+   潟湖東岸 A6～B10 是泥灘＋分岔潮溝，B7 一間賞鳥屋（從相機店北邊一條小路過去）；W3 第 7 列一座高潮停棲的小沙洲。
+   草地→耐鹽草→泥灘／沙灘→水（使用者：「草地跟海都需要沙灘泥地地形轉變」）。
+   x < WEST.X 的山區格子整個由 westH 算（不跑山區那一大串步道／溪的計算）；x ≥ WEST.X、但在 WEST.water 裡面的（接夕陽潟湖那塊）照 westH 壓低。 */
+export const WEST = {
+  X: -92, SEA_X: -318,
+  // 沙洲中線（z → x），潮口在 z 111、-104（各寬約 22 m）
+  barPts: [[420, -318], [265, -300], [215, -312], [170, -314], [124, -314], [98, -314], [40, -316], [-20, -314], [-70, -312], [-92, -310], [-116, -308], [-160, -306], [-205, -302], [-265, -300], [-420, -318]],
+  inlets: [[111, 11], [-104, 11]], barHW: 18,
+  // 潟湖水面（西邊到沙洲中線，北、南兩頭是陸地；東邊是大陸岸，A6～B10 泥灘那段岸往西退）
+  water: [[-300, 245], [-250, 250], [-200, 250], [-162, 246], [-150, 232], [-148, 180], [-148, 130], [-152, 116], [-175, 112], [-185, 95], [-188, 60], [-186, 20], [-180, 0], [-165, -10], [-150, -15],
+    [-142, -40], [-130, -70], [-110, -88], [-90, -96], [-76, -100], [-73, -112], [-75, -125], [-74, -138], [-62, -146], [-50, -152], [-50, -168], [-56, -186], [-90, -196], [-150, -200], [-210, -205], [-245, -212], [-275, -205],
+    [-296, -170], [-302, -120], [-304, -60], [-304, 0], [-304, 60], [-304, 120], [-303, 180]],
+  mud: [[-150, 112], [-168, 108], [-180, 92], [-184, 58], [-182, 22], [-175, 4], [-160, -6], [-142, -10], [-127, -4], [-119, 14], [-117, 50], [-119, 88], [-127, 104]],   // 東緣在 x -117 左右：跟小路、賞鳥屋之間留一條耐鹽草地
+  creeks: [[[-192, 60], [-172, 63], [-155, 58], [-140, 61], [-126, 69], [-114, 74]], [[-190, 30], [-170, 26], [-152, 20], [-138, 25], [-125, 33]], [[-189, 86], [-170, 90], [-156, 97], [-144, 104]],
+    [[-155, 58], [-149, 45], [-140, 38], [-131, 37]], [[-140, 61], [-133, 50], [-122, 47]], [[-170, 26], [-165, 13], [-155, 4]], [[-152, 20], [-142, 12], [-130, 9]], [[-170, 90], [-160, 80], [-148, 78], [-136, 84]], [[-126, 69], [-118, 60], [-110, 58]], [[-138, 25], [-130, 18], [-120, 18]]],
+  island: { x: -220, z: 70, rx: 18, rz: 7 },
+  hide: [-104, 64],
+  path: [[-84, 11], [-91, 22], [-96, 38], [-99, 52], [-99.6, 62.5]],   // 從相機店北邊到賞鳥屋後門（屋子朝西）
+}
+const westBarX = (z) => { const P = WEST.barPts; for (let i = 0; i < P.length - 1; i++) if (z <= P[i][0] && z >= P[i + 1][0]) return lerp(P[i][1], P[i + 1][1], (P[i][0] - z) / (P[i][0] - P[i + 1][0])); return WEST.SEA_X }
+export { westBarX }
+const westBarK = (z) => { let k = 1; for (const [c, w] of WEST.inlets) k = Math.min(k, smoothstep(w, w + 12, Math.abs(z - c))); return k }   // 潮口那兩段沒有沙洲
+// 西海岸範圍（玩家可以走到的大框）：x -330～-80、z -215～258 的圓角方框
+export function westRho(x, z) { return (Math.abs((x + 190) / 140) ** 6 + Math.abs((z - 22) / 236) ** 6) ** (1 / 6) }   // x -330～-50（東邊跟花園接起來，中間不留凹口）
+export const westIn = (x, z) => x < -60 && x > -400 && z > -268 && z < 268 && (x < WEST.X || sdPoly(WEST.water, x, z) < 6)
+export const westWaterSD = (x, z) => sdPoly(WEST.water, x, z)
+export const westMudSD = (x, z) => sdPoly(WEST.mud, x, z)
+// 地形高度（水面 EAST.W = -0.25）
+export function westH(x, z) {
+  const W = EAST.W, bk = westBarK(z), n = fbm2(x * 0.03 + 5, z * 0.03 - 3, 3)
+  const bx = westBarX(z) + 7 * (fbm2(3.1, z * 0.012, 2) - 0.5), HW = WEST.barHW * (0.7 + 0.6 * fbm2(z * 0.017 + 9, 1.3, 2)), db = Math.abs(x - bx)   // 沙洲：中線微微彎、寬窄不一
+  // 沙洲：中間沙丘（高 1.6～2.5）、兩側沙灘往水裡延伸
+  const dune = db < HW ? W + 0.35 + (1.4 + 1.1 * n + 0.25 * fbm2(x * 0.15, z * 0.15, 2)) * (1 - (db / HW) ** 2) : -99
+  const beachIn = W + 0.35 - (db - HW) * 0.09, beachOut = W + 0.35 - (db - HW) * 0.06
+  const bar = Math.max(dune, db >= HW ? -99 : W + 0.35)
+  if (x < bx) {   // 外海那側
+    const sea = Math.max(W - 5, db < HW ? bar : beachOut)
+    return lerp(Math.max(W - 5, W - 1.4 - (bx - x) * 0.02), sea, bk)
+  }
+  const sw = sdPoly(WEST.water, x, z) + 5 * (fbm2(x * 0.04 - 2, z * 0.04 + 7, 3) - 0.5), sm = sdPoly(WEST.mud, x, z) + 14 * (fbm2(x * 0.025 + 4, z * 0.025, 3) - 0.5)   // 岸線、泥灘邊緣不規則
+  let h
+  if (sw < 0) {   // 潟湖：岸邊淺、往中間最深約 1.2 m
+    h = W + 0.12 - Math.min(1.25, -sw * 0.05) + 0.12 * (n - 0.5)
+  } else {        // 陸地：水邊 0.3 m 高、往內慢慢爬升（40 m 約 1.5 m），一點點起伏
+    const sl = Math.min(sw, Math.max(0, sm))
+    h = W + 0.08 + 0.025 * Math.min(sl, 10) + 0.028 * Math.max(0, Math.min(sl, 48) - 10) + 0.35 * (n - 0.5) * smoothstep(6, 22, sl)   // 水邊 10 m 很緩（濕沙／泥的岸），再往上才是草坡
+  }
+  if (sm < 0) {   // 泥灘：剛好露出水面（W+0.03～0.12），潮溝挖到水面下
+    let mh = W + 0.04 + 0.08 * fbm2(x * 0.08 + 2, z * 0.08, 2) + Math.min(0.1, -sm * 0.003)
+    if (fbm2(x * 0.11 + 7, z * 0.11 - 3, 2) > 0.66) mh = Math.min(mh, W - 0.04)   // 泥灘上一窪窪積水（映著天空）
+    const wx = x + 6 * (fbm2(x * 0.03, z * 0.03 + 4, 2) - 0.5), wz = z + 6 * (fbm2(x * 0.03 + 9, z * 0.03, 2) - 0.5)   // 潮溝彎彎曲曲（座標扭一下再量距離）
+    for (const C of WEST.creeks) { const [dc, ci, ct] = polyDist(wx, wz, C), f = (ci + ct) / (C.length - 1), cw = 3.6 - 2.6 * f; if (dc < cw + 2.5) mh = Math.min(mh, dc < cw ? W - (0.45 - 0.3 * f) * (1 - (dc / cw) ** 2) - 0.04 : lerp(W - 0.02, mh, smoothstep(cw, cw + 2.5, dc))) }
+    h = lerp(h, mh, smoothstep(0, -6, sm))
+  }
+  // 沙洲內側的沙灘蓋在潟湖上
+  h = Math.max(h, lerp(-99, db < HW ? bar : beachIn, bk))
+  // 高潮停棲沙洲
+  { const I = WEST.island, e = Math.hypot((x - I.x) / I.rx, (z - I.z) / I.rz); if (e < 1.6) h = Math.max(h, W + 0.1 + 0.5 * (1 - Math.min(1, e) ** 2) - 0.25 * Math.max(0, e - 1)) }
+  // 賞鳥屋的小路、屋子底下：鋪平
+  { const [dp, pi, pt] = polyDist(x, z, WEST.path); if (dp < 6) { const ph = Math.max(W + 0.4, h); h = lerp(Math.max(ph, W + 0.4), h, smoothstep(1.2, 5, dp)) } }
+  { const dd = Math.hypot(x - WEST.hide[0], z - WEST.hide[1]); if (dd < 5) h = lerp(Math.max(W + 0.55, Math.min(h, W + 0.9)), h, smoothstep(3, 5, dd)) }
+  return h
+}
+export const westTrailD = (x, z) => polyDist(x, z, WEST.path)[0]
 // 觀景台：矩形（w 沿面向的左右、d 前後）；wetland.js 照這個蓋
 export function deckFrame(D) { const a = Math.atan2(D.look[0] - D.x, D.look[1] - D.z); return { a, c: Math.cos(a), s: Math.sin(a) } }
 export function deckAt(x, z) {
@@ -750,6 +816,7 @@ export const grassSD = (x, z) => sdPoly(EAST.grass, x, z) + 9 * (fbm2(x * 0.03 -
 // 東部的分區（植被用）：'wet'＝濕地（水、泥灘、岸邊 6 m 內）、'grass'＝草原；其他 null
 export function eastZone(x, z) {
   const [a, b, c, d] = EAST.wetBox, [e, f, g, h] = EAST.grassBox
+  if (x < WEST.X + 4 || (x < -50 && z > -75 && z < 268) || (x < -40 && z < -80 && z > -215 && sdPoly(WEST.water, x, z) < 4)) return 'westc'   // 2026-12-01 西海岸（山區的樹、石頭、草都不長；alpine.js 另外上色）
   if (savK(x, z) > 0.05) return 'sav'   // 稀樹草原：山區的針葉樹、箭竹、蕨類都不長（savanna.js 自己種）
   if (EAST.hides.some(([hx, hz]) => Math.hypot(x - hx, z - hz) < 6)) return 'hide'
   if (x > a - 8 && x < b + 8 && z > c - 8 && z < d + 8 && wetSD(x, z) < 14) return 'wet'   // 濕地＋整片壓低的岸坡（第一版只到 6 m，觀察屋裡長出兩棵冷杉）
@@ -1211,6 +1278,13 @@ function buildAlpine() {
   }
   for (let j = 0; j < AG.nz; j++) for (let i = 0; i < AG.nx; i++) {
     const x = AG.x0 + i * AG.cell, z = AG.z0 + j * AG.cell, k = j * AG.nx + i
+    if (x < WEST.X) {   // 2026-12-01 西海岸：整格照 westH（花園邊照舊從花園地面接過來）
+      let hw = westH(x, z); const gr = gardenRho(x, z)
+      if (z > -75 && x > -97) hw = lerp(hw, alpBase(x, z), smoothstep(-97, -92, x))   // 跟東邊（照原本規則算的）格子接平
+      if (gr < 1.25) { const ge = gardenEdgeH(x, z); if (Number.isFinite(ge)) hw = lerp(ge, hw, smoothstep(1.0, 1.25, gr)) }
+      aHeight[k] = hw; aTrail[k] = westTrailD(x, z); aStream[k] = 1e9
+      continue
+    }
     let h = alpBase(x, z)
     // 溪谷：V 字形，越靠溪越低（主溪＋2026-11-11 瀑布湖流出來的河，同一套挖法）
     const gk = gorgeK(x, z)
@@ -1357,6 +1431,7 @@ function buildAlpine() {
         if (h < wl + 0.08) h = lerp(wl + 0.08, h, smoothstep(hw + 1.6, hw + 3, dr))
       }
     }
+    if (x < -40 && z < -80 && z > -215) { const sw = sdPoly(WEST.water, x, z); if (sw < 8) h = Math.min(h, lerp(westH(x, z), h, smoothstep(0, 8, sw))) }   // 2026-12-01 夕陽潟湖往西打開，接到新的大潟湖
     aHeight[k] = Number.isFinite(h) ? h : 0   // 2026-11-11 格子往西擴到 x -62 以後包到花園中心 (0,0)：gardenEdgeH 在原點是 NaN（地形網格的外框變 NaN，整片地形被剔除）
   }
 }
@@ -1367,7 +1442,7 @@ const agrid = (arr, x, z) => {
   const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, k = j * AG.nx + i
   return (arr[k] * (1 - u) + arr[k + 1] * u) * (1 - v) + (arr[k + AG.nx] * (1 - u) + arr[k + AG.nx + 1] * u) * v
 }
-export const inAlpine = (x, z, m = 0) => (x > 30 || lobeSweep(LOBES.grass, x, z) < 1.3 || lobeSweep(LOBES.wet, x, z) < 1.3 || lobeSweep(LOBES.lagoon, x, z) < 1.9) && x > ALP.X0 + 1 && gardenRho(x, z) > 1.03 + m / 60 && x < ALP.X1 && Math.abs(z) < ALP.HZ
+export const inAlpine = (x, z, m = 0) => (x > 30 || (x < WEST.X + 2 && z > -268 && z < 268) || (x < -50 && z > -75 && z < 268) || lobeSweep(LOBES.grass, x, z) < 1.3 || lobeSweep(LOBES.wet, x, z) < 1.3 || lobeSweep(LOBES.lagoon, x, z) < 1.9) && x > ALP.X0 + 1 && gardenRho(x, z) > 1.03 + m / 60 && x < ALP.X1 && Math.abs(z) < ALP.HZ
 export const alpineHeight = (x, z) => inAlpine(x, z) ? agrid(aHeight, x, z) : 0
 export const alpineTrailDist = (x, z) => agrid(aTrail, x, z)
 export const alpineStreamDist = (x, z) => agrid(aStream, x, z)
@@ -1633,6 +1708,7 @@ export function addRailSeg(x0, z0, x1, z1, y) { railSegs.push({ x0, z0, x1, z1, 
 // 2026-11-13 使用者：「不要讓玩家過去邊界、那邊有破圖」→ 濕地的水不能走進去（以前從岸邊、木道都能下水走到湖對岸山腳）；
 // 湖對岸（南岸 x>39.5,z<-150、東岸 x>97,z<-80）的岸上也擋——那邊只有木棧道之外的地，沒有路
 function wetBlock(x, z) {
+  if (x < WEST.X + 2 || (x < -40 && z < -80 && z > -215 && sdPoly(WEST.water, x, z) < 3)) return alpineHeight(x, z) < EAST.W + 0.14 && westTrailD(x, z) > 1.3   // 2026-12-01 西海岸：水、泥灘都不能走（小路上可以）
   const [a, b, c, d] = EAST.wetBox
   if (x < a - 10 || x > b + 10 || z < c - 10 || z > d + 10) return false
   if (walkAt(x, z) != null || deckAt(x, z) != null) return false

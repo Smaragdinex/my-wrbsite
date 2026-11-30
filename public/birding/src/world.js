@@ -9,6 +9,7 @@ import { createHalls } from './halls.js'
 import { createShadowCache } from './shadowcache.js'
 import { createCoast } from './coast.js'
 import { buildOutside } from './outside.js'
+import { createWestSea } from './westsea.js'
 import { createWeather } from './weather.js'
 import { wetify } from './structures.js'
 import { elevationOf, climateAt } from './climate.js'
@@ -89,6 +90,7 @@ export async function buildWorld(canvas, { onProgress, extraReserve = [], extraM
   /* 場景 */
   buildDome(scene)
   await loadConiferKit()   // 2026-11-12 立體樹冠的冷杉、鐵杉（180 KB）：公園外的樹林帶也要用，所以最先載
+  createWestSea({ scene, sun })   // 2026-12-01 西海岸的外海
   const outsideG = buildOutside(renderer); scene.add(outsideG)   // 公園外面：圍籬、草地、樹林帶、遠山（2026-11-08 拿掉溫室）
   buildGround(scene)
   const mountain = buildMountain(scene)

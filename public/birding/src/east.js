@@ -6,7 +6,7 @@
 import * as THREE from 'three'
 import { bladeMesh } from './flora.js'
 import { lodRegisterGrass } from './lod.js'
-import { EAST, EAST_DW, EAST_DG, wetSD, grassSD, inLagoon, walkAt, alpineHeight, alpineTrailDist, domeRho, addCollider, smoothstep as ss, ALP_SPURS, wetBoardY, wetBoardEnd, BURROW } from './layout.js'
+import { EAST, EAST_DW, EAST_DG, wetSD, grassSD, inLagoon, walkAt, alpineHeight, alpineTrailDist, domeRho, addCollider, smoothstep as ss, ALP_SPURS, wetBoardY, wetBoardEnd, BURROW, WEST, westBarX, eastZone } from './layout.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { fbm2, mulberry32 } from './noise.js'
 import { scatter } from './plants.js'
@@ -205,6 +205,45 @@ export function buildEast({ avoid = [], lib = null, hideKit = null, walkKit = nu
     }
   }
 
+  /* ---------- 2026-12-01 西海岸：水線一圈紅色海蓬子、往上金黃的鹽地矮草（草地→耐鹽草→泥灘／沙灘），沙洲的沙丘上一叢叢沙丘草，北岸零星幾叢蘆葦 ---------- */
+  {
+    const W = EAST.W
+    let nS = 0, nSam = 0, nD = 0, nR = 0
+    for (let k = 0; k < 520000 && (nS < 6500 || nSam < 3800 || nD < 3200 || nR < 500); k++) {
+      const x = -332 + rnd() * 282, z = -214 + rnd() * 468
+      if (eastZone(x, z) !== 'westc' || !ok(x, z) || Math.hypot(x - WEST.hide[0], z - WEST.hide[1]) < 4.5) continue
+      const y = alpineHeight(x, z), r = y - W, onBar = Math.abs(x - westBarX(z)) < 32
+      const patch = fbm2(x * 0.12 + 9, z * 0.12, 3)
+      if (onBar) {
+        if (r > 0.75 && nD < 3200 && rnd() < 0.55 * ss(0.42, 0.62, patch)) {
+          nD++; c.setHSL(0.15 + rnd() * 0.04, 0.32, 0.3 + rnd() * 0.08)
+          for (let j = 0; j < 8; j++) push('blade', x + (rnd() - 0.5) * 0.5, y - 0.02, z + (rnd() - 0.5) * 0.5, rnd() * TAU, c.clone().multiplyScalar(0.9 + rnd() * 0.2), 0.3 + rnd() * 0.35)
+        }
+        continue
+      }
+      if (r < 0.03) continue   // 水裡、泥灘：光禿（鳥的地方）
+      if (r < 0.34) {
+        if (nSam < 3800 && rnd() < 0.75 * (0.35 + ss(0.35, 0.6, patch))) {
+          nSam++; c.setHSL(0.0 + rnd() * 0.05, 0.55, 0.24 + rnd() * 0.08); if (rnd() < 0.3) c.setHSL(0.12, 0.5, 0.3)
+          for (let j = 0; j < 8; j++) push('low', x + (rnd() - 0.5) * 0.45, y - 0.01, z + (rnd() - 0.5) * 0.45, rnd() * TAU, c.clone().multiplyScalar(0.85 + rnd() * 0.3), 0.08 + rnd() * 0.12)
+        }
+        continue
+      }
+      if (z > 120 && r < 0.6 && nR < 500 && rnd() < 0.6 * ss(0.6, 0.72, patch)) {   // 北岸的蘆葦叢
+        nR++; const H = 1.6 + rnd() * 0.7; c.setHSL(0.18 + rnd() * 0.04, 0.38, 0.27 + rnd() * 0.06)
+        for (let s2 = 0; s2 < 4; s2++) { const sx = x + (rnd() - 0.5) * 0.45, sz = z + (rnd() - 0.5) * 0.45, st = H * (0.8 + rnd() * 0.3), base = y - 0.05
+          push('cane', sx, base, sz, rnd() * TAU, c.clone().multiplyScalar(0.85), st)
+          for (let j = 0; j < 5; j++) push('cane', sx, base + st * (0.25 + j / 5 * 0.55), sz, rnd() * TAU, c.clone().multiplyScalar(0.95 + rnd() * 0.15), -(0.35 + rnd() * 0.2))
+          push('plume', sx, base + st * 0.82, sz, rnd() * TAU, new THREE.Color().setHSL(0.05, 0.3, 0.35), 0.3 + rnd() * 0.1) }
+        continue
+      }
+      if (r < 1.1 && nS < 6500 && rnd() < 0.6) {
+        nS++; c.setHSL(0.11 + rnd() * 0.05, 0.45, 0.29 + rnd() * 0.08)
+        for (let j = 0; j < 6; j++) push('low', x + (rnd() - 0.5) * 0.4, y - 0.01, z + (rnd() - 0.5) * 0.4, rnd() * TAU, c, 0.12 + rnd() * 0.22)
+      }
+    }
+  }
+
   // 切 14 公尺一塊，每塊打亂順序（lod.js 遠的只畫前面一部分）
   const opts = { cane: { width: [0.022, 0.014], cane: true }, plume: { width: [0.009, 0.007] }, tall: { width: [0.012, 0.01] }, blade: { width: [0.008, 0.007] }, low: { width: [0.01, 0.01] }, gmid: { width: [0.022, 0.016] }, glow: { width: [0.03, 0.022], lawn: true } }
   let n = 0
@@ -269,7 +308,8 @@ export function buildEast({ avoid = [], lib = null, hideKit = null, walkKit = nu
 export const HIDES = [
   { name: 'O7', x: EAST.hides[0][0], z: EAST.hides[0][1], look: [318 + EAST_DG[0], 101 + EAST_DG[1]], w: 6, d: 3.2 },
   { name: 'O8', x: EAST.hides[1][0], z: EAST.hides[1][1], look: [336 + EAST_DW[0], -51 + EAST_DW[1]], w: 6, d: 3.2 },
-  { name: 'O9', x: EAST.hides[2][0], z: EAST.hides[2][1], look: [-12, -112], w: 6, d: 3.2 },   // 2026-11-11 夕陽潟湖的觀察屋（北岸，往南看泥灘、沙洲）
+  { name: 'O9', x: EAST.hides[2][0], z: EAST.hides[2][1], look: [-12, -112], w: 6, d: 3.2 },
+  { name: 'O10', x: WEST.hide[0], z: WEST.hide[1], look: [-185, 62], w: 6, d: 3.2 },   // 2026-12-01 西海岸：泥灘東岸，朝西看泥灘、潮溝、高潮停棲沙洲   // 2026-11-11 夕陽潟湖的觀察屋（北岸，往南看泥灘、沙洲）
 ]
 // 2026-11-11 使用者：濕地的木頭都改成 Blender 做的 → 賞鳥屋整間換成 tools/make-hide-kit.py 的模型（倒角的實體木板＋Poly Haven 掃描木紋，
 // 跟木棧道同一份木頭）。原本是 JS 疊方盒子＋畫布畫的木紋。三間同一個模型；碰撞照舊在這裡算
