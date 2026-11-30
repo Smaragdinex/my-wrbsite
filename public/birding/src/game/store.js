@@ -9,6 +9,7 @@ import * as THREE from 'three'
 import { scatter } from '../plants.js'
 import { createDoorSfx } from './door-sfx.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { STORE, addCollider, colliders } from '../layout.js'
@@ -68,9 +69,12 @@ function labelDraw(it, state) {
 
 // 2026-11-28 使用者：「到主畫面後可以先載入相機店」。停在標題畫面時先把店裡的檔案抓進瀏覽器快取（網站快取 10 分鐘），
 // 網址要跟下面 buildStore 用的一模一樣（含 ?v=），按開始後載店就直接從快取拿
+// 2026-11-30 使用者：CC5 版 Irene 設成正式版（tools/cc5-to-glb.py → models/owner-cc5.glb，Draco）；?irene=v6 看舊的第 6 版（owner-rigged.glb）
+const OWNER_V6 = new URLSearchParams(location.search).get('irene') === 'v6'
+const OWNER_URL = OWNER_V6 ? 'models/owner-rigged.glb' : 'models/owner-cc5.glb'
 export function preloadStore() {
   const VER = new URL(import.meta.url).searchParams.get('v') ?? ''
-  const urls = ['models/owner-rigged.glb', ...BODIES.map((b) => `models/camera/body-${b.id}.glb`), ...LENSES.map((l) => `models/camera/lens-${l.id}.glb`), 'models/store-prints.jpg'].map((u) => `${u}?v=${VER}`)
+  const urls = [OWNER_URL, ...BODIES.map((b) => `models/camera/body-${b.id}.glb`), ...LENSES.map((l) => `models/camera/lens-${l.id}.glb`), 'models/store-prints.jpg'].map((u) => `${u}?v=${VER}`)
   // 手上的相機（viewmodel.js）和山頂小屋（summit.js）抓的是不帶 ?v 的同一批檔，也一起先抓
   urls.push('models/store-prints.jpg', 'models/hand-grip3.glb', ...BODIES.map((b) => `models/camera/body-${b.id}.glb`), ...LENSES.map((l) => `models/camera/lens-${l.id}.glb`))
   return Promise.all(urls.map((u) => fetch(u).then((r) => r.arrayBuffer()).catch(() => null)))
@@ -79,7 +83,7 @@ export async function buildStore(scene, state, plantLib, { getSound = () => true
   const VER = new URL(import.meta.url).searchParams.get('v') ?? ''
   const loader = new GLTFLoader()
   const load = (p) => loader.loadAsync(`${p}?v=${VER}`).then((r) => r.scene)
-  const ownerP = loader.loadAsync(`models/owner-rigged.glb?v=${VER}`)
+  const ownerP = new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/')).loadAsync(`${OWNER_URL}?v=${VER}`)
   const gear = await Promise.all([...BODIES.map((b) => `models/camera/body-${b.id}.glb`), ...LENSES.map((l) => `models/camera/lens-${l.id}.glb`)].map(load))
   const gearModel = Object.fromEntries([...BODIES, ...LENSES].map((it, i) => [it.id, gear[i]]))
   // 五稜鏡正面銘牌印上型號（跟手上那台一樣的白字）

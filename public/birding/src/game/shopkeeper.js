@@ -89,7 +89,18 @@ export function createShopkeeper({ gltf, parent, colliders, bounds, home, homeYa
   root.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.frustumCulled = false } })
   // 2026-11-27 使用者「老闆 mesh smooth 一下」：Tripo 減面模型每個面的頂點是分開的（法線各自朝外）→ 一格一格的稜面。
   // 同一個位置的頂點法線取平均（面積加權）＝平滑著色；UV、骨架權重都不動
-  if (new URLSearchParams(location.search).get('smooth') !== '0') root.traverse((o) => { if (o.isMesh) smoothNormals(o.geometry) })   // ?smooth=0：原本的樣子（對照用）
+  // 2026-11-30 CC5 版（Character Creator 5，骨架有 CC_Base_BoneRoot）：法線本來就是平滑的、不用 smoothNormals；
+  // 頭髮／睫毛是透明貼圖片 → alphaTest；眉毛在 CC 是專用 shader 上色，匯出後貼圖是白的 → 染棕色；角膜要透明
+  const isCC = !!root.getObjectByName('CC_Base_BoneRoot')
+  if (isCC) root.traverse((o) => {
+    if (!o.isMesh) return
+    for (const m of [o.material].flat()) {
+      if (/Transparency|Lash|Scalp/.test(m.name)) { m.transparent = false; m.alphaTest = 0.35; m.side = THREE.DoubleSide; m.depthWrite = true }
+      if (/Brows/.test(m.name)) m.color.set(0x4a3426)
+      if (/Cornea/.test(m.name)) { m.transparent = true; m.opacity = 0.08; m.depthWrite = false }
+    }
+  })
+  if (!isCC && new URLSearchParams(location.search).get('smooth') !== '0') root.traverse((o) => { if (o.isMesh) smoothNormals(o.geometry) })   // ?smooth=0：原本的樣子（對照用）
   const box = new THREE.Box3().setFromObject(root, true)
   const s = 1.63 / (box.max.y - box.min.y)   // Irene 身高 163 公分（舊的 Tom 1.7）
   const model = new THREE.Group(); root.scale.setScalar(s); root.position.y = -box.min.y * s; model.add(root)
