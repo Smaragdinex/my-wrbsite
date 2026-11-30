@@ -15,8 +15,11 @@
 import * as THREE from 'three'
 import { t as tr, FONT_SANS } from '../i18n.js'
 
-const CELL = 0.2, SPEED = 1.15, TURN = 5.5, NPC_R = 0.22
-const WALK_CLIP_SPEED = 0.92   // walk 這段動作原本的步伐速度（量腳著地時往後滑的速度），播放速度照實際走的速度調，腳才不會滑
+const CELL = 0.2, TURN = 5.5, NPC_R = 0.22
+let SPEED = 1.15
+let WALK_CLIP_SPEED = 0.92   // walk 這段動作原本的步伐速度（量腳著地時往後滑的速度），播放速度照實際走的速度調，腳才不會滑
+// 2026-12-01 使用者「CC5 的 Irene 邊走會邊往前飄移」：CC5 的 walk 是悠閒慢走，著地的腳只往後 0.364 m/s（Tripo 版 1.02、用 0.92）→
+// 還用 0.92 的話動作只播一半不到的速度，腳跟不上身體＝往前滑。CC5 版用量到的 0.364，平常走路速度也放慢到 0.8（動作不用加速太多、不會像小碎步）
 const NEAR_PLAYER = 1.4, ACCEL = 2.2, DECEL = 2.5
 
 function smoothNormals(g) {
@@ -92,6 +95,8 @@ export function createShopkeeper({ gltf, parent, colliders, bounds, home, homeYa
   // 2026-11-30 CC5 版（Character Creator 5，骨架有 CC_Base_BoneRoot）：法線本來就是平滑的、不用 smoothNormals；
   // 頭髮／睫毛是透明貼圖片 → alphaTest；眉毛在 CC 是專用 shader 上色，匯出後貼圖是白的 → 染棕色；角膜要透明
   const isCC = !!root.getObjectByName('CC_Base_BoneRoot')
+  if (isCC) { WALK_CLIP_SPEED = 0.42; SPEED = 0.8 }   // 量 0.364；實走掃 0.28～0.5，0.42 腳滑最少（0.22 m/s，舊的 0.73）
+  { const q = new URLSearchParams(location.search).get('wcs'); if (q) WALK_CLIP_SPEED = +q }   // 測試：?wcs= 換步伐速度
   if (isCC) root.traverse((o) => {
     if (!o.isMesh) return
     for (const m of [o.material].flat()) {
@@ -114,8 +119,8 @@ export function createShopkeeper({ gltf, parent, colliders, bounds, home, homeYa
   const ONCE = ['greet_01', 'agree', 'wave_goodbye_02', 'look_around']
   let idleLegs = null
   for (const c of gltf.animations) {
-    // 原地走路：髖骨的水平位移拿掉，只留上下起伏（Tripo 的 stay in place 還是會有一點飄）
-    for (const tr of c.tracks) if (/Hips\.position$/.test(tr.name)) for (let i = 0; i < tr.values.length; i += 3) { tr.values[i] = tr.values[0]; tr.values[i + 2] = tr.values[2] }
+    // 原地走路：髖骨（CC5 還有 CC_Base_BoneRoot）的水平位移拿掉，只留上下起伏（Tripo 的 stay in place 還是會有一點飄；CC5 的 talk 整段會飄 55 cm）
+    for (const tr of c.tracks) if (/(Hips|BoneRoot)\.position$/.test(tr.name)) for (let i = 0; i < tr.values.length; i += 3) { tr.values[i] = tr.values[0]; tr.values[i + 2] = tr.values[2] }
     if (c.name === 'idle') idleLegs = mixer.clipAction(new THREE.AnimationClip('idle_legs', c.duration, c.tracks.filter((tr) => LOWER.test(tr.name)).map((tr) => tr.clone())))
     if (ONCE.includes(c.name)) c.tracks = c.tracks.filter((tr) => !LOWER.test(tr.name))
     acts[c.name] = mixer.clipAction(c)
