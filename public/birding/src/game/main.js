@@ -86,15 +86,14 @@ const VER_Q = new URL(import.meta.url).searchParams.get('v') ?? ''   // 主頁�
     // 2026-12-01 使用者：首頁改用靜態圖（game.css 的 title-bg.webp），不再載入 3D 背景（title3d.js 留著不刪）
     if (qs0.has('title3d')) import('./title3d.js').then((m) => m.startTitle3D(pre.querySelector('.sky'), { ver: VER_Q })).then((h) => { if (gone) h.stop(); else { t3 = h; pre.querySelector('.sky').classList.add('live') } }).catch((e) => console.warn('[title3d]', e))
     const onKey = (e) => { if (e.key === 'Escape') show(null) }; addEventListener('keydown', onKey)
-    // 2026-12-01 程式還在下載時就按了 game.html 先畫的「開始遊戲」→ 不用再按一次
-    await new Promise((res) => { if (window.__bootGo) return res(); pre.addEventListener('click', (e) => {
+    await new Promise((res) => pre.addEventListener('click', (e) => {
       const b = e.target.closest('button'); if (!b) return
       if (b.dataset.tier) { pick = b.dataset.tier; savePick(); drawOpts() }
       else if (b.dataset.lang) { if (b.dataset.lang !== LANG) setLang(b.dataset.lang) }
       else if (b.dataset.open) show(b.dataset.open === 'set' ? setEl : hlpEl)
       else if (b.classList.contains('x')) show(null)
       else if (b.classList.contains('go')) res()
-    }) })
+    }))
     removeEventListener('keydown', onKey); savePick()
     gone = true; try { t3?.stop() } catch {}
     pre.hidden = true; pre.innerHTML = ''; loadingEl.hidden = false; fromTitle = true

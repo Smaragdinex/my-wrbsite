@@ -346,13 +346,6 @@ svg.controls image { mix-blend-mode: multiply; }
 #loading .ld { background: rgba(20, 18, 30, 0.42); padding: 22px 30px; border-radius: 18px; color: #fff; backdrop-filter: blur(6px); }
 #loading .ld-pct, #loading .ld-msg, #loading .ld-bird { color: #fff; }
 #loading .ld-track::before { background: rgba(255, 255, 255, 0.35); }
-/* 2026-12-01 程式下載中先畫的標題選單（game.html）：跟 #pre 一樣的左側壓暗；中間的進度框藏起來 */
-#loading.boot { display: block; }
-#loading.boot::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(14, 14, 22, 0.62) 0%, rgba(14, 14, 22, 0.28) 34%, rgba(14, 14, 22, 0) 58%); }
-#loading.boot .ld { display: none; }
-#loading .boot-menu { z-index: 1; }
-#loading .boot-menu .ghost { opacity: 0.55; cursor: default; }
-#loading .boot-menu .go.wait { background: #2f6a48; }
 
 #pre .sky::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(14, 14, 22, 0.62) 0%, rgba(14, 14, 22, 0.28) 34%, rgba(14, 14, 22, 0) 58%); mix-blend-mode: normal; }   /* 2026-12-01 靜態圖本身就是夕陽色，拿掉橘色那層，只留左邊壓暗讓選單看得清楚 */
 #pre .sun, #pre .hill { display: none; }
