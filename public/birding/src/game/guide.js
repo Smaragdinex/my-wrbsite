@@ -6,7 +6,7 @@
 // 還沒拍到的鳥：右頁是剪影，左頁只寫名字和在哪裡，介紹要拍到才解鎖。第一個跨頁是扉頁＋前言（收集進度），第二個跨頁是目錄（左右兩頁）。
 import * as THREE from 'three'
 import { BIRDS } from '../birdinfo.js'
-import { TW, WORLD, PLATES } from '../guidebook.js'
+import { TW, WORLD, PLATES, PLATES_V } from '../guidebook.js'
 import { placeAnimal, MissingModel, ensureModel, modelsFor, modelFailed } from '../birds.js'
 import { VALUE } from './scoring.js'
 import { RARITY } from './judge.js'
@@ -263,7 +263,7 @@ let onPlate = () => {}
 function plateImg(e) {
   if (!e.plate) return null
   let im = plateImgs.get(e.no)
-  if (!im) { im = new Image(); im.onload = () => onPlate(e.no); im.src = `models/guide/plates/${noStr(e)}.jpg`; plateImgs.set(e.no, im) }
+  if (!im) { im = new Image(); im.onload = () => onPlate(e.no); im.src = `models/guide/plates/${noStr(e)}.jpg?v=${PLATES_V}`; plateImgs.set(e.no, im) }
   return im.complete && im.naturalWidth ? im : null
 }
 function refLeft(e, i) {
