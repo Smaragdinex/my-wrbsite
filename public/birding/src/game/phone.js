@@ -98,6 +98,7 @@ const CATS = [
 ]
 const GREET = /^(你好|妳好|您好|哈囉|嗨|喂|安安|早安|午安|晚安|hi|hello|hey|안녕하세요|여보세요|こんにちは|もしもし)|你是誰|妳是誰|你叫什麼|妳叫什麼|自我介紹|who are you|your name|누구|だれ|誰/i
 const ASK_TIME = /幾點|時間|現在.*(早上|晚上|白天)|what time|몇 시|何時/i
+const ASK_ME = /(你|妳|您)(人)?(現在)?(在哪|在哪裡|在哪邊|在什麼地方)|where are you|어디(에)? ?(있어|계세요|있어요)|どこにいる/i
 const ASK_SHOP = /店在哪|相機行|回店|回去店|怎麼回|迷路|回家|入口在哪|shop|store|lost|가게|길을 잃|店|迷子/i
 const ASK_MONEY = /賺錢|錢|賣|價錢|多少錢|值錢|money|sell|price|earn|돈|팔|お金|売/i
 const ASK_WEATHER = /天氣|下雨|會不會下|雨停|颳風|晴天|出太陽|weather|rain|sunny|날씨|비 와|天気|雨/i   // 2026-11-29 使用者：「天氣如何 可以知道遊戲當下天氣嗎」
@@ -354,6 +355,8 @@ export function createPhone({ world, camera, hud, state, presence, getHour, play
     }
     if (!b) {
       if (GREET.test(norm(text)) || GREET.test(text)) return { kind: 'greet', clip: 'greet', text: L(T.greet)() }
+      // 2026-12-01 使用者：問「你在哪裡」沒有錄好的回答（掉到 AI、系統聲音）→ 回答在相機行顧店＋店的方向距離（Lucy 錄好）
+      if (ASK_ME.test(text)) { const d = Math.hypot(SHOP.x - camera.position.x, SHOP.z - camera.position.z); const f = { dir: relDir(camera, SHOP.x, SHOP.z), dist: roundDist(d) }; return { kind: 'shop', text: d < 15 ? L({ zh: '我就在店裡呀，你就在店門口附近，進來找我吧！', en: "I'm in the shop. You're right outside, come on in!", ko: '저 가게 안에 있어요. 바로 앞이니까 들어오세요!', ja: '店の中にいるよ。すぐそばだから入ってきて！' }) : L({ zh: (x) => '我在相機行顧店喔！' + T.shop.zh(x), en: (x) => "I'm minding the camera shop! " + T.shop.en(x), ko: (x) => '카메라 가게 보고 있어요! ' + T.shop.ko(x), ja: (x) => 'カメラ屋で店番してるよ！' + T.shop.ja(x) })(f) } }
       if (ASK_SHOP.test(text)) { const d = Math.hypot(SHOP.x - camera.position.x, SHOP.z - camera.position.z); const f = { dir: relDir(camera, SHOP.x, SHOP.z), dist: roundDist(d) }; return { kind: 'shop', text: d < 15 ? L({ zh: '你就在店門口附近呀，相機行就在這。', en: "You're right by the shop.", ko: '가게 바로 앞이에요.', ja: 'もう店のすぐそばだよ。' }) : L(T.shop)(f) } }
       if (ASK_TIME.test(text)) { const hh = getHour(), hr = Math.round(hh * 2) / 2, h = Math.floor(hr) % 24, m = (hr % 1) ? 30 : 0; /* 只講整點／半點（Lucy 錄好的） */ return { kind: 'time', text: L(T.time)(h, m, hh < 5.5 || hh > 19) } }
       if (ASK_WEATHER.test(text)) return { kind: 'weather', text: L(T.weather)(world.weather?.name ?? 'clear') }

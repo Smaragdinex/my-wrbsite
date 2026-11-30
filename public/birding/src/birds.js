@@ -2721,7 +2721,7 @@ function burrowowl(env) {
     const put = (w, k) => w.p.set(-d[0] * k, -d[1] * k)   // 洞口往裡 k 公尺（負的＝洞口外面）
     const go = (st, t) => { S.st = st; S.e = 0; if (t != null) S.t = t }
     const show = ({ t, dt, w, n, acts, root }) => {
-      S.t -= dt; S.e += dt
+      S.t -= dt; S.e += dt; w.S = S   // w.S：測試腳本看狀態（tools/record/owlstuck.js）
       w.inBurrow = S.st === 'enter' || S.st === 'in' || S.st === 'peek'
       if (w.flee && (S.st === 'out' || S.st === 'emerge')) { go('home'); S.dashing = false }
       if (S.st === 'out' && S.t < 0) go('home')
@@ -2730,7 +2730,10 @@ function burrowowl(env) {
       if (S.st === 'home') {
         const gx = d[0] * 0.05, gz = d[1] * 0.05
         if (!w.goal || Math.hypot(w.goal.x - gx, w.goal.y - gz) > 0.01) { w.goal = new THREE.Vector2(gx, gz); w.want = null }
-        if (Math.hypot(w.p.x - gx, w.p.y - gz) < 0.1) go('enter')
+        const dh = Math.hypot(w.p.x - gx, w.p.y - gz)
+        if (dh < 0.1) { go('enter'); return null }
+        // 兩隻同時要回洞會互相擋（另一隻站在洞口）：離洞口的距離 4 秒都沒更近 → 先在外面站崗，晚點再回
+        if (S.e < dt * 1.5 || dh < S.best - 0.02) { S.best = dh; S.stall = 0 } else if ((S.stall += dt) > 4) { w.goal = null; go('out', rnd(8, 20)) }
         return null
       }
       if (S.st === 'enter') {
@@ -2777,7 +2780,8 @@ function burrowowl(env) {
       return null
     }
     const b = groundTripo(env, { name: 'burrowowl-rig', H: 0.3, h0: 0.86, ...TRIPO, show, reach: 0.25,
-      walk: { radius: 1.5, speed: BASE, turn: 4, center: [d[0] * 1.5, d[1] * 1.5], avoid: (x, z, p) => x * d[0] + z * d[1] < 0.4 || avoid(x, z, p) },
+      // 2026-12-01 使用者截圖「鳥卡住都沒動」：回洞（home）的目的地在洞口 0.05 m，卻被「離洞口 0.4 m 內不能走」擋住 → 停在 0.4 m 線上一直站著。回洞時不擋
+      walk: { radius: 1.5, speed: BASE, turn: 4, center: [d[0] * 1.5, d[1] * 1.5], avoid: (x, z, p) => (S.st !== 'home' && x * d[0] + z * d[1] < 0.4) || avoid(x, z, p) },
       stride: 0.07, swingT: 0.16, lift: 0.02, knee: [0.4, 0.8], focusY: 0.2,
       acts: { look: [5, 2, 5], stand: [3, 2, 4], walk: [2, 99, 99], peck: [1.5, 0.6, 1.1], turn: [1, 99, 99] } })
     b.walker.home = [d[0] * 0.05, d[1] * 0.05]

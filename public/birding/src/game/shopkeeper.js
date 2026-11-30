@@ -155,7 +155,17 @@ export function createShopkeeper({ gltf, parent, colliders, bounds, home, homeYa
   bubble.scale.set(1.28, 0.56, 1); bubble.renderOrder = 20
   parent.add(bubble)
   let bubbleT = 0
+  // 2026-12-01 使用者：店裡講的話也要有聲音 → 中文台詞用 ElevenLabs Lucy 錄好（跟電話同一套 audio/irene/seg/，畫面上的字整句對到一個檔）；
+  // 對不到的句子（商品介紹之類）照舊只冒字
+  let VOICE = null, voiceEl = null
+  fetch('audio/irene/seg/index.json').then((r) => r.ok ? r.json() : null).then((j) => { VOICE = j }).catch(() => {})
+  function voice(text) {
+    const k = VOICE?.[text]; if (k == null) return
+    voiceEl?.pause(); voiceEl = new Audio(`audio/irene/seg/${String(k).padStart(4, '0')}.mp3`); voiceEl.volume = 0.9
+    voiceEl.play().catch(() => {})
+  }
   function say(text, sec = 3.5) {
+    voice(text)
     const g = bc.getContext('2d'), W = bc.width, H = bc.height
     g.clearRect(0, 0, W, H)
     g.font = `bold ${text.length > 40 ? 32 : 40}px ${FONT_SANS}`
