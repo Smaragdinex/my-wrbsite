@@ -1766,11 +1766,19 @@ function ceilingHit(x, z, feet) {
   return false
 }
 // 店裡和通道可以走（牆內縮一個人的寬度）
+// 2026-12-01 使用者「可以穿牆出去」：以前店的三面牆剛好是園區邊界（domeRho）擋人；西海岸擴建後邊界外移，牆不擋了 →
+// 牆本身一圈 0.45 m 的帶子不能進去（玩家半徑），只有東牆接通道的門口留開
+export const storeWallHit = (x, z) => {
+  const out = x > STORE.X1 - 0.45 && x < STORE.X0 + 0.45 && Math.abs(z) < STORE.HZ + 0.45
+  const inn = x > STORE.X1 + 0.45 && x < STORE.X0 - 0.45 && Math.abs(z) < STORE.HZ - 0.45
+  return out && !inn && !(x > STORE.X0 - 0.6 && Math.abs(z) < STORE.DOOR_W - 0.45)
+}
 const inStore = (x, z) => (x < STORE.X0 + 0.1 && x > STORE.X1 + 0.45 && Math.abs(z) < STORE.HZ - 0.45) || (x >= STORE.X0 && x < -70 && Math.abs(z) < STORE.DOOR_W - 0.45)
 export let coastDoors = { a: 1, b: 1 }   // coast.js 每格更新   // alpine.js 每格更新：自動門開了多少（0 關、1 全開）；關著的門擋人
 // ref：拿來判斷「懸崖」的腳底高度。跳起來在空中時傳起跳點（2026-11-09：以前用空中的腳底高度，離地 0.9 公尺以上每一格都算懸崖、
 // 原地也算擋住，player.js 就放行「卡住的人自己走出來」——結果空中完全不擋牆，從小木屋的窗戶、牆都跳得出去）
 export function blocked(x, z, feet, ref = feet) {
+  if (storeWallHit(x, z)) return true   // 相機行四周的牆
   if (inAlpine(x, z, 0.45)) {
     if (domeRho(x, z) > 0.955 && YOSE.summitWalk?.(x, z) == null) return true   // 溫室的牆（山頂湖外圈例外）
     if (railHit(x, z, feet)) return true   // 木道扶手

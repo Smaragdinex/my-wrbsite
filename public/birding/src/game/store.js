@@ -881,15 +881,7 @@ export async function buildStore(scene, state, plantLib, { getSound = () => true
   }
   addCollider(SIGN.x, SIGN.z, 0.45, 2.2)
 
-  /* ---------- 店門口（西側）：購物籃一疊 ---------- */
-  for (let i = 0; i < 5; i++) {
-    const bx = X1 + 0.75, bz = -2.4, y = 0.04 + i * 0.07, bw = 0.46, bd = 0.32, bh = 0.24
-    box('charcoal', bw, 0.015, bd, bx, y, bz)
-    for (const s of [-1, 1]) { box('charcoal', bw, bh, 0.012, bx, y + bh / 2, bz + s * bd / 2); box('charcoal', 0.012, bh, bd, bx + s * bw / 2, y + bh / 2, bz) }
-    box('glow', bw + 0.005, 0.02, 0.014, bx, y + bh - 0.03, bz - bd / 2)
-  }
-  bar('steel', V(X1 + 0.53, 0.04 + 4 * 0.07 + 0.24, -2.4), V(X1 + 0.75, 0.62, -2.4), 0.012); bar('steel', V(X1 + 0.97, 0.04 + 4 * 0.07 + 0.24, -2.4), V(X1 + 0.75, 0.62, -2.4), 0.012)
-  addCollider(X1 + 0.75, -2.4, 0.3, 0.7)
+  // 2026-12-01 使用者：西邊門口旁那一疊（看起來像垃圾桶的購物籃）拿掉——西門已經改成玻璃窗
 
   /* ---------- 天花板設備：空調出風口、灑水頭、偵煙器 ---------- */
   for (const z of [-6.2, 6.2]) { box('dark', X0 - X1 - 2.0, 0.015, 0.12, XM, H - 0.01, z); box('steel', X0 - X1 - 1.9, 0.01, 0.16, XM, H - 0.004, z) }
