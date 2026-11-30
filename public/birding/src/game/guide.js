@@ -6,6 +6,7 @@
 // 還沒拍到的鳥：右頁是剪影，左頁只寫名字和在哪裡，介紹要拍到才解鎖。第一個跨頁是扉頁＋前言（收集進度），第二個跨頁是目錄（左右兩頁）。
 import * as THREE from 'three'
 import { BIRDS } from '../birdinfo.js'
+import { TW, WORLD, PLATES } from '../guidebook.js'
 import { placeAnimal, MissingModel, ensureModel, modelsFor, modelFailed } from '../birds.js'
 import { VALUE } from './scoring.js'
 import { RARITY } from './judge.js'
@@ -115,8 +116,31 @@ function backLink(ctx) {
 // 目錄每一行的位置（畫和點擊判斷共用）
 // 2026-11-10 改成像真的書（ChatGPT 建議）：跨頁 0 是扉頁＋前言，接著目錄跨頁（一頁一欄、每頁最多 35 種，左右兩頁），再來每種鳥一個跨頁
 // 鳥變多時目錄自動加頁（湊成偶數頁，維持完整跨頁）
+// 2026-11-30 使用者「703 種都列出來做成圖鑑；不是台灣的鳥從 704 開始分地區」：
+// 圖鑑的順序改成《2026 臺灣鳥類名錄》1～703，後面接園區裡、但臺灣沒有紀錄的鳥（依地區）。
+// 園區有的鳥（park）照舊：會動的 3D 插圖、要拍到才解鎖；園區沒有的鳥只是參考頁：名錄資料＋一張暫時的插圖（ChatGPT 畫的水彩，models/guide/plates/編號.jpg）
+const sciKey = (s) => s.toLowerCase().split(' ').slice(0, 2).join(' ')
+const ENTRIES = (() => {
+  const bySci = new Map(BIRDS.map((b) => [sciKey(b.sci), b])), byName = new Map(BIRDS.map((b) => [b.name.replace(/^台/, '臺'), b]))
+  const used = new Set(), hasPlate = new Set(PLATES)
+  const out = TW.map(([no, zh, sci, en, fam, famL, st, end, cons]) => {
+    const park = bySci.get(sciKey(sci)) ?? byName.get(zh) ?? null
+    if (park) used.add(park.id)
+    return { no, zh, sci, en, fam, famL, st, end, cons, park, plate: hasPlate.has(no) }
+  })
+  let no = TW.length
+  for (const [region, list] of WORLD) for (const [id, range] of list) {
+    const park = BIRDS.find((b) => b.id === id); if (!park || used.has(id)) continue
+    used.add(id); no++
+    out.push({ no, zh: park.name, sci: park.sci, en: '', region, range, park, plate: hasPlate.has(no) })
+  }
+  for (const park of BIRDS) if (!used.has(park.id)) out.push({ no: ++no, zh: park.name, sci: park.sci, en: '', region: '其他', range: '', park, plate: false })
+  return out
+})()
+const N_ALL = ENTRIES.length
+const noStr = (e) => String(e.no).padStart(3, '0')
 const TOC_PER = 25   // 2026-11-13 使用者：一頁 30 種（35 → 30）；2026-11-15 使用者「一排 30 太擠、很難點下一頁」→ 25
-const TOC_PAGES = Math.max(2, Math.ceil(Math.ceil(BIRDS.length / TOC_PER) / 2) * 2)
+const TOC_PAGES = Math.max(2, Math.ceil(Math.ceil(N_ALL / TOC_PER) / 2) * 2)
 const FRONT = 1 + TOC_PAGES / 2   // 鳥的第一個跨頁
 const TOC_Y0 = 262, TOC_X0 = 74, TOC_X1 = CW - 74
 const tocStep = () => Math.min(40, (CH - 96 - TOC_Y0) / (TOC_PER - 1))
@@ -163,8 +187,8 @@ function birdLeft(b, i, rec, unread) {
     paper(ctx, 'L')
     const X = 86, W = CW - 2 * X - 20
     let y = 120
-    ctx.fillStyle = MUTED; ctx.font = `26px ${SERIF}`; ctx.fillText(`No. ${String(i + 1).padStart(2, '0')}`, X, y)
-    if (unread) newTag(ctx, X + ctx.measureText(`No. ${String(i + 1).padStart(2, '0')}`).width + 16, y, 24)
+    ctx.fillStyle = MUTED; ctx.font = `26px ${SERIF}`; ctx.fillText(`No. ${noStr(ENTRIES[i])}`, X, y)
+    if (unread) newTag(ctx, X + ctx.measureText(`No. ${noStr(ENTRIES[i])}`).width + 16, y, 24)
     if (rec && !CATALOG) stamp(ctx, tr('已記錄'), CW - 190, 118, '#a8442f')
     y += 84
     ctx.fillStyle = INK; ctx.font = `bold 72px ${SERIF}`; ctx.fillText(rec ? b.name : '？？？', X, y, W)   // 沒拍到：名字跟目錄一樣先藏起來，只給在哪裡
@@ -174,8 +198,9 @@ function birdLeft(b, i, rec, unread) {
     y += 34
     ctx.strokeStyle = 'rgba(80,60,30,0.35)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(X, y); ctx.lineTo(X + W, y); ctx.stroke()
     y += 52
-    ctx.font = `26px ${SANS}`; const kw = Math.max(130, ...[tr('棲地'), tr('出沒時間'), tr('稀有度'), tr('收購底價')].map((k) => ctx.measureText(k).width + 22))   // 標題欄寬：其他語言的字比較長
+    ctx.font = `26px ${SANS}`; const kw = Math.max(130, ...[tr('分布'), tr('棲地'), tr('出沒時間'), tr('稀有度'), tr('收購底價')].map((k) => ctx.measureText(k).width + 22))   // 標題欄寬：其他語言的字比較長
     const row = (k, v) => { ctx.font = `26px ${SANS}`; ctx.fillStyle = MUTED; ctx.fillText(k, X, y); ctx.fillStyle = INK; ctx.font = `30px ${SANS}`; ctx.fillText(v, X + kw, y, W - kw); y += 48 }
+    if (ENTRIES[i].region) row(tr('分布'), `${ENTRIES[i].region}：${ENTRIES[i].range}`)
     row(tr('棲地'), b.where)
     row(tr('出沒時間'), tr(activityLabel(b.id)))   // 沒拍到也給：晚上才出來的鳥要讓玩家知道晚上來找
     row(tr('稀有度'), rec ? tr(RARITY[b.id] ?? '普通') : '？')
@@ -224,10 +249,77 @@ function birdRight(b, i, rec, info) {
     ctx.lineWidth = 1; ctx.strokeRect(px - 22, py - 22, pw + 44, ph + 44)
     let y = py + ph + 84
     ctx.textAlign = 'center'
-    ctx.fillStyle = INK; ctx.font = `38px ${SERIF}`; ctx.fillText(`${tr('圖 {n}', { n: i + 1 })}　${rec ? b.name : '？？？'}`, CW / 2, y, CW - 120)
+    ctx.fillStyle = INK; ctx.font = `38px ${SERIF}`; ctx.fillText(`${tr('圖 {n}', { n: ENTRIES[i].no })}　${rec ? b.name : '？？？'}`, CW / 2, y, CW - 120)
     y += 46; ctx.fillStyle = MUTED; ctx.font = `24px ${SANS}`
     if (CATALOG) { ctx.font = `italic 26px Georgia, ${SERIF}`; ctx.fillText(b.sci, CW / 2, y) }
     else ctx.fillText(rec ? tr('拍過 {n} 張・最高 {best} 分', { n: info.n, best: info.best }) : tr('尚未記錄'), CW / 2, y)
+    ctx.textAlign = 'left'
+    pageNo(ctx, birdPageNo(i) + 1, 'R')
+  })
+}
+// 園區沒有的鳥：參考頁（左頁名錄資料、右頁暫時的水彩插圖）
+const plateImgs = new Map()   // 編號 → Image；載完呼叫 onPlate（createGuide 設定：把那一頁的材質丟掉重畫）
+let onPlate = () => {}
+function plateImg(e) {
+  if (!e.plate) return null
+  let im = plateImgs.get(e.no)
+  if (!im) { im = new Image(); im.onload = () => onPlate(e.no); im.src = `models/guide/plates/${noStr(e)}.jpg`; plateImgs.set(e.no, im) }
+  return im.complete && im.naturalWidth ? im : null
+}
+function refLeft(e, i) {
+  return canvasTex((ctx) => {
+    paper(ctx, 'L')
+    const X = 86, W = CW - 2 * X - 20
+    let y = 120
+    ctx.fillStyle = MUTED; ctx.font = `26px ${SERIF}`; ctx.fillText(`No. ${noStr(e)}`, X, y)
+    if (e.end === 1) stamp(ctx, tr('臺灣特有種'), CW - 210, 118, '#5b6e3c')
+    y += 84
+    ctx.fillStyle = INK; ctx.font = `bold 72px ${SERIF}`
+    const nm = LANG === 'zh' || !e.en ? e.zh : e.en
+    ctx.fillText(nm, X, y, W)
+    y += 50
+    ctx.font = `italic 32px Georgia, ${SERIF}`; ctx.fillStyle = MUTED; ctx.fillText(e.sci, X, y, W)
+    if (e.en && nm !== e.en) { y += 40; ctx.font = `26px ${SERIF}`; ctx.fillText(e.en, X, y, W) }
+    y += 34
+    ctx.strokeStyle = 'rgba(80,60,30,0.35)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(X, y); ctx.lineTo(X + W, y); ctx.stroke()
+    y += 52
+    const keys = [tr('科'), tr('在臺灣'), tr('特有性'), tr('保育等級'), tr('分布'), tr('園區')]
+    ctx.font = `26px ${SANS}`; const kw = Math.max(130, ...keys.map((k) => ctx.measureText(k).width + 22))
+    const row = (k, v) => {
+      ctx.font = `26px ${SANS}`; ctx.fillStyle = MUTED; ctx.fillText(k, X, y)
+      ctx.fillStyle = INK; ctx.font = `30px ${SANS}`
+      const ls = wrap(ctx, v, W - kw); ls.forEach((l, n) => { ctx.fillText(l, X + kw, y); y += n < ls.length - 1 ? 42 : 0 }); y += 52
+    }
+    if (e.fam) row(tr('科'), `${e.fam}  ${e.famL}`)
+    if (e.st) row(tr('在臺灣'), e.st)
+    if (e.end) row(tr('特有性'), e.end === 1 ? tr('臺灣特有種') : tr('有臺灣特有亞種'))
+    if (e.cons) row(tr('保育等級'), e.cons)
+    if (e.region) row(tr('分布'), `${e.region}：${e.range}`)
+    row(tr('園區'), e.park ? e.park.where : tr('園區目前還沒有這種鳥'))
+    y += 20
+    ctx.font = `24px ${SANS}`; ctx.fillStyle = MUTED
+    for (const l of wrap(ctx, tr('資料來源：中華民國野鳥學會《2026 臺灣鳥類名錄》。插圖是暫時的示意圖。'), W)) { ctx.fillText(l, X, y); y += 38 }
+    pageNo(ctx, birdPageNo(i), 'L'); backLink(ctx)
+  })
+}
+function refRight(e, i) {
+  return canvasTex((ctx) => {
+    paper(ctx, 'R')
+    const px = PLATE.x * CW, py = (1 - PLATE.y - PLATE.h) * CH, pw = PLATE.w * CW, ph = PLATE.h * CH
+    ctx.strokeStyle = 'rgba(80,60,30,0.45)'; ctx.lineWidth = 2; ctx.strokeRect(px - 14, py - 14, pw + 28, ph + 28)
+    ctx.lineWidth = 1; ctx.strokeRect(px - 22, py - 22, pw + 44, ph + 44)
+    const im = plateImg(e)
+    if (im) {
+      const k = Math.min(pw / im.naturalWidth, ph / im.naturalHeight), w = im.naturalWidth * k, h = im.naturalHeight * k
+      ctx.save(); ctx.globalCompositeOperation = 'multiply'; ctx.drawImage(im, px + (pw - w) / 2, py + (ph - h) / 2, w, h); ctx.restore()
+    } else {
+      ctx.textAlign = 'center'; ctx.font = `italic 30px ${SERIF}`; ctx.fillStyle = 'rgba(45,42,36,0.38)'
+      ctx.fillText(tr('插圖繪製中'), px + pw / 2, py + ph / 2); ctx.textAlign = 'left'
+    }
+    let y = py + ph + 84
+    ctx.textAlign = 'center'
+    ctx.fillStyle = INK; ctx.font = `38px ${SERIF}`; ctx.fillText(`${tr('圖 {n}', { n: e.no })}　${LANG === 'zh' || !e.en ? e.zh : e.en}`, CW / 2, y, CW - 120)
+    y += 46; ctx.fillStyle = MUTED; ctx.font = `italic 26px Georgia, ${SERIF}`; ctx.fillText(e.sci, CW / 2, y, CW - 120)
     ctx.textAlign = 'left'
     pageNo(ctx, birdPageNo(i) + 1, 'R')
   })
@@ -318,7 +410,7 @@ function prefacePage(nRec, nNew) {
     ctx.fillStyle = INK; ctx.font = `600 46px ${SERIF}`; ctx.fillText(tr('前言'), X, 176)
     let y = 252
     ctx.font = `28px ${SERIF}`
-    for (const l of wrap(ctx, tr('這本圖鑑收錄《Birdwatching》園區裡可以遇見的 {m} 種野鳥：每一種都有會動的插圖、在園區的棲地、出沒時間，還有介紹和小知識。', { m: BIRDS.length }), W)) { ctx.fillText(l, X, y); y += 46 }
+    for (const l of wrap(ctx, tr('這本圖鑑收錄臺灣有紀錄的 {t} 種鳥（依《2026 臺灣鳥類名錄》），以及園區裡來自世界各地的 {w} 種鳥。其中 {m} 種可以在《Birdwatching》園區遇見，有會動的插圖、棲地、出沒時間和介紹。', { t: TW.length, w: N_ALL - TW.length, m: BIRDS.length }), W)) { ctx.fillText(l, X, y); y += 46 }
     y += 60
     spaced(ctx, tr('使用方法'), X, y, 18, ACCENT, 'left', 0.25); y += 22
     rule(ctx, X, X + W, y, 0.25, 1); y += 56
@@ -341,7 +433,7 @@ function prefacePage(nRec, nNew) {
     ctx.fillStyle = INK; ctx.font = `600 46px ${SERIF}`; ctx.fillText(tr('前言'), X, 176)
     let y = 252
     ctx.font = `28px ${SERIF}`
-    for (const l of wrap(ctx, tr('這本圖鑑收錄園區裡可以遇見的 {m} 種野鳥。每拍到一種，就會在這裡留下紀錄：插圖、習性，還有你拍下的最好成績。', { m: BIRDS.length }), W)) { ctx.fillText(l, X, y); y += 48 }
+    for (const l of wrap(ctx, tr('這本圖鑑收錄臺灣有紀錄的 {t} 種鳥，以及園區裡來自世界各地的 {w} 種鳥。園區裡可以遇見其中 {m} 種：每拍到一種，就會在這裡留下紀錄。', { t: TW.length, w: N_ALL - TW.length, m: BIRDS.length }), W)) { ctx.fillText(l, X, y); y += 48 }
     y += 46
     spaced(ctx, tr('觀察進度'), X, y, 18, ACCENT, 'left', 0.25); y += 22
     rule(ctx, X, X + W, y, 0.25, 1); y += 84
@@ -370,7 +462,7 @@ function tocPage(p, recs, unread) {
   const side = p % 2 ? 'R' : 'L'
   return canvasTex((ctx) => {
     paper(ctx, side)
-    const a = p * TOC_PER, b = Math.min(BIRDS.length, a + TOC_PER)
+    const a = p * TOC_PER, b = Math.min(N_ALL, a + TOC_PER)
     if (b <= a) {
       // 目錄湊成偶數頁多出來的空白頁：做成圖鑑常見的「觀察筆記」橫線頁（2026-11-13 一頁 30 種之後 80 種只用 3 頁）
       runningHead(ctx, 'NOTES', side)
@@ -382,7 +474,7 @@ function tocPage(p, recs, unread) {
     }
     runningHead(ctx, `CONTENTS · ${ROMAN[p] ?? p + 1}`, side)
     ctx.fillStyle = INK; ctx.font = `600 44px ${SERIF}`; ctx.fillText(tr('目錄'), TOC_X0, 160)
-    if (b > a) { ctx.textAlign = 'right'; ctx.font = `24px ${SERIF}`; ctx.fillStyle = MUTED; ctx.fillText(`${String(a + 1).padStart(2, '0')} — ${String(b).padStart(2, '0')}`, TOC_X1, 160); ctx.textAlign = 'left' }
+    if (b > a) { ctx.textAlign = 'right'; ctx.font = `24px ${SERIF}`; ctx.fillStyle = MUTED; ctx.fillText(`${noStr(ENTRIES[a])} — ${noStr(ENTRIES[b - 1])}`, TOC_X1, 160); ctx.textAlign = 'left' }
     // 表頭
     const CHK = TOC_X1 - 96, NX = TOC_X0 + 52
     spaced(ctx, 'NO.', TOC_X0, 214, 13, MUTED, 'left', 0.2)
@@ -393,20 +485,22 @@ function tocPage(p, recs, unread) {
     const step = tocStep()
     for (let i = a; i < b; i++) {
       const y = TOC_Y0 + (i - a) * step, rec = recs[i]
-      ctx.font = `22px ${SERIF}`; ctx.fillStyle = MUTED; ctx.fillText(String(i + 1).padStart(2, '0'), TOC_X0, y)
-      const name = rec ? BIRDS[i].name : tr('尚未發現'), maxW = CHK - 40 - NX - 60
-      ctx.font = rec ? `28px ${SANS}` : `italic 25px ${SANS}`; ctx.fillStyle = rec ? INK : 'rgba(45,42,36,0.36)'
+      const e = ENTRIES[i], show = rec || !e.park || CATALOG
+      ctx.font = `22px ${SERIF}`; ctx.fillStyle = MUTED; ctx.fillText(noStr(e), TOC_X0, y)
+      const name = !show ? tr('尚未發現') : (e.park ? e.park.name : LANG === "zh" || !e.en ? e.zh : e.en) + (e.region ? `（${e.region}）` : ""), maxW = CHK - 40 - NX - 60
+      ctx.font = show ? `28px ${SANS}` : `italic 25px ${SANS}`; ctx.fillStyle = rec || (e.park && CATALOG) ? INK : show ? 'rgba(45,42,36,0.62)' : 'rgba(45,42,36,0.36)'
       ctx.fillText(name, NX, y, maxW)
       let w = Math.min(maxW, ctx.measureText(name).width)
       if (unread[i]) w += 10 + newTag(ctx, NX + w + 10, y, 22)
       ctx.fillStyle = 'rgba(80,60,30,0.22)'; for (let x = NX + 14 + w; x < CHK - 26; x += 11) ctx.fillRect(x, y - 6, 2, 2)
+      if (e.park && !rec && !CATALOG) { ctx.fillStyle = ACCENT; ctx.beginPath(); ctx.arc(CHK + 10, y - 9, 4, 0, 7); ctx.fill() }   // 園區有、還沒拍到：小綠點
       if (rec) { const cx = CHK; ctx.strokeStyle = ACCENT; ctx.lineWidth = 3; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(cx, y - 9); ctx.lineTo(cx + 7, y - 2); ctx.lineTo(cx + 20, y - 18); ctx.stroke() }
       ctx.font = `22px ${SERIF}`; ctx.fillStyle = MUTED; ctx.textAlign = 'right'; ctx.fillText(String(birdPageNo(i)), TOC_X1, y); ctx.textAlign = 'left'
     }
-    if (b === BIRDS.length) {
+    if (b === N_ALL) {
       // 最後一頁目錄的頁腳：圖例
       ctx.font = `19px ${SANS}`; ctx.fillStyle = MUTED; ctx.textAlign = 'center'
-      const lg = `✓ ${tr('已記錄')}　　NEW ${tr('新紀錄')}`
+      const lg = CATALOG ? `${tr('灰字＝園區目前還沒有這種鳥')}` : `✓ ${tr('已記錄')}　　● ${tr('園區有、還沒拍到')}　　NEW ${tr('新紀錄')}`
       ctx.fillText(lg, CW / 2, CH - 52); ctx.textAlign = 'left'
     }
     pageNo(ctx, p + 1, side)
@@ -609,7 +703,7 @@ export function createGuide({ renderer, getRecords, onClose, onRead = () => {}, 
   }
 
   // 跨頁 0 是扉頁＋前言；1～FRONT-1 是目錄；跨頁 s（FRONT～）是 BIRDS[s - FRONT]
-  const NS = BIRDS.length + FRONT
+  const NS = N_ALL + FRONT
   const TOC_S = 1
   let recs = [], infos = [], unread = []
   const mats = new Map()   // key 'L3' / 'R3' / 'B3'（背面用的左頁）→ 材質
@@ -618,7 +712,7 @@ export function createGuide({ renderer, getRecords, onClose, onRead = () => {}, 
   const dioramas = new Map()
   function refresh() {
     const r = getRecords()
-    infos = BIRDS.map((b) => r[b.id] ?? null); recs = infos.map(Boolean); unread = infos.map((o) => !!o?.unread)
+    infos = ENTRIES.map((e) => (e.park && (r[e.park.id] ?? (CATALOG ? { n: 0, best: 0 } : null))) || null); recs = infos.map(Boolean); unread = infos.map((o) => !!o?.unread)
     for (const m of mats.values()) m.uniforms.map.value.dispose()
     mats.clear()
     for (const [id, d] of dioramas) d.setSilhouette(!r[id])
@@ -627,7 +721,9 @@ export function createGuide({ renderer, getRecords, onClose, onRead = () => {}, 
     if (s === 0) return side === 'L' ? titlePage() : prefacePage(recs.filter(Boolean).length, unread.filter(Boolean).length)
     if (s < FRONT) return tocPage((s - 1) * 2 + (side === 'R' ? 1 : 0), recs, unread)
     const i = s - FRONT
-    return side === 'L' ? birdLeft(BIRDS[i], i, recs[i], unread[i]) : birdRight(BIRDS[i], i, recs[i], infos[i])
+    const e = ENTRIES[i]
+    if (!e.park) return side === 'L' ? refLeft(e, i) : refRight(e, i)
+    return side === 'L' ? birdLeft(e.park, i, recs[i], unread[i]) : birdRight(e.park, i, recs[i], infos[i])
   }
   function mat(kind, s) {
     const k = kind + s
@@ -641,7 +737,7 @@ export function createGuide({ renderer, getRecords, onClose, onRead = () => {}, 
       m.uniforms.plate.value = d.rt.texture; m.uniforms.hasPlate.value = d.ready ? 1 : 0
       m.uniforms.rect.value.set(FRONTIS.x, FRONTIS.y, FRONTIS.w, FRONTIS.h); m.uniforms.fade.value = 0.2
     }
-    if (kind === 'R' && s >= FRONT) {
+    if (kind === 'R' && s >= FRONT && ENTRIES[s - FRONT].park) {
       const d = diorama(s)
       m.uniforms.plate.value = d.rt.texture; m.uniforms.hasPlate.value = d.ready ? 1 : 0
     }
@@ -649,7 +745,8 @@ export function createGuide({ renderer, getRecords, onClose, onRead = () => {}, 
   }
   const dioWait = new Set(), BLANK_D = { rt: { texture: new THREE.Texture() }, ready: false, update() {}, render() {}, setSilhouette() {} }
   function diorama(s) {
-    const b = BIRDS[s - FRONT]
+    const b = ENTRIES[s - FRONT].park
+    if (!b) return BLANK_D
     let d = dioramas.get(b.id)
     if (!d) {
       // 2026-11-11 串流載入：這隻鳥的模型可能還沒載到 → 先回一張空白（hasPlate 0，頁面照常畫文字），背景載完把這一頁的材質丟掉重做
@@ -672,7 +769,7 @@ export function createGuide({ renderer, getRecords, onClose, onRead = () => {}, 
   // 翻到某隻鳥那一頁＝讀過：存檔、目錄重畫（那一頁這次還留著 NEW，下次打開才拿掉）
   function markRead(s) {
     if (s < FRONT || !unread[s - FRONT]) return
-    unread[s - FRONT] = false; onRead(BIRDS[s - FRONT].id)
+    unread[s - FRONT] = false; onRead(ENTRIES[s - FRONT].park.id)
     // 前言（新紀錄數）和目錄（NEW）重畫
     for (let q = 0; q < FRONT; q++) for (const k of (q ? ['L', 'R', 'B'] : ['R']).map((c) => c + q)) { const m = mats.get(k); if (m) { if (k[0] !== 'B') m.uniforms.map.value.dispose(); mats.delete(k) } }
   }
@@ -687,6 +784,8 @@ export function createGuide({ renderer, getRecords, onClose, onRead = () => {}, 
     return frontD
   }
   const warmAround = (s) => { for (const k of [s - 1, s, s + 1, s + 2]) if (k >= FRONT && k < NS) diorama(k) }
+  // 參考頁的插圖載完：那一頁重畫
+  onPlate = (no) => { const s = ENTRIES.findIndex((e) => e.no === no) + FRONT; const m = mats.get('R' + s); if (m) { m.uniforms.map.value.dispose(); mats.delete('R' + s) } }
 
   // 狀態
   const st = { open: false, t: 0, target: 0, spread: 0, flip: null, time: 0 }
@@ -767,7 +866,7 @@ export function createGuide({ renderer, getRecords, onClose, onRead = () => {}, 
     if (st.spread >= 1 && st.spread < FRONT) {
       const p = (st.spread - 1) * 2 + (hit.object === rightPage ? 1 : 0), step = tocStep()
       const r = Math.round((y - TOC_Y0 + 8) / step), i = p * TOC_PER + r
-      if (r >= 0 && r < TOC_PER && i < BIRDS.length && x > TOC_X0 - 10 && x < TOC_X1 + 10) {
+      if (r >= 0 && r < TOC_PER && i < N_ALL && x > TOC_X0 - 10 && x < TOC_X1 + 10) {
         const yc = TOC_Y0 + r * step - 8
         return { to: i + FRONT, key: 'row' + i, page: hit.object, box: [TOC_X0 - 12, yc - step / 2 + 1, TOC_X1 + 12, yc + step / 2 - 1] }
       }
@@ -875,7 +974,7 @@ export function createGuide({ renderer, getRecords, onClose, onRead = () => {}, 
     leftPage.visible = opn > 0.5
     // 看得到的右頁插圖：每格更新鳥的動作、畫到貼圖
     for (const s of new Set(F ? [A, B] : [A])) {
-      if (s < FRONT || (!F && s !== st.spread)) continue
+      if (s < FRONT || (!F && s !== st.spread) || !ENTRIES[s - FRONT].park) continue
       const d = diorama(s)
       if (!d.ready) continue
       d.update(st.time, dt); d.render(renderer)
@@ -883,7 +982,7 @@ export function createGuide({ renderer, getRecords, onClose, onRead = () => {}, 
     }
     // 扉頁的插圖：看得到左頁 0 時也每格畫
     if (FRONTIS_LIVE && A === 0 && opn > 0.3) { const d = frontis(); if (d.ready) { d.update(st.time, dt); d.render(renderer); mat('L', 0).uniforms.hasPlate.value = 1 } }
-    if (st.spread >= FRONT && !F) { const d = diorama(st.spread); if (d.ready) { mat('R', st.spread).uniforms.hasPlate.value = 1 } }
+    if (st.spread >= FRONT && !F && ENTRIES[st.spread - FRONT].park) { const d = diorama(st.spread); if (d.ready) { mat('R', st.spread).uniforms.hasPlate.value = 1 } }
 
     const ac = renderer.autoClear
     renderer.autoClear = false; renderer.clearDepth()
