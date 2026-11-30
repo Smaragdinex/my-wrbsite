@@ -213,17 +213,9 @@ export async function buildStore(scene, state, plantLib, { getSound = () => true
     rect(V(ax, 0.25, az), V(bx, 0.25, bz), V(bx, H, bz), V(ax, H, az))
   }
   curtain(X0, -HZ, X1, -HZ)                       // 南牆：整面玻璃
-  // 西牆（店門口）：玻璃＋中間一組關著的自動門
-  curtain(X1, -HZ, X1, HZ, (x, z) => Math.abs(z) < 1.4)
-  for (const s of [-1, 1]) {
-    const z0 = s * 0.02, z1 = s * 1.2, xd = X1 + 0.1
-    for (const z of [z0, z1]) bar('dark', V(xd, 0.02, z), V(xd, 2.5, z), 0.05, 0.07)
-    bar('dark', V(xd, 0.06, z0), V(xd, 0.06, z1), 0.06, 0.12); bar('dark', V(xd, 2.48, z0), V(xd, 2.48, z1), 0.05)
-    bar('dark', V(xd + 0.07, 0.95, s * 0.12), V(xd + 0.07, 1.6, s * 0.12), 0.03)
-  }
-  box('dark', 0.24, 0.26, 2.6, X1 + 0.12, 2.65, 0)
-  const mat = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.02, 2.4), new THREE.MeshStandardMaterial({ color: 0x2c2f2c, roughness: 0.95 }))
-  mat.position.set(X1 + 1.0, 0.04, 0); g.add(mat)
+  // 西牆：整面玻璃窗（2026-12-01 使用者：打不開的門拿掉、改成玻璃窗——外面就是新的西海岸潟湖）
+  curtain(X1, -HZ, X1, HZ)
+  const mat = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.02, 2.6), new THREE.MeshStandardMaterial({ color: 0x2c2f2c, roughness: 0.95 }))   // 東邊自動門內的腳踏墊用這個材質
   // 東牆（接溫室）：中間開口（通道的人字形），兩邊是植物牆，上面玻璃
   const DW = 4.0, EAVE = 3.4, RIDGE = 4.5
   for (const s of [-1, 1]) {

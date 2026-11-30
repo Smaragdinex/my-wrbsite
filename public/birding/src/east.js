@@ -212,6 +212,7 @@ export function buildEast({ avoid = [], lib = null, hideKit = null, walkKit = nu
     for (let k = 0; k < 520000 && (nS < 6500 || nSam < 3800 || nD < 3200 || nR < 500); k++) {
       const x = -332 + rnd() * 282, z = -214 + rnd() * 468
       if (eastZone(x, z) !== 'westc' || !ok(x, z) || Math.hypot(x - WEST.hide[0], z - WEST.hide[1]) < 4.5) continue
+      if (x > -91 && x < -73 && Math.abs(z) < 9.5) continue   // 相機行裡面、門口不長草
       const y = alpineHeight(x, z), r = y - W, onBar = Math.abs(x - westBarX(z)) < 32
       const patch = fbm2(x * 0.12 + 9, z * 0.12, 3)
       if (onBar) {
