@@ -12,7 +12,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import { STORE, addCollider, colliders } from '../layout.js'
+import { STORE, addCollider, colliders, addStoreBox } from '../layout.js'
 import { BODIES, LENSES } from './camera.js'
 import { createShopkeeper } from './shopkeeper.js'
 
@@ -323,6 +323,7 @@ export async function buildStore(scene, state, plantLib, { getSound = () => true
     const lists = WALL.map(() => [])
     for (const s of [-1, 1]) {
       box('dark', 0.08, 3.6, HZ - DW - 0.6, X0 - 0.06, 2.0, s * (DW + (HZ - DW) / 2))
+      addStoreBox(X0 - 0.4, X0, s * (DW + 0.2), s * HZ)   // 植物牆（葉子往外伸）
       for (let y = 0.45; y < 3.7; y += 0.3) for (let z = DW + 0.45; z < HZ - 0.35; z += 0.32) {
         const k = Math.floor(Math.random() * WALL.length), sc = WALL[k][1] * (0.8 + Math.random() * 0.4)
         lists[k].push({ p: V(X0 - 0.11, y + (Math.random() - 0.5) * 0.14, s * (z + (Math.random() - 0.5) * 0.14)),
@@ -351,6 +352,7 @@ export async function buildStore(scene, state, plantLib, { getSound = () => true
     const soil = new THREE.MeshStandardMaterial({ color: 0x2e241b, roughness: 1 })
     for (const [x0, x1] of [[X0 - 0.6, -79.2], [-84.4, X1 + 0.6]]) {
       box('panel', x0 - x1, 0.55, 0.7, (x0 + x1) / 2, 0.275, -HZ + 0.5)
+      addStoreBox(x1, x0, -HZ + 0.15, -HZ + 0.85)   // 花槽（植物往外長一點）
       const sm = new THREE.Mesh(new THREE.BoxGeometry(x0 - x1 - 0.08, 0.02, 0.62), soil); sm.position.set((x0 + x1) / 2, 0.545, -HZ + 0.5); sm.receiveShadow = true; g.add(sm)
       let k = 0
       for (let x = x1 + 0.22; x < x0 - 0.15; x += 0.22 + Math.random() * 0.1) {   // 兩排交錯、擠一點，花槽才不會稀稀落落
@@ -373,6 +375,7 @@ export async function buildStore(scene, state, plantLib, { getSound = () => true
   box('charcoal', GX0 - GX1, 0.1, cd - 0.04, (GX0 + GX1) / 2, ch - 0.08, cz + 0.02)
   box('charcoal', GX0 - GX1, ch - 0.06, 0.04, (GX0 + GX1) / 2, (ch - 0.06) / 2, cz + cd / 2)
   box('oak', cw + 0.12, 0.06, cd + 0.14, cxm, ch, cz)
+  addStoreBox(cx1 - 0.06, cx0 + 0.06, cz - cd / 2 - 0.07, cz + cd / 2 + 0.07)   // 櫃台
   box('charcoal', cw + 0.04, 0.06, cd + 0.02, cxm, 0.03, cz - 0.01)   // 踢腳內縮的陰影
   for (const [x0, x1] of [[cx0, GX0], [GX1, cx1]]) {
     const n = Math.round((x0 - x1) / 0.07)
@@ -524,6 +527,7 @@ export async function buildStore(scene, state, plantLib, { getSound = () => true
   const SX0 = -79.3, SX1 = -85.9, SB = HZ - 0.32, SD = 0.42, SY0 = 0.95, SY1 = 3.35, COLS = 8, ROWS = 4
   const cwid = (SX0 - SX1) / COLS, chgt = (SY1 - SY0) / ROWS, sfz = SB - SD   // sfz：格櫃正面
   box('glow', SX0 - SX1, SY1 - SY0, 0.02, (SX0 + SX1) / 2, (SY0 + SY1) / 2, SB - 0.01)
+  addStoreBox(SX1 - 0.05, SX0 + 0.05, SB - SD - 0.04, SB)   // 燈箱格櫃＋抽屜櫃
   for (let i = 0; i <= COLS; i++) box('walnut', 0.045, SY1 - SY0 + 0.045, SD, SX0 - i * cwid, (SY0 + SY1) / 2, SB - SD / 2)
   for (let j = 0; j <= ROWS; j++) box('walnut', SX0 - SX1 + 0.045, 0.045, SD, (SX0 + SX1) / 2, SY0 + j * chgt, SB - SD / 2)
   box('walnut', SX0 - SX1 + 0.1, SY0 - 0.02, SD + 0.04, (SX0 + SX1) / 2, (SY0 - 0.02) / 2, SB - SD / 2 - 0.02)   // 下面的抽屜櫃
@@ -612,7 +616,7 @@ export async function buildStore(scene, state, plantLib, { getSound = () => true
   }
   // 一支腳朝牆、兩支朝前（看起來最穩的擺法）；間隔 0.65、腳半徑 0.28 → 隔壁兩支腳尖至少差 17 公分
   tripod(-86.65, HZ - 0.9, 1.4, Math.PI / 2); tripod(-87.3, HZ - 0.9, 1.18, Math.PI / 2); tripod(-87.95, HZ - 0.9, 1.5, Math.PI / 2)
-  addCollider(-87.3, HZ - 0.85, 1.0, 1.5)
+  addCollider(-87.3, HZ - 0.85, 1.0, 1.5); addStoreBox(-88.3, -86.3, HZ - 1.3, HZ - 0.4)   // 三腳架展示台
 
   /* ---------- 東北角：相機包櫃 ---------- */
   box('walnut', 2.9, 0.04, 0.45, -77.6, 0.5, HZ - 0.55); box('walnut', 2.9, 0.04, 0.45, -77.6, 1.25, HZ - 0.55)
@@ -699,7 +703,7 @@ export async function buildStore(scene, state, plantLib, { getSound = () => true
       [sling, 0x4a4d4f, -76.6, 1.27, 0.28, 0.2, 0.12, 0.1], [backpack, 0x55603f, -77.33, 1.27, 0.3, 0.45, 0.19, -0.08], [messenger, 0x2f3b4c, -78.25, 1.27, 0.44, 0.32, 0.17, 0.08]]
       .forEach(([mk, c, x, y, w, h, d, ry]) => { const b = mk(c, w, h, d); b.position.set(x, y, Z); b.rotation.y = ry; g.add(b) })
   }
-  addCollider(-77.6, HZ - 0.55, 0.7, 1.5); addCollider(-78.4, HZ - 0.55, 0.7, 1.5)
+  addCollider(-77.6, HZ - 0.55, 0.7, 1.5); addCollider(-78.4, HZ - 0.55, 0.7, 1.5); addStoreBox(-79.1, -76.1, HZ - 0.8, HZ - 0.3)   // 相機包櫃
 
   /* ---------- 天花板軌道燈 ---------- */
   // 照真的三迴路軌道燈做：黑色鋁軌（底下一條槽、兩端端蓋、一端有供電盒）；燈具＝轉接盒＋短桿＋U 形支架＋
@@ -858,6 +862,7 @@ export async function buildStore(scene, state, plantLib, { getSound = () => true
   { const m = showModel('b1'); m.rotation.y = 0.4; m.position.set(AX1 + 0.7, 0.85, AZ + 0.27); g.add(m) }
   { const m = showModel('l2'); m.rotation.x = Math.PI / 2; m.position.set(AX1 + 1.15, 0.78, AZ + 0.3); g.add(m) }
   for (let x = AX0 - 0.3; x > AX1; x -= 0.75) addCollider(x, AZ + 0.25, 0.4, 3)
+  addStoreBox(AX1 - 0.05, AX0 + 0.05, AZ, AZ + 0.55)   // 配件牆＋檯面
 
   /* ---------- 門口附近：直立數位看板，輪播鳥照（每 6 秒換一張） ---------- */
   const SIGN = { x: X0 - 1.1, z: -3.3 }
@@ -879,7 +884,7 @@ export async function buildStore(scene, state, plantLib, { getSound = () => true
     for (let i = 0; i < 4; i++) { x.fillStyle = i === k ? '#fff' : '#4a524d'; x.beginPath(); x.arc(w - 96 + i * 20, 39, 5, 0, 7); x.fill() }
     scrT.needsUpdate = true
   }
-  addCollider(SIGN.x, SIGN.z, 0.45, 2.2)
+  addCollider(SIGN.x, SIGN.z, 0.45, 2.2); addStoreBox(SIGN.x - 0.25, SIGN.x + 0.25, SIGN.z - 0.45, SIGN.z + 0.45)   // 立牌
 
   // 2026-12-01 使用者：西邊門口旁那一疊（看起來像垃圾桶的購物籃）拿掉——西門已經改成玻璃窗
 
@@ -918,7 +923,7 @@ export async function buildStore(scene, state, plantLib, { getSound = () => true
     const card = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.15), new THREE.MeshStandardMaterial({ map: t, roughness: 0.6 }))
     card.position.set(x, 0.99, z + 0.36); card.rotation.x = -0.55; g.add(card)   // 下緣（中心往下 0.064）要靠在前面那條擋邊上（頂 0.922），太低最下面那行規格會被台面吃掉
     box('charcoal', 0.42, 0.012, 0.06, x, 0.916, z + 0.38)
-    addCollider(x, z, 0.48, 1.5)
+    addCollider(x, z, 0.48, 1.5); { const hw = Math.max(0.35, cw / 2); addStoreBox(x - hw, x + hw, z - 0.04 - Math.max(0.42, cw / 2), z + 0.44) }   // 展示島（台面＋玻璃罩）
     const pitch = state.owned.includes(it.id) ? tr('{name}你已經有了，用得還順手嗎？', { name: it.name }) : tr(kind === 'lens' ? '這支{name}，{spec}，按 E 可以看詳細！' : '這台{name}，{spec}，按 E 可以看詳細！', { name: it.name, spec: spec(it) })
     items.push({ ...it, kind, pitch, pos: V(x, 1.1, z), tex: t, draw: () => { labelDraw({ ...it, spec: spec(it) }, state)(t.image.getContext('2d'), 512, 192); t.needsUpdate = true } })
   }

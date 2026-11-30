@@ -246,7 +246,9 @@ function buildHeights() {
       const rho = gardenRho(x, z)
       const low = 0.45 * fbm2(x * 0.035 + 3, z * 0.035 - 1, 3)
       // 靠牆隆起的種植坡，讓視線有層次
-      const berm = smoothstep(0.7, 0.93, rho) * (1.8 + 1.6 * fbm2(x * 0.06, z * 0.06, 3))
+      // 2026-12-01 使用者「草地跟新地方要平順的斜坡，不要突然很高馬上很低」：西邊（朝西海岸、相機行那側）的種植坡壓到 3 成，
+      // 以前 1.3～2 m 的土堤夾在花園（0）跟海岸（0）中間，走過去一上一下
+      const berm = smoothstep(0.7, 0.93, rho) * (1.8 + 1.6 * fbm2(x * 0.06, z * 0.06, 3)) * lerp(1, 0.3, smoothstep(-30, -55, x))
       const knolls = 1.2 * Math.max(0, fbm2(x * 0.05 + 9, z * 0.05 + 4, 3)) * smoothstep(0.35, 0.6, rho)
       let h = low + berm + knolls
       // 步道兩側攤平
@@ -1708,7 +1710,7 @@ export function addRailSeg(x0, z0, x1, z1, y) { railSegs.push({ x0, z0, x1, z1, 
 // 2026-11-13 使用者：「不要讓玩家過去邊界、那邊有破圖」→ 濕地的水不能走進去（以前從岸邊、木道都能下水走到湖對岸山腳）；
 // 湖對岸（南岸 x>39.5,z<-150、東岸 x>97,z<-80）的岸上也擋——那邊只有木棧道之外的地，沒有路
 function wetBlock(x, z) {
-  if (x < WEST.X + 2 || (x < -40 && z < -80 && z > -215 && sdPoly(WEST.water, x, z) < 3)) return alpineHeight(x, z) < EAST.W + 0.14 && westTrailD(x, z) > 1.3   // 2026-12-01 西海岸：水、泥灘都不能走（小路上可以）
+  if (x < WEST.X + 2 || (x < -40 && z < -80 && z > -215 && sdPoly(WEST.water, x, z) < 3)) return alpineHeight(x, z) < EAST.W - 0.15 && westTrailD(x, z) > 1.3   // 2026-12-01 西海岸：水深超過 15 公分才擋（使用者：泥灘、沙灘要能走，不要空氣牆）；小路上都可以
   const [a, b, c, d] = EAST.wetBox
   if (x < a - 10 || x > b + 10 || z < c - 10 || z > d + 10) return false
   if (walkAt(x, z) != null || deckAt(x, z) != null) return false
@@ -1773,14 +1775,21 @@ export const storeWallHit = (x, z) => {
   const inn = x > STORE.X1 + 0.45 && x < STORE.X0 - 0.45 && Math.abs(z) < STORE.HZ - 0.45
   return out && !inn && !(x > STORE.X0 - 0.6 && Math.abs(z) < STORE.DOOR_W - 0.45)
 }
+// 2026-12-01 使用者「相機行裡面櫃子、花都需要碰撞」：店裡的家具照實際大小登記成長方形（store.js 擺的時候加），玩家半徑外擴
+export const storeBoxes = []
+export const addStoreBox = (x0, x1, z0, z1, top = 3) => storeBoxes.push({ x0: Math.min(x0, x1), x1: Math.max(x0, x1), z0: Math.min(z0, z1), z1: Math.max(z0, z1), top })
+const storeBoxHit = (x, z, feet) => { for (const b of storeBoxes) if (feet < b.top && x > b.x0 - PLAYER_R && x < b.x1 + PLAYER_R && z > b.z0 - PLAYER_R && z < b.z1 + PLAYER_R) return true; return false }
 const inStore = (x, z) => (x < STORE.X0 + 0.1 && x > STORE.X1 + 0.45 && Math.abs(z) < STORE.HZ - 0.45) || (x >= STORE.X0 && x < -70 && Math.abs(z) < STORE.DOOR_W - 0.45)
 export let coastDoors = { a: 1, b: 1 }   // coast.js 每格更新   // alpine.js 每格更新：自動門開了多少（0 關、1 全開）；關著的門擋人
 // ref：拿來判斷「懸崖」的腳底高度。跳起來在空中時傳起跳點（2026-11-09：以前用空中的腳底高度，離地 0.9 公尺以上每一格都算懸崖、
 // 原地也算擋住，player.js 就放行「卡住的人自己走出來」——結果空中完全不擋牆，從小木屋的窗戶、牆都跳得出去）
 export function blocked(x, z, feet, ref = feet) {
-  if (storeWallHit(x, z)) return true   // 相機行四周的牆
+  if (storeWallHit(x, z) || storeBoxHit(x, z, feet)) return true   // 相機行四周的牆、店裡的家具
   if (inAlpine(x, z, 0.45)) {
-    if (domeRho(x, z) > 0.955 && YOSE.summitWalk?.(x, z) == null) return true   // 溫室的牆（山頂湖外圈例外）
+    // 2026-12-01 使用者「地圖擴大有些地方要可以過，不要空氣牆」：西邊（x < -30）不再用舊的園區邊界（domeRho），
+    // 有畫地形的地方都能走（跟 alpine.js 畫地形的條件一樣，邊緣留 1 m），海、深水由下面的水深擋
+    if (x < -30) { if (Math.abs(z) > ALP.HZ - 6 || !(domeRho(x, z) < 0.985 || Math.hypot(x, z) < outerR(x, z) - 0.5)) return true }
+    else if (domeRho(x, z) > 0.955 && YOSE.summitWalk?.(x, z) == null) return true   // 溫室的牆（山頂湖外圈例外）
     if (railHit(x, z, feet)) return true   // 木道扶手
     if (wetBlock(x, z)) return true   // 濕地的水、湖對岸
     // 山區：太陡（一步高過 0.6 公尺）就走不上去；吊橋上不算

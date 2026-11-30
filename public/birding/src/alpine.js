@@ -827,7 +827,9 @@ function buildInterior(lib, avoid = []) {
       const P = [], U = [], D = [], I = []
       for (let j = 0; j <= nzw; j++) for (let i = 0; i <= nxw; i++) {
         const x = x0 + i * cs, z = z0 + j * cs, xc = Math.max(x, westBarX(z))   // 西邊貼著沙洲中線（再往西是海面）
-        const dd = EAST.W - alpineHeight(xc, z)
+        // 不在山區格子裡（花園：alpineHeight 回傳 0）、相機行底下都當乾地；以前水面蓋在店東南邊的花園地上（破圖）
+        const dry = !inAlpine(xc, z) || (xc > -90 && xc < -74 && Math.abs(z) < 9)
+        const dd = dry ? -1 : EAST.W - alpineHeight(xc, z)
         P.push(xc, EAST.W, z); U.push(xc * 0.35, z * 0.35); D.push(dd > 0 ? dd * 1.7 + 0.07 : dd)
       }
       for (let j = 0; j < nzw; j++) for (let i = 0; i < nxw; i++) {
