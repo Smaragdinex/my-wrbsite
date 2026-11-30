@@ -101,7 +101,7 @@ export function createShopkeeper({ gltf, parent, colliders, bounds, home, homeYa
     if (!o.isMesh) return
     for (const m of [o.material].flat()) {
       if (/Transparency|Lash|Scalp/.test(m.name)) { m.transparent = false; m.alphaTest = 0.35; m.side = THREE.DoubleSide; m.depthWrite = true }
-      if (/Brows/.test(m.name)) m.color.set(0x4a3426)
+      if (/Brows_Hair/.test(m.name)) m.color.set(0x3a2818)   // 眉毛髮絲層的貼圖匯出是白的（只有透明度）→ 染深棕；Brows_Base 本身已是深棕，不染
       if (/Cornea/.test(m.name)) { m.transparent = true; m.opacity = 0.08; m.depthWrite = false }
     }
   })
