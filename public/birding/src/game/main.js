@@ -83,7 +83,8 @@ const VER_Q = new URL(import.meta.url).searchParams.get('v') ?? ''   // 主頁�
     setTimeout(() => preloadStore(), 1500)   // 標題畫面先抓相機店（等標題的 3D 背景先起來）
     // 即時 3D 的背景（title3d.js）：載好就蓋在影片上面；載不起來（沒有 WebGL、模型抓不到）就照舊播影片
     let t3 = null, gone = false
-    import('./title3d.js').then((m) => m.startTitle3D(pre.querySelector('.sky'), { ver: VER_Q })).then((h) => { if (gone) h.stop(); else { t3 = h; pre.querySelector('.sky').classList.add('live') } }).catch((e) => console.warn('[title3d]', e))
+    // 2026-12-01 使用者：首頁改用靜態圖（game.css 的 title-bg.webp），不再載入 3D 背景（title3d.js 留著不刪）
+    if (qs0.has('title3d')) import('./title3d.js').then((m) => m.startTitle3D(pre.querySelector('.sky'), { ver: VER_Q })).then((h) => { if (gone) h.stop(); else { t3 = h; pre.querySelector('.sky').classList.add('live') } }).catch((e) => console.warn('[title3d]', e))
     const onKey = (e) => { if (e.key === 'Escape') show(null) }; addEventListener('keydown', onKey)
     await new Promise((res) => pre.addEventListener('click', (e) => {
       const b = e.target.closest('button'); if (!b) return

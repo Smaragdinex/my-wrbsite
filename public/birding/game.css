@@ -339,9 +339,15 @@ svg.controls image { mix-blend-mode: multiply; }
 #pre[hidden], #pre [hidden] { display: none !important; }
 /* 2026-11-12 使用者：主頁放濕地、黃昏、紅鶴，一個吸引眼球的畫面 → 背景是遊戲裡實拍的一張圖（傍晚的夕陽潟湖、六隻紅鶴和倒影；title-bg.jpg，約 300 KB，不用載模型），
    慢慢推近＋一層黃昏的暖色＋水面上飄的薄霧＋飛過去的鳥 */
-#pre .sky { position: absolute; inset: 0; background: linear-gradient(180deg, #4a5878 0%, #6d6f86 55%, #2c2a33 100%); overflow: hidden; }   /* 3D 場景淡入之前只有這層顏色（使用者：一開始會閃一下舊的那張圖，要刪除） */
+#pre .sky { position: absolute; inset: 0; background: linear-gradient(180deg, #4a5878 0%, #6d6f86 55%, #2c2a33 100%); overflow: hidden; }
+/* 2026-12-01 使用者：首頁不要動態（3D）背景，改用翠鳥夕陽靜態圖（title-bg.webp，117 KB），一打開就有、不用先讀取。窄螢幕裁切時保住右邊的翠鳥 */
+#pre .sky, #loading { background: #4a4660 url(title-bg.webp?v=1) 72% center / cover no-repeat; }
+#pre .cl { display: none; }
+#loading .ld { background: rgba(20, 18, 30, 0.42); padding: 22px 30px; border-radius: 18px; color: #fff; backdrop-filter: blur(6px); }
+#loading .ld-pct, #loading .ld-msg, #loading .ld-bird { color: #fff; }
+#loading .ld-track::before { background: rgba(255, 255, 255, 0.35); }
 
-#pre .sky::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(14, 14, 22, 0.7) 0%, rgba(14, 14, 22, 0.32) 36%, rgba(14, 14, 22, 0) 62%), linear-gradient(180deg, rgba(255, 150, 90, 0.34) 0%, rgba(255, 170, 120, 0.16) 45%, rgba(90, 50, 90, 0.3) 100%); mix-blend-mode: normal; }
+#pre .sky::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(14, 14, 22, 0.62) 0%, rgba(14, 14, 22, 0.28) 34%, rgba(14, 14, 22, 0) 58%); mix-blend-mode: normal; }   /* 2026-12-01 靜態圖本身就是夕陽色，拿掉橘色那層，只留左邊壓暗讓選單看得清楚 */
 #pre .sun, #pre .hill { display: none; }
 /* 背景影片：遊戲裡錄的 10 秒循環（紅鶴走動、低頭，水面倒影跟著動）。還沒載到、或瀏覽器不給自動播放時，底下那張圖頂著 */
 #pre .bg3d { position: absolute; inset: 0; width: 100%; height: 100%; display: block; opacity: 0; transition: opacity 0.9s; z-index: 0; }
