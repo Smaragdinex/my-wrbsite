@@ -8,6 +8,7 @@
 import * as THREE from 'three'
 import { weatherU, ripple } from './structures.js'
 import { POOL, poolQ, STORE, CABIN } from './layout.js'
+import { HIDES } from './east.js'
 
 const { clamp, lerp, smoothstep, randFloat: rnd } = THREE.MathUtils
 const ss = (a, b, v) => smoothstep(v, a, b)
@@ -65,8 +66,9 @@ export function createWeather({ scene, camera, sun, hemi, renderer, time }) {
   rg.setAttribute('aEnd', new THREE.BufferAttribute(aEnd, 1))
   const rainM = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, fog: true,
-    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uCam: { value: new THREE.Vector3() }, uT: { value: 0 }, uRain: { value: 0 }, uB: { value: B }, uLight: { value: 1 } }]),
-    vertexShader: `attribute vec4 aB; attribute float aEnd; uniform vec3 uCam; uniform float uT; uniform float uRain; uniform vec3 uB; varying float vA;
+    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uCam: { value: new THREE.Vector3() }, uT: { value: 0 }, uRain: { value: 0 }, uB: { value: B }, uLight: { value: 1 }, uShA: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, 1, 0)) }, uShB: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, -1e4, 0)) } }]),
+    // 2026-12-01 使用者「下雨會穿透木屋（賞鳥屋）」：屋頂底下的雨絲不畫。uShA＝(x, z, cos, sin)、uShB＝(半寬, 半深, 屋頂高, 0)，最多 8 間
+    vertexShader: `attribute vec4 aB; attribute float aEnd; uniform vec3 uCam; uniform float uT; uniform float uRain; uniform vec3 uB; uniform vec4 uShA[8]; uniform vec4 uShB[8]; varying float vA;
       #include <fog_pars_vertex>
       void main(){
         vec3 vel = vec3(1.6, -11.0 - 3.0 * aB.w, 0.7);
@@ -75,6 +77,10 @@ export function createWeather({ scene, camera, sun, hemi, renderer, time }) {
         vec3 wp = uCam + rel - normalize(vel) * (0.6 + 0.4 * aB.w) * aEnd;
         float r = length(rel.xz) / (uB.x * 0.5);
         vA = step(aB.w, uRain) * (1.0 - smoothstep(0.7, 1.0, r)) * (0.55 + 0.45 * aEnd);
+        for (int i = 0; i < 8; i++) {
+          vec2 d = wp.xz - uShA[i].xy; float lx = d.x * uShA[i].z - d.y * uShA[i].w, lz = d.x * uShA[i].w + d.y * uShA[i].z;
+          if (abs(lx) < uShB[i].x && abs(lz) < uShB[i].y && wp.y < uShB[i].z) vA = 0.0;
+        }
         vec4 mvPosition = viewMatrix * vec4(wp, 1.0);
         gl_Position = projectionMatrix * mvPosition;
         #include <fog_vertex>
@@ -86,6 +92,9 @@ export function createWeather({ scene, camera, sun, hemi, renderer, time }) {
         #include <fog_fragment>
       }`,
   })
+  // 屋頂範圍：賞鳥屋（6×3.2 m、後牆 2.75 m）加屋簷（側 0.45、前 0.75）
+  const shelters = () => { let k = 0; for (const h of HIDES) { if (h.y == null || k >= 8) continue
+    rainM.uniforms.uShA.value[k].set(h.x, h.z, Math.cos(h.a), Math.sin(h.a)); rainM.uniforms.uShB.value[k].set(h.w / 2 + 0.5, h.d / 2 + 0.8, h.y + 2.95, 0); k++ } return k }
   const rain = new THREE.LineSegments(rg, rainM)
   rain.frustumCulled = false; rain.renderOrder = 7; rain.visible = false
   // 第 4 層：畫面和照片看得到（照片鏡頭複製主鏡頭的圖層），水池倒影的鏡頭只畫第 0 層——以前雨絲被倒映到湖面上，看起來雨往上飛
@@ -149,6 +158,7 @@ export function createWeather({ scene, camera, sun, hemi, renderer, time }) {
     // 雨
     const cp = camera.position, indoor = inside(cp)
     rain.visible = st.rain > 0.01 && !indoor
+    if (rain.visible && !rainM.userData.shel) rainM.userData.shel = shelters()   // 賞鳥屋蓋好（模型載完）之後才有位置
     rainM.uniforms.uCam.value.copy(cp); rainM.uniforms.uT.value = t; rainM.uniforms.uRain.value = st.rain
     rainM.uniforms.uLight.value = 0.35 + 0.65 * Math.min(1, base.hemi / 1.2) + st.flash
     if (st.rain > 0.05) {
