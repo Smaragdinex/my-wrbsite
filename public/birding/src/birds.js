@@ -158,10 +158,20 @@ function birdFoot(l, r, toe, c) {
 
 /* ---------- 行為 ---------- */
 // 動作表：{ 名稱: [權重, 最短秒, 最長秒] }，時間到就隨機換下一個
+// 2026-11-30 使用者：圖鑑裡的鳥只要 idle 或慢慢走，不要潛水、跳來跳去 → 圖鑑建模型時 globalThis.__guideCalm＝true（guide.js makeDiorama）
+const CALM_ACTS = new Set(['idle', 'stand', 'look', 'walk', 'turn', 'preen'])
+const calmNow = () => !!globalThis.__guideCalm
 class Acts {
-  constructor(table, onStart) { this.table = table; this.onStart = onStart; this.next() }
+  constructor(table, onStart) {
+    if (calmNow()) {
+      const keep = Object.fromEntries(Object.entries(table).filter(([k]) => CALM_ACTS.has(k) && !(globalThis.__guideNoWalk && (k === 'walk' || k === 'turn'))))
+      if (Object.keys(keep).length) { table = keep; this.calm = true }
+    }
+    this.table = table; this.onStart = onStart; this.next()
+  }
   next(name) {
     const tb = this.table
+    if (name && this.calm && !tb[name]) name = null   // 圖鑑：別的程式叫牠潛水、表演、叼魚…一律換成平常動作
     if (!name) {
       const keys = Object.keys(tb)
       let r = Math.random() * keys.reduce((s, k) => s + tb[k][0], 0)
@@ -186,6 +196,7 @@ class Glance {
 class Walker {
   constructor({ radius, speed, turn = 2.5, center = [0, 0], avoid }) {
     Object.assign(this, { radius, speed, turn, center, avoid, p: new THREE.Vector2(...center), h: 0, goal: null, want: null, v: 0 })
+    if (calmNow()) { this.speed *= 0.55; this.radius = Math.min(this.radius, 0.6) }   // 圖鑑：慢慢走、不走遠
   }
   pick(min = 0.3, max = 99) {
     for (let i = 0; i < 40; i++) {
@@ -223,6 +234,7 @@ class Hopper {
     // 很短的停點（草莖頂端）就站正中間
     this.s = max - min >= 0.29 ? rnd(min + 0.2, max - 0.1) : (min + max) / 2; this.k = 1; this.y = 0; this.wait = rnd(...rest); this.landed = 9
     this.h = this.wantH = this.face(sgn())
+    if (calmNow()) this.restR = this.wait = Infinity   // 圖鑑：停在枝上不跳
   }
   face(dir) {
     if (this.fix) dir = this.fix
@@ -987,6 +999,8 @@ function ruffShow() {
   }
 }
 function groundTripo(env, cfg) {
+  // 圖鑑：拿掉招牌行為（潛水、衝刺、表演…）；用跳的鳥不走路，只站著看
+  if (calmNow()) { globalThis.__guideNoWalk = !!cfg.hop; cfg = { ...cfg, show: undefined, hop: 0, patrol: undefined } }
   const r = rigged(cfg.name)
   const k = cfg.H / cfg.h0, LAT = cfg.lat, FWD = cfg.fwd ?? V(1, 0, 0)   // FWD：身體前後軸（側傾用）
   const root = new THREE.Group(), inner = new THREE.Group()
@@ -1799,6 +1813,7 @@ function soleSamples(r) {
   return out.length ? { mesh, idx: out } : null
 }
 function perchRigged(env, cfg) {
+  if (calmNow()) cfg = { ...cfg, dive: false, fly: undefined }   // 圖鑑：翠鳥不俯衝抓魚
   const r = rigged(cfg.name)
   const k = cfg.k, LAT = cfg.lat, FWDAX = cfg.fwd ?? V(-1, 0, 0)   // 身體前後軸（模型座標，歪頭用）
   const root = new THREE.Group(), lift = new THREE.Group(), inner = new THREE.Group()

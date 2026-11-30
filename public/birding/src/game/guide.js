@@ -532,7 +532,10 @@ function makeDiorama(def, P = PLATE, zoom = 1, fit = 0) {   // fit：正方形�
   if (def.guideStand) d.perch = 'ground'
   if (def.swim) d.swimOK = (x, z) => Math.hypot(x - def.spot[0], z - def.spot[1]) < 1.4
   if (def.perch === 'sacred' || def.perch === 'fig' || def.perch === 'snag') d.perch = 'branch'   // 神木、雀榕上的鳥：圖鑑插圖沒有那棵樹，畫成停在樹枝上
-  const a = placeAnimal(d, { strict: true })   // 模型還沒載到會丟 MissingModel（diorama() 接住，載完再畫）
+  // 2026-11-30 使用者：圖鑑裡只要 idle 或慢慢走（birds.js 看 __guideCalm：不潛水、不跳、不表演）
+  globalThis.__guideCalm = true
+  let a
+  try { a = placeAnimal(d, { strict: true }) } finally { globalThis.__guideCalm = false; globalThis.__guideNoWalk = false }   // 模型還沒載到會丟 MissingModel（diorama() 接住，載完再畫）
   sc.add(a.group)
   const [x, z] = def.spot
   // 地上：只接影子的透明地面；水鳥再加一片淡淡的水
