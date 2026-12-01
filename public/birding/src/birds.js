@@ -8,6 +8,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js'
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js'
 import { ripple } from './structures.js'
+import { fixBill, BILL_FIX as BILL_SHAPE } from './billfix.js'
 import { FishSchool, fishGeo, fishMat } from './fish.js'
 import { FIG_FORCED, BURROW } from './layout.js'
 import { canopyGeometry, leafify, barkify, leafCardGeometry, leafCardMaterial } from './fju-foliage.js'
@@ -360,6 +361,7 @@ export function ensureModel(n) {
       if (k) g.scene.traverse((o) => { if (o.isMesh) { o.material = o.material.clone(); o.material.color.multiplyScalar(k) } })
       if (BILL_FIX[n]) straightenBill(g.scene, BILL_FIX[n])
       if (AUTO_BILL.has(n)) autoStraightenBill(g.scene)
+      if (BILL_SHAPE[n]) fixBill(g.scene, BILL_SHAPE[n])   // 2026-12-02 嘴巴修形（src/billfix.js）：黑面琵鷺嘴整支綁頭
       cleanFootWeights(g.scene)
       if (WING_SPLIT.has(n)) { g.scene.userData.rigName = n; splitWings(g.scene) }
       GLB[n] = g.scene
