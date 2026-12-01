@@ -725,6 +725,7 @@ function makeDiorama(def, P = PLATE, zoom = 1, fit = 0) {   // fit：正方形�
   return {
     rt, ready: false, scene: sc, cam,
     setSilhouette(on) { if (sil === on) return; sil = on; for (const [o, m] of meshes) o.material = on ? SIL : m },
+    dispose() { rt.dispose(); sun.shadow.map?.dispose(); sun.shadow.map = null; ground.geometry.dispose(); ground.material.dispose(); if (pond) { pond.geometry.dispose(); pond.material.dispose() } },
     update(t, dt) {
       a.update(t, dt)
       if (faceDir(_want)) { if (!aimed) dir.copy(_want); else dir.lerp(_want, 1 - Math.exp(-dt * 1.5)).normalize(); aimed = true }
@@ -777,6 +778,10 @@ function makeStatic(obj, P = PLATE) {
   return {
     rt, ready: false, scene: sc, cam,
     setSilhouette() {},
+    dispose() {
+      rt.dispose(); sun.shadow.map?.dispose(); sun.shadow.map = null
+      sc.traverse((o) => { if (!o.isMesh) return; o.geometry.dispose(); for (const m of [].concat(o.material)) { for (const v of Object.values(m)) if (v?.isTexture) v.dispose(); m.dispose() } })
+    },
     update(t) {
       pivot.rotation.y = 0.35 * Math.sin(t * 0.35)
       const b = 1 + 0.012 * Math.sin(t * 2.4); obj.scale.set(1, b, 1)
@@ -923,7 +928,10 @@ export function createGuide({ renderer, getRecords, onClose, onRead = () => {}, 
         if (dioWait.has(k)) return BLANK_D
         dioWait.add(k)
         loadG3(e3.no).then((obj) => {
-          const d2 = makeStatic(obj); d2.update(0); dioramas.set(k, d2); dioWait.delete(k)
+          dioWait.delete(k)
+          const d2 = makeStatic(obj)
+          if (s < st.spread + KEEP[0] || s > st.spread + KEEP[1]) { d2.dispose(); return }   // 載完時已經翻走了：不留
+          d2.update(0); dioramas.set(k, d2)
           renderer.compileAsync(d2.scene, d2.cam).then(() => { d2.ready = true })
         }).catch(() => {})   // 載不到：這頁就沒插圖（不重試）
         return BLANK_D
@@ -966,6 +974,21 @@ export function createGuide({ renderer, getRecords, onClose, onRead = () => {}, 
     }
     return frontD
   }
+  // 2026-12-02 使用者「改成翻離開就釋放，就是他會放久就當掉」：書頁貼圖（每頁 900×1188 起跳）和右頁小場景以前翻過就一直留著（書頁要闔上再打開才清），
+  // 一路翻下去 GPU 記憶體一直漲。現在只留目前跨頁前後幾頁（KEEP），目錄和扉頁（s < FRONT）照舊留著；翻回來會重畫／重建
+  const KEEP = [-2, 3]
+  function prune(c) {
+    const keep = (s) => s < FRONT || (s >= c + KEEP[0] && s <= c + KEEP[1])
+    for (const [k, m] of [...mats]) {
+      const sp = +k.slice(1)
+      if (keep(sp)) continue
+      if (k[0] !== 'B') m.uniforms.map.value.dispose()
+      m.dispose(); mats.delete(k)
+    }
+    const want = new Set()
+    for (let sp = Math.max(FRONT, c + KEEP[0]); sp <= Math.min(NS - 1, c + KEEP[1]); sp++) { const e = ENTRIES[sp - FRONT]; if (e) want.add(e.park ? e.park.id : 'ref' + e.no) }
+    for (const [k, d] of [...dioramas]) { if (want.has(k)) continue; d.dispose?.(); dioramas.delete(k) }
+  }
   const warmAround = (s) => { for (const k of [s - 1, s, s + 1, s + 2]) if (k >= FRONT && k < NS) diorama(k) }
   // 參考頁的插圖載完：那一頁重畫
   // 介紹資料載完：所有參考頁的左頁（和它背面 B）丟掉重畫
@@ -986,7 +1009,7 @@ export function createGuide({ renderer, getRecords, onClose, onRead = () => {}, 
     if (st.open) return
     refresh()
     st.open = true; st.target = 1; hud.hidden = false
-    warmAround(st.spread); markRead(st.spread)
+    prune(st.spread); warmAround(st.spread); markRead(st.spread)
   }
   function close(why) { hideMap();
     if (!st.open || CATALOG) return
@@ -1181,7 +1204,7 @@ export function createGuide({ renderer, getRecords, onClose, onRead = () => {}, 
     if (f) {
       f.p = Math.min(1, f.p + dt / 0.75)
       if (f.p >= 1) {
-        st.spread = f.to; markRead(f.to)
+        st.spread = f.to; markRead(f.to); prune(f.to)
         const q = f.queue; st.flip = null
         if (q) turn(q)
       }
