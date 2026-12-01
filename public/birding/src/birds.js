@@ -536,7 +536,7 @@ function cleanFootWeights(root) {
 // 2026-11-18 使用者「17 號黑面琵鷺嘴巴是歪的，不是直的」：量過模型——頭是正的，扁嘴從嘴基往旁邊彎了約 27°（生成的模型就長這樣）。
 // 自動版（不用手量數字）：在綁定空間裡找頭關節 J、嘴尖那一撮 T（頭部頂點離 J 最遠的 4%），嘴基 B＝J→T 的 35% 處；
 // 只轉「頭部權重 ≥ 0.5、沿著嘴的方向超過 B」的頂點，繞 B 的上下軸轉回正前方（模型 -x），B 之後 3 cm 內漸變不折出稜角。量測工具 tools/record/billplot.js
-const AUTO_BILL = new Set(['spoonbill-rig'])
+const AUTO_BILL = new Set([])   // 2026-12-02 使用者：黑面琵鷺用第一版模型、嘴完全原封不動（不自動轉正）
 function autoStraightenBill(root) {
   root.updateMatrixWorld(true)
   root.traverse((o) => {
