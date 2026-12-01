@@ -273,7 +273,7 @@ function buildInterior(lib, avoid = []) {
     }
     // 只留山區（花園橢圓外、溫室裡）的格子；花園那邊有自己的地面
     const keep = new Uint8Array(nx * nz)
-    for (let k = 0; k < nx * nz; k++) { const x = pos[k * 3], z = pos[k * 3 + 2]; keep[k] = inAlpine(x, z, -1) && (domeRho(x, z) < 1.0 || Math.hypot(x, z) < outerR(x, z) + 1) && !(x < WEST.X && x < westBarX(z) - 42) && !(x > -89.2 && x < -75 && Math.abs(z) < 8.1) ? 1 : 0 }   /* 相機行底下不畫山區地形（以前從地板冒出來） */   /* 2026-12-01 沙洲外 42 m 以外的海底不畫（海面不透明） */   // 2026-11-11 新地塊旁邊的凹口也畫
+    for (let k = 0; k < nx * nz; k++) { const x = pos[k * 3], z = pos[k * 3 + 2]; keep[k] = inAlpine(x, z, -1) && (domeRho(x, z) < 1.0 || Math.hypot(x, z) < outerR(x, z) + 1) && !(x < WEST.X && x < westBarX(z) - 42) ? 1 : 0; if (!keep[k] && x > -91 && x < -75.4 && Math.abs(z) < 10) { keep[k] = 1; pos[k * 3 + 1] = 0.02 } if (x > -88.1 && x < -76.1 && Math.abs(z) < 7.0) pos[k * 3 + 1] = -0.3 }   /* 2026-12-01 使用者「店外面四周破圖」：以前相機行底下整塊挖掉（比店大 0.6 m，從縫看得到底下的花園地面＝亮綠、空的＝淺藍）→ 不挖了，店四周（花園地面在這裡是邊緣、掉到 -0.5）一律由山區地形鋪到牆邊（y 0.02，地板頂 0.03），店裡面（內縮 0.5 m）壓到 -0.3 藏在地板底下 */   /* 2026-12-01 沙洲外 42 m 以外的海底不畫（海面不透明） */   // 2026-11-11 新地塊旁邊的凹口也畫
     for (let j = 0; j < nz - 1; j++) for (let i = 0; i < nx - 1; i++) { const a = j * nx + i, b = a + 1, c = a + nx, d = c + 1; if (keep[a] | keep[b] | keep[c] | keep[d]) idx.push(a, c, b, b, c, d) }
     const geo = new THREE.BufferGeometry()
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); geo.setIndex(idx)
