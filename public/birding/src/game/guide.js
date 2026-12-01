@@ -198,14 +198,22 @@ function birdLeft(b, i, rec, unread) {
     y += 34
     ctx.strokeStyle = 'rgba(80,60,30,0.35)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(X, y); ctx.lineTo(X + W, y); ctx.stroke()
     y += 52
-    ctx.font = `26px ${SANS}`; const kw = Math.max(130, ...[tr('分布'), tr('棲地'), tr('出沒時間'), tr('稀有度'), tr('收購底價')].map((k) => ctx.measureText(k).width + 22))   // 標題欄寬：其他語言的字比較長
-    const row = (k, v) => { ctx.font = `26px ${SANS}`; ctx.fillStyle = MUTED; ctx.fillText(k, X, y); ctx.fillStyle = INK; ctx.font = `30px ${SANS}`; ctx.fillText(v, X + kw, y, W - kw); y += 48 }
-    if (ENTRIES[i].region) row(tr('分布'), `${ENTRIES[i].region}：${ENTRIES[i].range}`)
+    ctx.font = `26px ${SANS}`; const kw = Math.max(130, ...[tr('世界分布'), tr('棲地'), tr('出沒時間'), tr('稀有度'), tr('收購底價')].map((k) => ctx.measureText(k).width + 22))   // 標題欄寬：其他語言的字比較長
+    const mm = miniMap(ctx, i, ENTRIES[i].no, X + W, y - 24)
+    const row = (k, v) => {
+      ctx.font = `26px ${SANS}`; ctx.fillStyle = MUTED; ctx.fillText(k, X, y); ctx.fillStyle = INK; ctx.font = `28px ${SANS}`
+      let rest = String(v)
+      while (rest) { const av = y - 22 < mm.y1 + 8 ? mm.x0 - 18 - X - kw : W - kw; const l = wrap(ctx, rest, av)[0] || rest; ctx.fillText(l, X + kw, y, av); rest = rest.slice(l.length).trimStart(); if (rest) y += 38 }
+      y += 46
+    }
+    const rg = rangeOf(ENTRIES[i].no)
     row(tr('棲地'), b.where)
     row(tr('出沒時間'), tr(activityLabel(b.id)))   // 沒拍到也給：晚上才出來的鳥要讓玩家知道晚上來找
     row(tr('稀有度'), rec ? tr(RARITY[b.id] ?? '普通') : '？')
     if (!CATALOG) row(tr('收購底價'), rec ? `$${(VALUE[b.id] ?? 50) * 3}` : '？')
-    y += 18
+    if (rg) row(tr('世界分布'), rg.text)
+    else if (ENTRIES[i].region) row(tr('分布'), `${ENTRIES[i].region}：${ENTRIES[i].range}`)
+    y = Math.max(y, mm.y1 + 40) + 18
     if (!rec) {
       ctx.font = `30px ${SANS}`; ctx.fillStyle = INK
       for (const l of wrap(ctx, tr('還沒拍到這種鳥。到「{where}」附近找找看，拍到之後這一頁會補上介紹。', { where: b.where }), W)) { ctx.fillText(l, X, y); y += 52 }
@@ -266,6 +274,73 @@ function plateImg(e) {
   if (!im) { im = new Image(); im.onload = () => onPlate(e.no); im.src = `models/guide/plates/${noStr(e)}.jpg?v=${PLATES_V}`; plateImgs.set(e.no, im) }
   return im.complete && im.naturalWidth ? im : null
 }
+// ── 世界分布地圖（2026-12-01 使用者：「園區」那欄改成世界分布，小地圖滑鼠移上去放大）──
+// 底圖 models/guide/land.png（tools/guidebook/landmap.py：等距圓柱、經度 -25° 起、緯度 84°N～58°S）
+// 分布 models/guide/range.json：{編號: ["EAN:B,JP:B,CNS:W", 中文, 英, 日, 韓]}；區域是粗略的經緯度框，陸地框只塗在陸地、海洋框只塗在海上，邊緣模糊像水彩
+const MAPG = { LON0: -25, LATN: 84, LATS: -58, AR: 1440 / 568 }
+const REGION = {
+  EAN: [110, 38, 142, 55], JP: [128, 30, 146, 46], CNS: [98, 20, 123, 38], HIM: [72, 26, 104, 40], CAS: [48, 38, 120, 53], SIB: [50, 50, 190, 70], ARC: [-180, 64, 180, 82],
+  SEA: [92, 5, 110, 24], PH: [116, 4.5, 127, 20], MLY: [94, -11, 142, 7.5], SAS: [60, 5, 92, 32], MDE: [32, 12, 62, 40], EUR: [-12, 35, 45, 71], NAF: [-18, 15, 34, 37],
+  AFR: [-18, -35, 52, 15], AUS: [112, -40, 154, -10], NGP: [128, -22, 190, 10], NZ: [165, -48, 179, -34], NAN: [-170, 50, -52, 72], USA: [-125, 25, -66, 50],
+  CAM: [-118, 7, -59, 25], SAM: [-82, -56, -34, 13],
+  ECS: [105, 5, 135, 42, 1], PCN: [120, 15, 250, 62, 1], PCT: [120, -25, 280, 15, 1], PCS: [145, -60, 290, -25, 1], IND: [40, -50, 118, 25, 1], ATL: [-80, -55, 15, 66, 1], SOC: [-180, -60, 180, -45, 1],
+}
+const RCOL = { R: '#5f8046', B: '#d07a30', W: '#3f74a8', P: '#9a72b0' }
+const RLAB = { R: '全年都在', B: '繁殖（夏天）', W: '度冬（冬天）', P: '遷徙經過' }
+let landImg = null, RANGE = null, worldReq = null, onWorld = () => {}
+function worldData() {
+  if (!worldReq) {
+    worldReq = true
+    const im = new Image(); im.onload = () => { landImg = im; onWorld() }; im.src = `models/guide/land.png?v=${PLATES_V}`
+    fetch(`models/guide/range.json?v=${PLATES_V}`).then((r) => r.json()).then((j) => { RANGE = j; onWorld() }).catch(() => {})
+  }
+  return landImg && RANGE
+}
+function rangeOf(no) { const r = RANGE?.[no]; return r ? { map: r[0], text: r[{ zh: 1, en: 2, ja: 3, ko: 4 }[LANG] ?? 1] || r[1] } : null }
+// 在 ctx 的 (x, y, w, h) 畫地圖；code＝"EAN:B,JP:W"
+function drawRangeMap(ctx, x, y, w, h, code) {
+  const k = ctx.getTransform().a || 1, cw = Math.max(2, Math.round(w * k)), ch = Math.max(2, Math.round(h * k))
+  ctx.save()
+  ctx.fillStyle = 'rgba(96,120,128,0.10)'; ctx.fillRect(x, y, w, h)   // 海
+  const tint = (col, a) => { const c = document.createElement('canvas'); c.width = cw; c.height = ch; const g = c.getContext('2d'); g.drawImage(landImg, 0, 0, cw, ch); g.globalCompositeOperation = 'source-in'; g.fillStyle = col; g.globalAlpha = a; g.fillRect(0, 0, cw, ch); return c }
+  ctx.drawImage(tint('#8a7a5c', 0.42), x, y, w, h)   // 陸地
+  const px = (lon) => (lon - MAPG.LON0) / 360 * cw, py = (lat) => (MAPG.LATN - lat) / (MAPG.LATN - MAPG.LATS) * ch
+  const groups = {}
+  for (const it of (code || '').split(',')) { const [c, st] = it.split(':'); if (REGION[c] && RCOL[st]) (groups[st] ??= []).push(c) }
+  let tw = null
+  for (const st of ['W', 'P', 'B', 'R']) {   // 順序：後畫的蓋前面（全年最上面）
+    for (const sea of [0, 1]) {
+      const cs = (groups[st] || []).filter((c) => (REGION[c][4] || 0) === sea)
+      if (!cs.length) continue
+      const c = document.createElement('canvas'); c.width = cw; c.height = ch; const g = c.getContext('2d')
+      g.filter = `blur(${Math.max(1, cw / 110).toFixed(1)}px)`; g.fillStyle = RCOL[st]
+      for (const r of cs) { const [a, b, e, d] = REGION[r]; for (const off of [-cw, 0, cw]) g.fillRect(px(a) + off, py(d), px(e) - px(a), py(b) - py(d)) }
+      g.filter = 'none'; g.globalCompositeOperation = sea ? 'destination-out' : 'destination-in'; g.drawImage(landImg, 0, 0, cw, ch)
+      ctx.globalAlpha = sea ? 0.6 : 0.88; ctx.drawImage(c, x, y, w, h); if (w < 500) ctx.drawImage(c, x, y, w, h); ctx.globalAlpha = 1   // 小地圖顏色疊兩次，比較看得出來
+    }
+  }
+  for (const it of (code || '').split(',')) { const [c, st] = it.split(':'); if (c === 'TW' && RCOL[st]) tw = st }
+  // 臺灣：太小，畫一個點（有出現才塗色，沒有就畫空心小圈當參考位置）
+  const tx = x + (121 - MAPG.LON0) / 360 * w, ty = y + (MAPG.LATN - 23.7) / (MAPG.LATN - MAPG.LATS) * h, tr_ = Math.max(3.5, w / 110)
+  ctx.beginPath(); ctx.arc(tx, ty, tr_, 0, 7)
+  if (tw) { ctx.fillStyle = RCOL[tw]; ctx.fill() }
+  ctx.strokeStyle = 'rgba(45,42,36,0.85)'; ctx.lineWidth = Math.max(1, w / 400); ctx.stroke()
+  ctx.strokeStyle = 'rgba(80,60,30,0.45)'; ctx.lineWidth = 1.5; ctx.strokeRect(x, y, w, h)
+  ctx.restore()
+  return Object.keys(groups).concat(tw && !groups[tw] ? [tw] : [])
+}
+// 頁面上小地圖的位置（畫布像素），滑鼠判定用：entry 索引 → [x0, y0, x1, y1]
+const mapBoxes = new Map()
+// 左頁右上角放小地圖；回傳地圖底邊（列表在這之上要讓出寬度）
+function miniMap(ctx, i, no, x1, y0) {
+  const w = 330, h = Math.round(w / MAPG.AR), x0 = x1 - w
+  const r = worldData() ? rangeOf(no) : null
+  if (!r) { ctx.save(); ctx.strokeStyle = 'rgba(80,60,30,0.3)'; ctx.setLineDash([6, 6]); ctx.strokeRect(x0, y0, w, h); ctx.restore(); return { x0, y1: y0 + h } }
+  drawRangeMap(ctx, x0, y0, w, h, r.map)
+  ctx.font = `20px ${SANS}`; ctx.fillStyle = MUTED; ctx.textAlign = 'right'; ctx.fillText('⤢', x1 - 6, y0 + h - 8); ctx.textAlign = 'left'
+  mapBoxes.set(i, [x0, y0, x1, y0 + h])
+  return { x0, y1: y0 + h }
+}
 // 參考頁的介紹（體長／棲地／食性／介紹／小知識）：models/guide/info.json（中文）、info_en／_ja／_ko.json（tools/guidebook/build.cjs 從 info.json 複製），第一次翻到參考頁才載入，載完左頁重畫
 let INFO = null, infoReq = null, onInfo = () => {}
 function refInfo(e) {
@@ -302,20 +377,25 @@ function refLeft(e, i) {
     ctx.strokeStyle = 'rgba(80,60,30,0.35)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(X, y); ctx.lineTo(X + W, y); ctx.stroke()
     y += 50
     const info = refInfo(e)
-    const keys = [tr('科'), tr('在臺灣'), tr('特有性'), tr('保育等級'), tr('分布'), tr('園區'), tr('體長'), tr('棲地'), tr('食性')]
+    const keys = [tr('科'), tr('在臺灣'), tr('特有性'), tr('保育等級'), tr('世界分布'), tr('體長'), tr('棲地'), tr('食性')]
     ctx.font = `24px ${SANS}`; const kw = Math.max(120, ...keys.map((k) => ctx.measureText(k).width + 20))
+    const mm = miniMap(ctx, i, e.no, X + W, y - 24)
     const row = (k, v) => {
       ctx.font = `24px ${SANS}`; ctx.fillStyle = MUTED; ctx.fillText(k, X, y)
       ctx.fillStyle = INK; ctx.font = `27px ${SANS}`
-      const ls = wrap(ctx, v, W - kw); ls.forEach((l, n) => { ctx.fillText(l, X + kw, y); y += n < ls.length - 1 ? 38 : 0 }); y += 44
+      const avail = () => (y - 22 < mm.y1 + 8 ? mm.x0 - 18 - X - kw : W - kw)   // 跟小地圖同高的列要讓出寬度
+      const ls = []; let rest = v
+      while (rest) { const av = avail(), l = wrap(ctx, rest, av)[0] || rest; ls.push(l); ctx.fillText(l, X + kw, y, av); rest = rest.slice(l.length).trimStart(); if (rest) y += 34 }
+      y += 40
     }
+    const rg = rangeOf(e.no)
     if (e.fam) row(tr('科'), LANG === 'zh' ? `${e.fam}  ${e.famL}` : e.famL)
     if (e.st) row(tr('在臺灣'), trSt(e.st))
     if (e.end) row(tr('特有性'), e.end === 1 ? tr('臺灣特有種') : tr('有臺灣特有亞種'))
     if (e.cons) row(tr('保育等級'), trSt(e.cons))
-    if (e.region) row(tr('分布'), `${e.region}：${e.range}`)
     if (info) { row(tr('體長'), info.len.replace(/^(體長|全長|몸길이)\s*/, '')); row(tr('棲地'), info.hab); row(tr('食性'), info.food) }
-    row(tr('園區'), e.park ? e.park.where : tr('園區目前還沒有這種鳥'))
+    if (rg) row(tr('世界分布'), rg.text)   // 放最後：通常已經在小地圖下面，可以用整行寬
+    y = Math.max(y, mm.y1 + 40)
     if (info) {
       // 介紹＋小知識：放不下就縮字，再放不下就少放小知識（同 birdLeft）
       y += 6
@@ -324,14 +404,14 @@ function refLeft(e, i) {
       for (;;) {
         lay = []; let yy = y
         ctx.font = `${size}px ${SANS}`
-        for (const l of wrap(ctx, info.intro, W)) { lay.push([l, X, yy, size, INK]); yy += size * 1.62 }
+        for (const l of wrap(ctx, info.intro, W)) { lay.push([l, X, yy, size, INK]); yy += size * 1.55 }
         if (facts) {
           yy += size * 0.7
           lay.push([tr('小知識'), X, yy, size * 0.95, ACCENT, true]); yy += size * 1.6
           ctx.font = `${size * 0.9}px ${SANS}`
           for (const f of info.facts.slice(0, facts)) {
             const ls = wrap(ctx, f, W - 34)
-            ls.forEach((l, k) => { lay.push([l, X + 34, yy, size * 0.9, INK, false, k === 0]); yy += size * 0.9 * 1.56 })
+            ls.forEach((l, k) => { lay.push([l, X + 34, yy, size * 0.9, INK, false, k === 0]); yy += size * 0.9 * 1.5 })
             yy += size * 0.3
           }
         }
@@ -833,6 +913,7 @@ export function createGuide({ renderer, getRecords, onClose, onRead = () => {}, 
   const warmAround = (s) => { for (const k of [s - 1, s, s + 1, s + 2]) if (k >= FRONT && k < NS) diorama(k) }
   // 參考頁的插圖載完：那一頁重畫
   // 介紹資料載完：所有參考頁的左頁（和它背面 B）丟掉重畫
+  onWorld = () => { if (!worldData()) return; for (const [k, m] of [...mats]) { const s = +k.slice(1); if ((k[0] === 'L' || k[0] === 'B') && s >= FRONT) { if (k[0] === 'L') m.uniforms.map.value.dispose(); mats.delete(k) } } }
   onInfo = () => { for (const [k, m] of [...mats]) { const s = +k.slice(1); const e = ENTRIES[s - FRONT]; if ((k[0] === 'L' || k[0] === 'B') && e && !e.park) { if (k[0] === 'L') m.uniforms.map.value.dispose(); mats.delete(k) } } }
   onPlate = (no) => { const s = ENTRIES.findIndex((e) => e.no === no) + FRONT; const m = mats.get('R' + s); if (m) { m.uniforms.map.value.dispose(); mats.delete('R' + s) } }
 
@@ -851,7 +932,7 @@ export function createGuide({ renderer, getRecords, onClose, onRead = () => {}, 
     st.open = true; st.target = 1; hud.hidden = false
     warmAround(st.spread); markRead(st.spread)
   }
-  function close(why) {
+  function close(why) { hideMap();
     if (!st.open || CATALOG) return
     setHover(null)
     st.open = false; st.target = 0; hud.hidden = true; st.flip = null
@@ -865,7 +946,7 @@ export function createGuide({ renderer, getRecords, onClose, onRead = () => {}, 
   // 2026-11-14 圖鑑網頁在直的手機上：一次只看一頁（整個寬度），點右邊＝看右頁／翻下一頁，點左邊＝看左頁／翻回上一頁
   let side = 0, sideX = -PW / 2
   const portrait = () => CATALOG && renderer.domElement.clientWidth / renderer.domElement.clientHeight < 0.8
-  function step(d) {
+  function step(d) { hideMap();
     if (!portrait()) return turn(d)
     if (d > 0 && side === 0) { side = 1; return }
     if (d < 0 && side === 1) { side = 0; return }
@@ -896,7 +977,7 @@ export function createGuide({ renderer, getRecords, onClose, onRead = () => {}, 
   }, { passive: false })
   el.addEventListener('touchend', (e) => { if (e.touches.length === 0) zm.t0 = null; else zm.t0 = { p: tpts(e), z: zm.z, x: zm.x, y: zm.y } })
   // 直接翻到第 to 個跨頁（目錄點鳥名、回到目錄）：一張紙翻過去，紙的正面是現在的右頁、背面是目標的左頁
-  function jump(to) {
+  function jump(to) { hideMap();
     if (!st.open || st.t < 0.98 || st.flip || to === st.spread || to < 0 || to >= NS) return
     st.flip = { dirn: Math.sign(to - st.spread), from: st.spread, to, p: 0, queue: 0 }
     sfx('page'); setHover(null)
@@ -923,6 +1004,48 @@ export function createGuide({ renderer, getRecords, onClose, onRead = () => {}, 
     if (st.spread >= FRONT && hit.object === leftPage && x > BACK.x0 && x < BACK.x1 && y > BACK.y0 && y < BACK.y1) return { to: TOC_S, key: 'back', page: leftPage, box: [BACK.x0 + 20, BACK.y0 + 6, BACK.x1, BACK.y1 - 4] }
     return null
   }
+  // 世界分布小地圖：滑鼠移上去（手機點一下）放大成一張大地圖＋圖例
+  function mapPick(e) {
+    if (st.flip || st.t < 0.98 || st.spread < FRONT) return null
+    const r = renderer.domElement.getBoundingClientRect()
+    ndc.set((e.clientX - r.left) / r.width * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1)
+    ray.setFromCamera(ndc, cam)
+    const hit = ray.intersectObjects([leftPage], false)[0]
+    if (!hit?.uv) return null
+    const i = st.spread - FRONT, b = mapBoxes.get(i)
+    const x = hit.uv.x * CW, y = (1 - hit.uv.y) * CH
+    return b && x > b[0] && x < b[2] && y > b[1] && y < b[3] ? i : null
+  }
+  const mapPop = document.createElement('div')
+  mapPop.style.cssText = 'position:fixed;z-index:60;display:none;pointer-events:none;background:#f3ecdc;border:1px solid rgba(80,60,30,.35);border-radius:6px;box-shadow:0 10px 30px rgba(0,0,0,.35);padding:14px 16px 12px;color:#2d2a24;max-width:calc(100vw - 24px);box-sizing:border-box'
+  document.body.appendChild(mapPop)
+  let mapShown = -1, mapPinned = false
+  function showMap(i, cx, cy) {
+    const e = ENTRIES[i], rg = rangeOf(e.no)
+    if (!rg) return hideMap()
+    const vw = innerWidth, vh = innerHeight, w = Math.min(760, vw - 24), h = Math.round(w / MAPG.AR)
+    if (mapShown !== i) {
+      mapShown = i
+      const nm = e.park ? (recs[i] || CATALOG ? e.park.name : '？？？') : (LANG === 'zh' || !e.en ? e.zh : e.en)
+      mapPop.innerHTML = ''
+      const t = document.createElement('div'); t.style.cssText = `font:600 18px ${SERIF};margin-bottom:2px`; t.textContent = `${tr('世界分布')}　${nm}`
+      const d = document.createElement('div'); d.style.cssText = `font:15px ${SANS};color:#5d5546;margin-bottom:8px`; d.textContent = rg.text
+      const c = document.createElement('canvas'), dpr = Math.min(2, devicePixelRatio || 1)
+      c.width = w * dpr; c.height = h * dpr; c.style.cssText = `width:${w}px;height:${h}px;display:block`
+      const g = c.getContext('2d'); g.scale(dpr, dpr)
+      const used = drawRangeMap(g, 0, 0, w, h, rg.map)
+      const lg = document.createElement('div'); lg.style.cssText = `font:14px ${SANS};color:#5d5546;margin-top:8px;display:flex;gap:16px;flex-wrap:wrap`
+      for (const k of ['R', 'B', 'W', 'P']) if (used.includes(k)) lg.insertAdjacentHTML('beforeend', `<span><i style="display:inline-block;width:12px;height:12px;border-radius:2px;background:${RCOL[k]};opacity:.8;margin-right:6px;vertical-align:-1px"></i>${tr(RLAB[k])}</span>`)
+      lg.insertAdjacentHTML('beforeend', `<span><i style="display:inline-block;width:9px;height:9px;border-radius:50%;border:1.5px solid #2d2a24;margin-right:6px;vertical-align:0"></i>${tr('臺灣')}</span>`)
+      mapPop.append(t, d, c, lg)
+    }
+    mapPop.style.display = 'block'
+    const pw = mapPop.offsetWidth, ph = mapPop.offsetHeight
+    let x = cx == null ? (vw - pw) / 2 : cx - pw / 2, y = cy == null ? (vh - ph) / 2 : cy - ph - 24
+    if (cy != null && y < 12) y = cy + 24
+    mapPop.style.left = Math.max(12, Math.min(vw - pw - 12, x)) + 'px'; mapPop.style.top = Math.max(12, Math.min(vh - ph - 12, y)) + 'px'
+  }
+  function hideMap() { mapPop.style.display = 'none'; mapShown = -1; mapPinned = false }
   // 滑過／按下的反白（按鈕手感）：一片半透明的綠色方塊疊在那一行（或「回到目錄」）上面，按下去變深、縮一點
   const hl = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: 0x5b6e3c, transparent: true, opacity: 0, depthWrite: false }))
   hl.visible = false; hl.renderOrder = 3
@@ -948,6 +1071,8 @@ export function createGuide({ renderer, getRecords, onClose, onRead = () => {}, 
   })
   renderer.domElement.addEventListener('click', (e) => {
     if (!st.open) return
+    if (mapPinned) { hideMap(); return }   // 點開的大地圖：再點一下關掉
+    { const mi = mapPick(e); if (mi != null) { showMap(mi, matchMedia('(hover: hover)').matches ? e.clientX : null, matchMedia('(hover: hover)').matches ? e.clientY : null); mapPinned = !matchMedia('(hover: hover)').matches; return } }
     const pk = pagePick(e)
     pressed = false; setHover(null)
     if (portrait() && zm.moved) { zm.moved = false; return }   // 剛剛是縮放／拖曳，不算點
@@ -958,7 +1083,9 @@ export function createGuide({ renderer, getRecords, onClose, onRead = () => {}, 
   renderer.domElement.addEventListener('mousemove', (e) => {
     if (!st.open) return
     const pk = pagePick(e)
-    renderer.domElement.style.cursor = pk ? 'pointer' : ''
+    const mi = pk ? null : mapPick(e)
+    if (mi != null) showMap(mi, e.clientX, e.clientY); else if (!mapPinned) hideMap()
+    renderer.domElement.style.cursor = pk ? 'pointer' : mi != null ? 'zoom-in' : ''
     setHover(pk)
   })
   renderer.domElement.addEventListener('mousedown', (e) => { if (st.open && hover) { pressed = true; setHover(hover) } })
