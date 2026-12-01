@@ -266,6 +266,13 @@ function plateImg(e) {
   if (!im) { im = new Image(); im.onload = () => onPlate(e.no); im.src = `models/guide/plates/${noStr(e)}.jpg?v=${PLATES_V}`; plateImgs.set(e.no, im) }
   return im.complete && im.naturalWidth ? im : null
 }
+// 參考頁的介紹（體長／棲地／食性／介紹／小知識）：models/guide/info.json（tools/guidebook/build.cjs 從 info.json 複製），第一次翻到參考頁才載入，載完左頁重畫
+let INFO = null, infoReq = null, onInfo = () => {}
+function refInfo(e) {
+  if (INFO) return INFO[e.no] || null
+  infoReq ??= fetch(`models/guide/info.json?v=${PLATES_V}`).then((r) => r.json()).then((j) => { INFO = j; onInfo() }).catch(() => {})
+  return null
+}
 function refLeft(e, i) {
   return canvasTex((ctx) => {
     paper(ctx, 'L')
@@ -282,23 +289,49 @@ function refLeft(e, i) {
     if (e.en && nm !== e.en) { y += 40; ctx.font = `26px ${SERIF}`; ctx.fillText(e.en, X, y, W) }
     y += 34
     ctx.strokeStyle = 'rgba(80,60,30,0.35)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(X, y); ctx.lineTo(X + W, y); ctx.stroke()
-    y += 52
-    const keys = [tr('科'), tr('在臺灣'), tr('特有性'), tr('保育等級'), tr('分布'), tr('園區')]
-    ctx.font = `26px ${SANS}`; const kw = Math.max(130, ...keys.map((k) => ctx.measureText(k).width + 22))
+    y += 50
+    const info = LANG === 'zh' ? refInfo(e) : (refInfo(e), null)   // 介紹目前只有中文
+    const keys = [tr('科'), tr('在臺灣'), tr('特有性'), tr('保育等級'), tr('分布'), tr('園區'), '體長', '棲地', '食性']
+    ctx.font = `24px ${SANS}`; const kw = Math.max(120, ...keys.map((k) => ctx.measureText(k).width + 20))
     const row = (k, v) => {
-      ctx.font = `26px ${SANS}`; ctx.fillStyle = MUTED; ctx.fillText(k, X, y)
-      ctx.fillStyle = INK; ctx.font = `30px ${SANS}`
-      const ls = wrap(ctx, v, W - kw); ls.forEach((l, n) => { ctx.fillText(l, X + kw, y); y += n < ls.length - 1 ? 42 : 0 }); y += 52
+      ctx.font = `24px ${SANS}`; ctx.fillStyle = MUTED; ctx.fillText(k, X, y)
+      ctx.fillStyle = INK; ctx.font = `27px ${SANS}`
+      const ls = wrap(ctx, v, W - kw); ls.forEach((l, n) => { ctx.fillText(l, X + kw, y); y += n < ls.length - 1 ? 38 : 0 }); y += 44
     }
     if (e.fam) row(tr('科'), `${e.fam}  ${e.famL}`)
     if (e.st) row(tr('在臺灣'), e.st)
     if (e.end) row(tr('特有性'), e.end === 1 ? tr('臺灣特有種') : tr('有臺灣特有亞種'))
     if (e.cons) row(tr('保育等級'), e.cons)
     if (e.region) row(tr('分布'), `${e.region}：${e.range}`)
+    if (info) { row('體長', info.len.replace(/^體長/, '')); row('棲地', info.hab); row('食性', info.food) }
     row(tr('園區'), e.park ? e.park.where : tr('園區目前還沒有這種鳥'))
-    y += 20
-    ctx.font = `24px ${SANS}`; ctx.fillStyle = MUTED
-    for (const l of wrap(ctx, tr('資料來源：中華民國野鳥學會《2026 臺灣鳥類名錄》。插圖是暫時的示意圖。'), W)) { ctx.fillText(l, X, y); y += 38 }
+    if (info) {
+      // 介紹＋小知識：放不下就縮字，再放不下就少放小知識（同 birdLeft）
+      y += 6
+      const bottom = CH - 150
+      let size = 28, facts = info.facts.length, lay
+      for (;;) {
+        lay = []; let yy = y
+        ctx.font = `${size}px ${SANS}`
+        for (const l of wrap(ctx, info.intro, W)) { lay.push([l, X, yy, size, INK]); yy += size * 1.62 }
+        if (facts) {
+          yy += size * 0.7
+          lay.push([tr('小知識'), X, yy, size * 0.95, ACCENT, true]); yy += size * 1.6
+          ctx.font = `${size * 0.9}px ${SANS}`
+          for (const f of info.facts.slice(0, facts)) {
+            const ls = wrap(ctx, f, W - 34)
+            ls.forEach((l, k) => { lay.push([l, X + 34, yy, size * 0.9, INK, false, k === 0]); yy += size * 0.9 * 1.56 })
+            yy += size * 0.3
+          }
+        }
+        if (yy <= bottom || (size <= 21 && !facts)) break
+        if (size > 22) size -= 1; else facts--
+      }
+      for (const [t, x, yy, s, c, bold, dot] of lay) {
+        ctx.font = `${bold ? 'bold ' : ''}${s}px ${SANS}`; ctx.fillStyle = c; ctx.fillText(t, x, yy)
+        if (dot) { ctx.fillStyle = ACCENT; ctx.beginPath(); ctx.arc(X + 12, yy - s * 0.35, 5, 0, 7); ctx.fill() }
+      }
+    }
     pageNo(ctx, birdPageNo(i), 'L'); backLink(ctx)
   })
 }
@@ -788,6 +821,8 @@ export function createGuide({ renderer, getRecords, onClose, onRead = () => {}, 
   }
   const warmAround = (s) => { for (const k of [s - 1, s, s + 1, s + 2]) if (k >= FRONT && k < NS) diorama(k) }
   // 參考頁的插圖載完：那一頁重畫
+  // 介紹資料載完：所有參考頁的左頁（和它背面 B）丟掉重畫
+  onInfo = () => { for (const [k, m] of [...mats]) { const s = +k.slice(1); const e = ENTRIES[s - FRONT]; if ((k[0] === 'L' || k[0] === 'B') && e && !e.park) { if (k[0] === 'L') m.uniforms.map.value.dispose(); mats.delete(k) } } }
   onPlate = (no) => { const s = ENTRIES.findIndex((e) => e.no === no) + FRONT; const m = mats.get('R' + s); if (m) { m.uniforms.map.value.dispose(); mats.delete('R' + s) } }
 
   // 狀態
