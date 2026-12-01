@@ -266,12 +266,23 @@ function plateImg(e) {
   if (!im) { im = new Image(); im.onload = () => onPlate(e.no); im.src = `models/guide/plates/${noStr(e)}.jpg?v=${PLATES_V}`; plateImgs.set(e.no, im) }
   return im.complete && im.naturalWidth ? im : null
 }
-// 參考頁的介紹（體長／棲地／食性／介紹／小知識）：models/guide/info.json（tools/guidebook/build.cjs 從 info.json 複製），第一次翻到參考頁才載入，載完左頁重畫
+// 參考頁的介紹（體長／棲地／食性／介紹／小知識）：models/guide/info.json（中文）、info_en／_ja／_ko.json（tools/guidebook/build.cjs 從 info.json 複製），第一次翻到參考頁才載入，載完左頁重畫
 let INFO = null, infoReq = null, onInfo = () => {}
 function refInfo(e) {
   if (INFO) return INFO[e.no] || null
-  infoReq ??= fetch(`models/guide/info.json?v=${PLATES_V}`).then((r) => r.json()).then((j) => { INFO = j; onInfo() }).catch(() => {})
+  infoReq ??= fetch(`models/guide/info${LANG === 'zh' ? '' : '_' + LANG}.json?v=${PLATES_V}`).then((r) => r.json()).then((j) => { INFO = j; onInfo() }).catch(() => {})
   return null
+}
+// 名錄欄位（遷徙屬性、保育等級）翻成其他語言：一個詞一個詞換（長的先換，「不普遍」在「普遍」前面）
+const ST_T = {
+  en: { 臺灣本島沒有紀錄: "No records on Taiwan's main island", 歷史紀錄: 'historical records only', 冬候鳥: 'winter visitor', 夏候鳥: 'summer visitor', 過境鳥: 'passage migrant', 留鳥: 'resident', 迷鳥: 'vagrant', 海鳥: 'seabird', 引進種: 'introduced', 不普遍: 'uncommon', 普遍: 'common', 稀有: 'rare', 不明: 'unknown', 蘭嶼: 'Lanyu', 綠島: 'Green Island', 龜山島: 'Guishan Island', 局部: 'local', 馬祖: 'Matsu', 金門: 'Kinmen', 東沙: 'Dongsha', '第一級：瀕臨絕種': 'Class I: endangered', '第二級：珍貴稀有': 'Class II: rare and valuable', '第三級：其他應予保育': 'Class III: other protected', '（': ' (', '）': ')', '／': ' / ', '：': ': ', '；': '; ' },
+  ja: { 臺灣本島沒有紀錄: '台湾本島では記録なし', 歷史紀錄: '過去の記録のみ', 冬候鳥: '冬鳥', 夏候鳥: '夏鳥', 過境鳥: '旅鳥', 留鳥: '留鳥', 迷鳥: '迷鳥', 海鳥: '海鳥', 引進種: '外来種', 不普遍: 'やや少ない', 普遍: '普通', 稀有: '稀', 不明: '不明', 蘭嶼: '蘭嶼', 綠島: '緑島', 龜山島: '亀山島', 局部: '局地的', 馬祖: '馬祖', 金門: '金門', 東沙: '東沙', '第一級：瀕臨絕種': '第1級：絶滅危惧', '第二級：珍貴稀有': '第2級：珍貴稀少', '第三級：其他應予保育': '第3級：その他保護が必要' },
+  ko: { 臺灣本島沒有紀錄: '대만 본섬 기록 없음', 歷史紀錄: '과거 기록만 있음', 冬候鳥: '겨울철새', 夏候鳥: '여름철새', 過境鳥: '나그네새', 留鳥: '텃새', 迷鳥: '길잃은새', 海鳥: '바닷새', 引進種: '도입종', 不普遍: '드묾', 普遍: '흔함', 稀有: '희귀', 不明: '불명', 蘭嶼: '란위섬', 綠島: '뤼다오', 龜山島: '구이산섬', 局部: '국지적', 馬祖: '마쭈', 金門: '진먼', 東沙: '둥사', '第一級：瀕臨絕種': '1급: 멸종위기', '第二級：珍貴稀有': '2급: 희귀 보호종', '第三級：其他應予保育': '3급: 기타 보호종', '（': ' (', '）': ')', '／': ' / ', '：': ': ', '；': '; ' },
+}
+function trSt(s) {
+  const d = ST_T[LANG]; if (!d) return s
+  for (const k of Object.keys(d).sort((a, b) => b.length - a.length)) s = s.split(k).join(d[k])
+  return s.replace(/ {2,}/g, ' ').replace(/\( /g, '(')
 }
 function refLeft(e, i) {
   return canvasTex((ctx) => {
@@ -290,20 +301,20 @@ function refLeft(e, i) {
     y += 34
     ctx.strokeStyle = 'rgba(80,60,30,0.35)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(X, y); ctx.lineTo(X + W, y); ctx.stroke()
     y += 50
-    const info = LANG === 'zh' ? refInfo(e) : (refInfo(e), null)   // 介紹目前只有中文
-    const keys = [tr('科'), tr('在臺灣'), tr('特有性'), tr('保育等級'), tr('分布'), tr('園區'), '體長', '棲地', '食性']
+    const info = refInfo(e)
+    const keys = [tr('科'), tr('在臺灣'), tr('特有性'), tr('保育等級'), tr('分布'), tr('園區'), tr('體長'), tr('棲地'), tr('食性')]
     ctx.font = `24px ${SANS}`; const kw = Math.max(120, ...keys.map((k) => ctx.measureText(k).width + 20))
     const row = (k, v) => {
       ctx.font = `24px ${SANS}`; ctx.fillStyle = MUTED; ctx.fillText(k, X, y)
       ctx.fillStyle = INK; ctx.font = `27px ${SANS}`
       const ls = wrap(ctx, v, W - kw); ls.forEach((l, n) => { ctx.fillText(l, X + kw, y); y += n < ls.length - 1 ? 38 : 0 }); y += 44
     }
-    if (e.fam) row(tr('科'), `${e.fam}  ${e.famL}`)
-    if (e.st) row(tr('在臺灣'), e.st)
+    if (e.fam) row(tr('科'), LANG === 'zh' ? `${e.fam}  ${e.famL}` : e.famL)
+    if (e.st) row(tr('在臺灣'), trSt(e.st))
     if (e.end) row(tr('特有性'), e.end === 1 ? tr('臺灣特有種') : tr('有臺灣特有亞種'))
-    if (e.cons) row(tr('保育等級'), e.cons)
+    if (e.cons) row(tr('保育等級'), trSt(e.cons))
     if (e.region) row(tr('分布'), `${e.region}：${e.range}`)
-    if (info) { row('體長', info.len.replace(/^體長/, '')); row('棲地', info.hab); row('食性', info.food) }
+    if (info) { row(tr('體長'), info.len.replace(/^(體長|全長|몸길이)\s*/, '')); row(tr('棲地'), info.hab); row(tr('食性'), info.food) }
     row(tr('園區'), e.park ? e.park.where : tr('園區目前還沒有這種鳥'))
     if (info) {
       // 介紹＋小知識：放不下就縮字，再放不下就少放小知識（同 birdLeft）
