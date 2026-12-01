@@ -6,7 +6,8 @@
 // 還沒拍到的鳥：右頁是剪影，左頁只寫名字和在哪裡，介紹要拍到才解鎖。第一個跨頁是扉頁＋前言（收集進度），第二個跨頁是目錄（左右兩頁）。
 import * as THREE from 'three'
 import { BIRDS } from '../birdinfo.js'
-import { TW, WORLD, PLATES, PLATES_V } from '../guidebook.js'
+import { TW, WORLD, PLATES, PLATES_V, M3D } from '../guidebook.js'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { placeAnimal, MissingModel, ensureModel, modelsFor, modelFailed } from '../birds.js'
 import { VALUE } from './scoring.js'
 import { RARITY } from './judge.js'
@@ -122,11 +123,11 @@ function backLink(ctx) {
 const sciKey = (s) => s.toLowerCase().split(' ').slice(0, 2).join(' ')
 const ENTRIES = (() => {
   const bySci = new Map(BIRDS.map((b) => [sciKey(b.sci), b])), byName = new Map(BIRDS.map((b) => [b.name.replace(/^台/, '臺'), b]))
-  const used = new Set(), hasPlate = new Set(PLATES)
+  const used = new Set(), hasPlate = new Set(PLATES), has3d = new Set(M3D ?? [])
   const out = TW.map(([no, zh, sci, en, fam, famL, st, end, cons]) => {
     const park = bySci.get(sciKey(sci)) ?? byName.get(zh) ?? null
     if (park) used.add(park.id)
-    return { no, zh, sci, en, fam, famL, st, end, cons, park, plate: hasPlate.has(no) }
+    return { no, zh, sci, en, fam, famL, st, end, cons, park, plate: hasPlate.has(no), m3d: !park && has3d.has(no) }
   })
   let no = TW.length
   for (const [region, list] of WORLD) for (const [id, range] of list) {
@@ -432,8 +433,8 @@ function refRight(e, i) {
     const px = PLATE.x * CW, py = (1 - PLATE.y - PLATE.h) * CH, pw = PLATE.w * CW, ph = PLATE.h * CH
     ctx.strokeStyle = 'rgba(80,60,30,0.45)'; ctx.lineWidth = 2; ctx.strokeRect(px - 14, py - 14, pw + 28, ph + 28)
     ctx.lineWidth = 1; ctx.strokeRect(px - 22, py - 22, pw + 44, ph + 44)
-    const im = plateImg(e)
-    if (im) {
+    const im = e.m3d ? null : plateImg(e)
+    if (e.m3d) { /* 右頁畫會轉的 3D（mat() 疊上去），這裡只留框 */ } else if (im) {
       const k = Math.min(pw / im.naturalWidth, ph / im.naturalHeight), w = im.naturalWidth * k, h = im.naturalHeight * k
       ctx.save(); ctx.globalCompositeOperation = 'multiply'; ctx.drawImage(im, px + (pw - w) / 2, py + (ph - h) / 2, w, h); ctx.restore()
     } else {
@@ -748,6 +749,47 @@ function makeDiorama(def, P = PLATE, zoom = 1, fit = 0) {   // fit：正方形�
   }
 }
 
+// 參考頁的 3D：Tripo 站姿模型（models/guide3d/編號.glb，prep.py 已經轉成：腳底 y=0、頭朝 +X、長 1），沒有骨架 → 整隻慢慢左右轉一點、輕微呼吸
+let _g3loader = null
+function loadG3(no) {
+  _g3loader ??= new GLTFLoader()
+  return new Promise((res, rej) => _g3loader.load(`models/guide3d/${String(no).padStart(3, '0')}.glb?v=${PLATES_V}`, (g) => res(g.scene), undefined, rej))
+}
+function makeStatic(obj, P = PLATE) {
+  const sc = new THREE.Scene()
+  sc.add(new THREE.HemisphereLight(0xf6f2e8, 0x8a7c66, 1.7))
+  const sun = new THREE.DirectionalLight(0xfff3df, 2.4)
+  sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -0.0005
+  const S = sun.shadow.camera; S.left = S.bottom = -1.5; S.right = S.top = 1.5; S.near = 0.1; S.far = 20
+  sun.position.set(-1.2, 3.6, 1.8); sc.add(sun, sun.target)
+  obj.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = false } })
+  const pivot = new THREE.Group(); pivot.add(obj); sc.add(pivot)
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(10, 10).rotateX(-Math.PI / 2), new THREE.ShadowMaterial({ opacity: 0.32 }))
+  ground.receiveShadow = true; sc.add(ground)
+  const box = new THREE.Box3().setFromObject(obj), size = box.getSize(new THREE.Vector3()), mid = box.getCenter(new THREE.Vector3())
+  obj.position.x -= mid.x; obj.position.z -= mid.z; mid.x = mid.z = 0
+  const cam = new THREE.PerspectiveCamera(30, P.w / P.h * (CW / CH), 0.05, 60)
+  const s = Math.max(size.y, Math.max(size.x, size.z) * 0.75)
+  const dist = s / 0.7 / 2 / Math.tan(THREE.MathUtils.degToRad(15))
+  const dir = new THREE.Vector3(Math.cos(1.1), 0.25, Math.sin(1.1)).normalize()   // 從頭那側偏 63°：看得到臉也看得到側面和尾巴
+  cam.position.copy(mid).addScaledVector(dir, dist); cam.lookAt(mid)
+  const rt = new THREE.WebGLRenderTarget(560, Math.round(560 * (P.h * CH) / (P.w * CW)), { samples: 4 })
+  return {
+    rt, ready: false, scene: sc, cam,
+    setSilhouette() {},
+    update(t) {
+      pivot.rotation.y = 0.35 * Math.sin(t * 0.35)
+      const b = 1 + 0.012 * Math.sin(t * 2.4); obj.scale.set(1, b, 1)
+    },
+    render(renderer) {
+      const prev = renderer.getRenderTarget(), cc = renderer.getClearColor(new THREE.Color()), ca = renderer.getClearAlpha()
+      renderer.setRenderTarget(rt); renderer.setClearColor(0x000000, 0); renderer.clear()
+      renderer.render(sc, cam)
+      renderer.setRenderTarget(prev); renderer.setClearColor(cc, ca)
+    },
+  }
+}
+
 /* ---------- 書 ---------- */
 function leather(title) {
   const c = document.createElement('canvas'); c.width = 512; c.height = Math.round(512 * PH)
@@ -864,7 +906,7 @@ export function createGuide({ renderer, getRecords, onClose, onRead = () => {}, 
       m.uniforms.plate.value = d.rt.texture; m.uniforms.hasPlate.value = d.ready ? 1 : 0
       m.uniforms.rect.value.set(FRONTIS.x, FRONTIS.y, FRONTIS.w, FRONTIS.h); m.uniforms.fade.value = 0.2
     }
-    if (kind === 'R' && s >= FRONT && ENTRIES[s - FRONT].park) {
+    if (kind === 'R' && s >= FRONT && (ENTRIES[s - FRONT].park || ENTRIES[s - FRONT].m3d)) {
       const d = diorama(s)
       m.uniforms.plate.value = d.rt.texture; m.uniforms.hasPlate.value = d.ready ? 1 : 0
     }
@@ -872,8 +914,22 @@ export function createGuide({ renderer, getRecords, onClose, onRead = () => {}, 
   }
   const dioWait = new Set(), BLANK_D = { rt: { texture: new THREE.Texture() }, ready: false, update() {}, render() {}, setSilhouette() {} }
   function diorama(s) {
-    const b = ENTRIES[s - FRONT].park
-    if (!b) return BLANK_D
+    const e3 = ENTRIES[s - FRONT], b = e3.park
+    if (!b) {
+      if (!e3.m3d) return BLANK_D
+      const k = 'ref' + e3.no
+      let d = dioramas.get(k)
+      if (!d) {
+        if (dioWait.has(k)) return BLANK_D
+        dioWait.add(k)
+        loadG3(e3.no).then((obj) => {
+          const d2 = makeStatic(obj); d2.update(0); dioramas.set(k, d2); dioWait.delete(k)
+          renderer.compileAsync(d2.scene, d2.cam).then(() => { d2.ready = true })
+        }).catch(() => {})   // 載不到：這頁就沒插圖（不重試）
+        return BLANK_D
+      }
+      return d
+    }
     let d = dioramas.get(b.id)
     if (!d) {
       // 2026-11-11 串流載入：這隻鳥的模型可能還沒載到 → 先回一張空白（hasPlate 0，頁面照常畫文字），背景載完把這一頁的材質丟掉重做
@@ -1150,7 +1206,7 @@ export function createGuide({ renderer, getRecords, onClose, onRead = () => {}, 
     leftPage.visible = opn > 0.5
     // 看得到的右頁插圖：每格更新鳥的動作、畫到貼圖
     for (const s of new Set(F ? [A, B] : [A])) {
-      if (s < FRONT || (!F && s !== st.spread) || !ENTRIES[s - FRONT].park) continue
+      if (s < FRONT || (!F && s !== st.spread) || !(ENTRIES[s - FRONT].park || ENTRIES[s - FRONT].m3d)) continue
       const d = diorama(s)
       if (!d.ready) continue
       d.update(st.time, dt); d.render(renderer)
@@ -1158,7 +1214,7 @@ export function createGuide({ renderer, getRecords, onClose, onRead = () => {}, 
     }
     // 扉頁的插圖：看得到左頁 0 時也每格畫
     if (FRONTIS_LIVE && A === 0 && opn > 0.3) { const d = frontis(); if (d.ready) { d.update(st.time, dt); d.render(renderer); mat('L', 0).uniforms.hasPlate.value = 1 } }
-    if (st.spread >= FRONT && !F && ENTRIES[st.spread - FRONT].park) { const d = diorama(st.spread); if (d.ready) { mat('R', st.spread).uniforms.hasPlate.value = 1 } }
+    if (st.spread >= FRONT && !F && (ENTRIES[st.spread - FRONT].park || ENTRIES[st.spread - FRONT].m3d)) { const d = diorama(st.spread); if (d.ready) { mat('R', st.spread).uniforms.hasPlate.value = 1 } }
 
     const ac = renderer.autoClear
     renderer.autoClear = false; renderer.clearDepth()
