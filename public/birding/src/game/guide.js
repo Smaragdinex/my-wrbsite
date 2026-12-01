@@ -767,12 +767,20 @@ function makeStatic(obj, P = PLATE) {
   const pivot = new THREE.Group(); pivot.add(obj); sc.add(pivot)
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(10, 10).rotateX(-Math.PI / 2), new THREE.ShadowMaterial({ opacity: 0.32 }))
   ground.receiveShadow = true; sc.add(ground)
+  // 2026-12-02 使用者：嘴要朝左；左右擺的時候不能轉出框 → 模型轉 180°（頭到 -X），鏡頭鏡像到 -X 那側
+  obj.rotation.y = Math.PI
   const box = new THREE.Box3().setFromObject(obj), size = box.getSize(new THREE.Vector3()), mid = box.getCenter(new THREE.Vector3())
   obj.position.x -= mid.x; obj.position.z -= mid.z; mid.x = mid.z = 0
-  const cam = new THREE.PerspectiveCamera(30, P.w / P.h * (CW / CH), 0.05, 60)
-  const s = Math.max(size.y, Math.max(size.x, size.z) * 0.75)
-  const dist = s / 0.7 / 2 / Math.tan(THREE.MathUtils.degToRad(15))
-  const dir = new THREE.Vector3(Math.cos(1.1), 0.25, Math.sin(1.1)).normalize()   // 從頭那側偏 63°：看得到臉也看得到側面和尾巴
+  // 離轉軸最遠的點（擺動時會掃到的範圍，用整圈半徑保險）
+  let r = 0; const v = new THREE.Vector3()
+  obj.updateMatrixWorld(true)
+  obj.traverse((o) => { if (!o.isMesh) return; const a = o.geometry.attributes.position; for (let i = 0; i < a.count; i += 3) { v.fromBufferAttribute(a, i).applyMatrix4(o.matrixWorld); r = Math.max(r, Math.hypot(v.x, v.z)) } })
+  const aspect = P.w / P.h * (CW / CH)
+  const cam = new THREE.PerspectiveCamera(30, aspect, 0.05, 60)
+  const tv = Math.tan(THREE.MathUtils.degToRad(15)), th = tv * aspect
+  // 高：鳥高佔 72%；寬：轉到最橫時全長 2r 佔 86%（靠鏡頭那端再加 r 的深度）
+  const dist = Math.max(size.y / 0.72 / 2 / tv, r / 0.86 / th + r)
+  const dir = new THREE.Vector3(-Math.cos(1.1), 0.25, Math.sin(1.1)).normalize()   // 從頭那側偏 63°：看得到臉也看得到側面和尾巴；頭在畫面左邊
   cam.position.copy(mid).addScaledVector(dir, dist); cam.lookAt(mid)
   const rt = new THREE.WebGLRenderTarget(560, Math.round(560 * (P.h * CH) / (P.w * CW)), { samples: 4 })
   return {
