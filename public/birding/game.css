@@ -495,3 +495,15 @@ svg.controls image { mix-blend-mode: multiply; }
 .phone .ph-st { margin-top: 8px; color: #bbb; font-size: 13px; min-height: 1em; }
 .phone .ph-in { width: 100%; box-sizing: border-box; margin-top: 6px; padding: 6px 8px; border-radius: 8px; border: 1px solid #555; background: #111; color: #fff; font-size: 14px; }
 .phone .ph-help { margin-top: 6px; color: #888; font-size: 12px; }
+/* 2026-12-03 M 全園地圖（src/game/mapview.js） */
+#mapview { position: fixed; inset: 0; z-index: 8; background: #1d2a22; }
+#mapview canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; touch-action: none; }
+#mapview.drag canvas { cursor: grabbing; }
+#mapview .mv-top { position: absolute; left: 16px; right: 16px; top: 14px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; pointer-events: none; }
+#mapview .mv-top > * { pointer-events: auto; }
+#mapview .mv-top h2 { margin: 0 auto 0 0; padding: 6px 14px; border-radius: 10px; background: rgba(20, 30, 24, 0.72); color: #fbf6e9; font-size: 20px; }
+#mapview .mv-tip { color: #e9e3d3; font-size: 13px; background: rgba(20, 30, 24, 0.6); padding: 5px 10px; border-radius: 8px; }
+#mapview .mv-top .btn { background: rgba(20, 30, 24, 0.78); color: #fbf6e9; border-color: rgba(255, 255, 255, 0.35); }
+#mapview .mv-north { position: absolute; right: 22px; bottom: 22px; width: 44px; height: 44px; border-radius: 50%; background: rgba(20, 30, 24, 0.75); color: #fbf6e9; display: grid; place-items: center; font: 700 15px system-ui, sans-serif; line-height: 1; pointer-events: none; }
+#mapview .mv-north span { position: absolute; top: -9px; font-size: 12px; color: #ff5a3c; }
+#mapview .mv-load { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); color: #fbf6e9; font-size: 16px; }

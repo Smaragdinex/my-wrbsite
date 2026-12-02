@@ -1,0 +1,155 @@
+// 2026-12-03 使用者：按 M 打開全園地圖，看得到自己在哪、面向哪邊
+// 底圖：tools/record/map3.js 由上往下拍的正交磁磚 → tools/record/make_mapview.py 拼成 models/map/park.webp（北朝上、東朝右）
+// 分區名稱：用 phone.js 的 regionOf（跟打電話問 Irene 講的地名同一套），每區取「離邊界最遠」的那一格放字
+// 操作：滾輪放大縮小（以游標為中心）、拖曳移動、按「我的位置」置中；M 或 Esc 關掉。開著的時候遊戲暫停（main.js panelOpen）
+import { t as tr, LANG } from '../i18n.js'
+import { regionOf } from './phone.js'
+import { terrainHeight, STORE } from '../layout.js'
+
+// 底圖涵蓋的世界範圍（公尺；跟 map3.js 一樣）
+export const MAP = { X0: -340, X1: 684, Z0: -280, Z1: 296, src: 'models/map/park.webp?v=1' }
+const NAMES = {
+  delta: { zh: '奧卡萬戈三角洲', en: 'Okavango Delta', ko: '오카방고 삼각주', ja: 'オカバンゴ・デルタ' },
+  savanna: { zh: '非洲稀樹草原', en: 'African Savanna', ko: '아프리카 사바나', ja: 'アフリカのサバンナ' },
+  lagoon: { zh: '夕陽潟湖', en: 'Sunset Lagoon', ko: '석양 석호', ja: '夕陽ラグーン' },
+  westcoast: { zh: '西海岸沙洲潟湖', en: 'West Coast Lagoon', ko: '서해안 석호', ja: '西海岸ラグーン' },
+  marsh: { zh: '翡翠沼澤', en: 'Emerald Marsh', ko: '에메랄드 습지', ja: 'エメラルド湿地' },
+  meadow: { zh: '大草原', en: 'Big Meadow', ko: '큰 초원', ja: '大草原' },
+  redwoods: { zh: '紅杉巨木林', en: 'Redwood Forest', ko: '삼나무 숲', ja: 'セコイアの森' },
+  gorge: { zh: '瀑布峽谷', en: 'Waterfall Gorge', ko: '폭포 협곡', ja: '滝の峡谷' },
+  garden: { zh: '入口花園', en: 'Entrance Garden', ko: '입구 정원', ja: '入口の庭園' },
+  lotus: { zh: '荷花湖', en: 'Lotus Lake', ko: '연꽃 호수', ja: 'ハスの池' },
+  alpine: { zh: '高山', en: 'High Mountains', ko: '고산', ja: '高山' },
+  lowforest: { zh: '闊葉林', en: 'Lowland Forest', ko: '활엽수림', ja: '広葉樹林' },
+  midforest: { zh: '山區森林', en: 'Mountain Forest', ko: '산림', ja: '山の森' },
+}
+const nm = (k) => NAMES[k]?.[LANG] ?? NAMES[k]?.en ?? k
+
+// 每一區放字的位置：8 m 一格分區，算每格到「別的區」的距離，取最大的那格（形狀怪的區也不會把字放到別區去）
+let LABELS = null
+function computeLabels() {
+  const S = 8, nx = Math.ceil((MAP.X1 - MAP.X0) / S), nz = Math.ceil((MAP.Z1 - MAP.Z0) / S)
+  const reg = new Array(nx * nz), dist = new Float32Array(nx * nz).fill(1e9)
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+    const x = MAP.X0 + (i + 0.5) * S, z = MAP.Z0 + (j + 0.5) * S
+    let r = null; try { r = regionOf(x, terrainHeight(x, z), z) } catch {}
+    reg[j * nx + i] = r
+  }
+  // 兩趟掃描的近似距離轉換（chamfer）：邊界格（旁邊有別區或地圖邊）= 0
+  const id = (i, j) => j * nx + i
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+    const r = reg[id(i, j)]
+    if (i === 0 || j === 0 || i === nx - 1 || j === nz - 1 || reg[id(i - 1, j)] !== r || reg[id(i + 1, j)] !== r || reg[id(i, j - 1)] !== r || reg[id(i, j + 1)] !== r) dist[id(i, j)] = 0
+  }
+  for (let j = 1; j < nz; j++) for (let i = 1; i < nx - 1; i++) { const k = id(i, j); dist[k] = Math.min(dist[k], dist[id(i - 1, j)] + 1, dist[id(i, j - 1)] + 1, dist[id(i - 1, j - 1)] + 1.41, dist[id(i + 1, j - 1)] + 1.41) }
+  for (let j = nz - 2; j >= 0; j--) for (let i = nx - 2; i > 0; i--) { const k = id(i, j); dist[k] = Math.min(dist[k], dist[id(i + 1, j)] + 1, dist[id(i, j + 1)] + 1, dist[id(i + 1, j + 1)] + 1.41, dist[id(i - 1, j + 1)] + 1.41) }
+  const best = {}
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+    const r = reg[id(i, j)], d = dist[id(i, j)]
+    if (r && (!best[r] || d > best[r].d)) best[r] = { d, x: MAP.X0 + (i + 0.5) * S, z: MAP.Z0 + (j + 0.5) * S }
+  }
+  return Object.entries(best).filter(([, b]) => b.d >= 2).map(([k, b]) => ({ k, x: b.x, z: b.z }))
+}
+
+export function createMapView({ camera, onClose }) {
+  const el = document.createElement('div')
+  el.id = 'mapview'; el.hidden = true
+  el.innerHTML = `<canvas></canvas>
+    <div class="mv-top"><h2>${tr('地圖')}</h2><span class="mv-tip">${tr('滾輪縮放・拖曳移動')}</span>
+      <button class="btn ghost" data-me>${tr('我的位置')}</button><button class="btn ghost" data-close>${tr('關閉（M）')}</button></div>
+    <div class="mv-north">N<span>▲</span></div>
+    <div class="mv-load">${tr('載入地圖中…')}</div>`
+  document.body.appendChild(el)
+  const cv = el.querySelector('canvas'), ctx = cv.getContext('2d')
+  const img = new Image(); let ready = false
+  // 視圖：世界座標的中心＋每公尺幾個 CSS 像素
+  const view = { cx: 0, cz: 0, s: 1 }
+  let raf = 0, t0 = performance.now()
+  const W = () => cv.clientWidth, H = () => cv.clientHeight
+  const fitS = () => Math.min(W() / (MAP.X1 - MAP.X0), H() / (MAP.Z1 - MAP.Z0))
+  const clampView = () => {
+    const f = fitS(); view.s = Math.min(Math.max(view.s, f), f * 10)
+    const hw = W() / 2 / view.s, hh = H() / 2 / view.s
+    const mx = (MAP.X0 + MAP.X1) / 2, mz = (MAP.Z0 + MAP.Z1) / 2
+    view.cx = hw * 2 >= MAP.X1 - MAP.X0 ? mx : Math.min(Math.max(view.cx, MAP.X0 + hw), MAP.X1 - hw)
+    view.cz = hh * 2 >= MAP.Z1 - MAP.Z0 ? mz : Math.min(Math.max(view.cz, MAP.Z0 + hh), MAP.Z1 - hh)
+  }
+  // 世界 → 畫面（北＝+z 朝上）
+  const sx = (x) => W() / 2 + (x - view.cx) * view.s
+  const sy = (z) => H() / 2 - (z - view.cz) * view.s
+  const me = () => { const p = camera.position, d = camera.getWorldDirection(camera.position.clone()); return { x: p.x, z: p.z, a: Math.atan2(d.x, d.z) } }
+
+  function draw() {
+    const dpr = Math.min(devicePixelRatio || 1, 2), w = W(), h = H()
+    if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr) }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+    ctx.fillStyle = '#1d2a22'; ctx.fillRect(0, 0, w, h)
+    if (ready) {
+      ctx.imageSmoothingQuality = 'high'
+      ctx.drawImage(img, sx(MAP.X0), sy(MAP.Z1), (MAP.X1 - MAP.X0) * view.s, (MAP.Z1 - MAP.Z0) * view.s)
+    }
+    // 分區名稱
+    LABELS ??= computeLabels()
+    const fs = Math.max(15, Math.min(26, 10 + view.s * 4))
+    ctx.font = `700 ${fs}px "Noto Sans TC", "PingFang TC", system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
+    ctx.lineJoin = 'round'
+    const m0 = me(), PX = sx(m0.x), PY = sy(m0.z)
+    for (const L of LABELS) {
+      const X = sx(L.x), Y = sy(L.z), s = nm(L.k)
+      if (Math.abs(X - PX) < ctx.measureText(s).width / 2 + 50 && Math.abs(Y - PY) < 46) continue   // 跟「你在這裡」疊到就先不畫這區的名字
+      ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(20,30,24,.75)'; ctx.strokeText(s, X, Y)
+      ctx.fillStyle = '#fbf6e9'; ctx.fillText(s, X, Y)
+    }
+    // 相機行
+    { const X = sx((STORE.X0 + STORE.X1) / 2), Y = sy(0)
+      ctx.fillStyle = '#e8b04a'; ctx.strokeStyle = '#2a2a22'; ctx.lineWidth = 2
+      ctx.beginPath(); ctx.arc(X, Y, 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke()
+      ctx.font = `700 ${Math.max(11, fs - 4)}px "Noto Sans TC", "PingFang TC", system-ui, sans-serif`
+      const s = tr('相機行'); ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(20,30,24,.75)'; ctx.strokeText(s, X, Y - 18); ctx.fillStyle = '#ffd98a'; ctx.fillText(s, X, Y - 18) }
+    // 你在這裡：脈動的圈＋面向箭頭
+    const m = me(), X = sx(m.x), Y = sy(m.z), k = ((performance.now() - t0) / 1400) % 1
+    ctx.beginPath(); ctx.arc(X, Y, 10 + 22 * k, 0, Math.PI * 2); ctx.strokeStyle = `rgba(255,90,60,${0.8 * (1 - k)})`; ctx.lineWidth = 3; ctx.stroke()
+    ctx.save(); ctx.translate(X, Y); ctx.rotate(m.a); ctx.scale(1.3, 1.3)   // 畫面上 +z（北）朝上、+x（東）朝右；箭頭本身朝上，順時針轉 a＝atan2(dx, dz)
+    ctx.beginPath(); ctx.moveTo(0, -15); ctx.lineTo(10, 11); ctx.lineTo(0, 5); ctx.lineTo(-10, 11); ctx.closePath()
+    ctx.fillStyle = '#ff5a3c'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.5; ctx.fill(); ctx.stroke(); ctx.restore()
+    ctx.font = `700 13px "Noto Sans TC", "PingFang TC", system-ui, sans-serif`
+    { const s = tr('你在這裡'), tw = ctx.measureText(s).width + 16
+      ctx.fillStyle = '#ff5a3c'; ctx.beginPath(); ctx.roundRect(X - tw / 2, Y + 20, tw, 22, 11); ctx.fill()
+      ctx.fillStyle = '#fff'; ctx.fillText(s, X, Y + 31.5) }
+  }
+  const loop = () => { if (el.hidden) return; draw(); raf = requestAnimationFrame(loop) }
+
+  function centerMe() { const m = me(); view.s = Math.max(view.s, fitS() * 3); view.cx = m.x; view.cz = m.z; clampView() }
+  function open() {
+    el.hidden = false
+    if (!img.src) { img.onload = () => { ready = true; el.querySelector('.mv-load').hidden = true }; img.onerror = () => { el.querySelector('.mv-load').textContent = tr('地圖載入失敗') }; img.src = MAP.src }
+    view.s = fitS(); clampView()
+    t0 = performance.now(); cancelAnimationFrame(raf); loop()
+  }
+  function close(why) { if (el.hidden) return; el.hidden = true; cancelAnimationFrame(raf); onClose?.(why) }
+
+  // 滾輪：以游標為中心縮放
+  cv.addEventListener('wheel', (e) => {
+    e.preventDefault()
+    const r = cv.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top
+    const wx = view.cx + (px - W() / 2) / view.s, wz = view.cz - (py - H() / 2) / view.s
+    view.s *= Math.exp(-e.deltaY * 0.0015); clampView()
+    view.cx = wx - (px - W() / 2) / view.s; view.cz = wz + (py - H() / 2) / view.s; clampView()
+  }, { passive: false })
+  let drag = null
+  cv.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY, cx: view.cx, cz: view.cz }; cv.setPointerCapture(e.pointerId); el.classList.add('drag') })
+  cv.addEventListener('pointermove', (e) => { if (!drag) return; view.cx = drag.cx - (e.clientX - drag.x) / view.s; view.cz = drag.cz + (e.clientY - drag.y) / view.s; clampView() })
+  const up = () => { drag = null; el.classList.remove('drag') }
+  cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up)
+  el.addEventListener('click', (e) => { if (e.target.closest('[data-close]')) close('m'); if (e.target.closest('[data-me]')) centerMe() })
+  addEventListener('resize', () => { if (!el.hidden) clampView() })
+  // 開著的時候 M、Esc 關掉（Esc：瀏覽器不讓 Esc 之後馬上鎖滑鼠 → 跟圖鑑一樣回到選單）
+  function key(e) {
+    if (el.hidden) return false
+    if (e.code === 'KeyM') { close('m'); return true }
+    if (e.code === 'Escape') { close('esc'); return true }
+    if (e.code === 'Tab') e.preventDefault()
+    return true   // 地圖開著：其他按鍵都不給遊戲
+  }
+  return { open, close, key, get isOpen() { return !el.hidden } }
+}

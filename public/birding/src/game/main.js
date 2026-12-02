@@ -21,6 +21,7 @@ import { judgePhoto, loadLLM, llm, rawGen, RARITY } from './judge.js'
 import { createFlight, flyModels } from './flight.js'
 import { createPresence } from './presence.js'
 import { createPhone } from './phone.js'
+import { createMapView } from './mapview.js'
 import { priceFor } from './scoring.js'
 import { createViewmodel } from './viewmodel.js'
 import { createUiFx } from './ui-fx.js'
@@ -173,7 +174,9 @@ const guide = createGuide({ renderer, sfx: (k) => uiFx?.play(k), onClose: (why) 
   return r
 }, onRead: (id) => { if (!state.read.includes(id)) { state.read.push(id); save(); hud.setGuideNew(unreadN()) } } })
 const product = createProductView({ state, getModel: (id) => store.gearModel[id], onChange: () => { save(); store.refresh(); shop.render() }, onClose: () => { if (!shop.isOpen) relock() } })   // 從櫃台的器材清單打開的：關掉回到清單
-const panelOpen = () => !!window.__phoneObj?.cursor || album.isOpen || shop.isOpen || product.isOpen || cam.panelOpen || guide.isOpen || appraisal.watching
+// 2026-12-03 M：全園地圖（mapview.js）；Esc 關掉跟圖鑑一樣回到選單
+const mapView = createMapView({ camera, onClose: (why) => why === 'esc' ? player.controls.dispatchEvent({ type: 'unlock' }) : relock() })
+const panelOpen = () => !!window.__phoneObj?.cursor || mapView.isOpen || album.isOpen || shop.isOpen || product.isOpen || cam.panelOpen || guide.isOpen || appraisal.watching
 const openPanel = (pnl) => { pnl.open(); player.controls.unlock() }
 
 // 2026-11-13 回報問題用：按 ` 在左上角顯示目前位置／面向／時間（截圖給我們就知道在哪裡、往哪看），再按一次關掉
@@ -187,8 +190,10 @@ setInterval(() => {
 }, 200)
 addEventListener('keydown', (e) => {
   if (e.code === 'Backquote') { posEl.hidden = !posEl.hidden; return }
+  if (mapView.key(e)) return   // 地圖開著：M、Esc 關掉，其他鍵不給遊戲
   if (!guide.isOpen && !album.isOpen && !shop.isOpen && !product.isOpen && window.__phoneObj?.key(e)) return
   if (guide.isOpen) { if (e.code === 'KeyE') guide.close(); if (e.code === 'Tab') e.preventDefault(); return }   // 圖鑑開著：翻頁、Esc 在 guide.js 處理
+  if (e.code === 'KeyM' && player.controls.isLocked && !panelOpen()) { openPanel(mapView); return }   /* 放開滑鼠時相機自己會放下（camera.js） */   // 2026-12-03 M：打開地圖
   if (album.key(e)) return   // 回放開著：方向鍵、Q/E、刪除…都給它（Tab、Esc 關掉）
   if (e.code === 'Tab') { e.preventDefault(); if (album.isOpen) album.close(); else if (!shop.isOpen && !product.isOpen) openPanel(album) }
   // E：舉著相機 → 相機設定；靠近相機行 → 進店；靠近長椅 → 休息
@@ -411,5 +416,5 @@ function tick(dt, t) {
   else if (guideHi) { guideHi = false; settings.apply() }
   guide.render(dt)   // 圖鑑（書）疊在最上面
 }
-window.__game = { torch, comm, step: (dt) => { recT += dt; tick(dt, recT) }, REC, setMenuCam, guide, amb, settings, store, product, world, player, hud, scene, camera, renderer, cam, gear, photos, state, album, shop, appraisal, llm, judgePhoto, rawGen, flight, vm, setHour: (h) => { hour = h; world.time.setTime(h) } }
+window.__game = { mapView, torch, comm, step: (dt) => { recT += dt; tick(dt, recT) }, REC, setMenuCam, guide, amb, settings, store, product, world, player, hud, scene, camera, renderer, cam, gear, photos, state, album, shop, appraisal, llm, judgePhoto, rawGen, flight, vm, setHour: (h) => { hour = h; world.time.setTime(h) } }
 if (!REC) frame()
