@@ -1460,6 +1460,16 @@ for (let j = 0; j < G.nz; j++) for (let i = 0; i < G.nx; i++) {
   const k = j * G.nx + i, ah = agrid(aHeight, px, pz)
   if (ah < 1e8 && height[k] > ah + 0.25) height[k] = lerp(ah, height[k], smoothstep(1.02, 0.86, rho))
 }
+// 山區地形網格會往花園裡多畫一圈（花園那側的格點高度照舊的種植坡算），種植坡降下來之後那圈就冒出來變一個色斑小丘 → 跟著降到花園地面底下
+for (let j = 0; j < AG.nz; j++) {
+  const z = AG.z0 + j * AG.cell; if (Math.abs(z) > 60) continue
+  for (let i = 0; i < AG.nx; i++) {
+    const x = AG.x0 + i * AG.cell; if (x < 20 || x > 80 || inAlpine(x, z)) continue
+    const rho = gardenRho(x, z); if (rho < 0.9) continue
+    const k = j * AG.nx + i, th = terrainHeight(x, z) - 0.05
+    if (aHeight[k] > th) aHeight[k] = th
+  }
+}
 // 吊橋：橋面是兩端之間的直線（中間微微下垂），寬 1.4 公尺
 // 石拱橋的橋面高（中間拱起 0.25）；不在橋上回傳 null
 // 2026-11-14 石拱橋四個角（兩頭、兩側石欄的壓頂石上）各一盞石燈籠：[x, 底面 y, z]。alpine.js 擺燈籠、walkway.js 把它們加進燈光表（晚上照亮橋）
