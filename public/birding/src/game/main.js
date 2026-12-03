@@ -57,49 +57,8 @@ function setLoad(f, msg) {
 // 網頁一打開先是這個畫面——純 CSS／SVG 的動畫背景（天空、飄的雲、三層山、飛過去的鳥），什麼模型都還沒下載。
 // 「開始遊戲」才開始載入，載完直接進公園；「設定」＝載入等級（要載多細的貼圖和多少鳥，載入前才能決定）和語言，其他畫質在遊戲裡的設定調；「操作說明」＝按鍵圖。
 // 錄影、自動測試（網址有 rec 或 tier）不顯示
-let fromTitle = false
-const VER_Q = new URL(import.meta.url).searchParams.get('v') ?? ''   // 主頁背景影片（紅鶴會動、有倒影；10 秒循環，1.8 MB）的快取版本
-{ const qs0 = new URLSearchParams(location.search), pre = document.getElementById('pre')
-  if (pre && !qs0.has('rec') && !qs0.has('tier')) {
-    let saved = null; try { saved = localStorage.getItem('birdpark.tier') } catch {}
-    let pick = saved === 'full' || saved === 'mid' || saved === 'lite' ? saved : 'auto'
-    const O = [['auto', tr('自動'), tr('照這台電腦的規格決定，不確定就選這個。')], ['full', tr('完整'), tr('貼圖原尺寸、所有鳥都載入。最漂亮，需要較好的電腦，載入最久。')], ['mid', tr('均衡'), tr('貼圖減半、只載入 170 公尺內的鳥。')], ['lite', tr('輕量'), tr('貼圖再減半、只載入 110 公尺內的鳥。電腦跑不動或打不開時選這個。')]]
-    const X = `<button class="x" aria-label="${tr('關閉')}" title="${tr('關閉')}"><svg viewBox="0 0 24 24" width="18" height="18"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button>`
-    const bird = (cls) => `<svg class="tb ${cls}" viewBox="0 0 60 24" aria-hidden="true"><path class="w" d="M30 13 Q20 2 4 6 Q16 8 24 15 Z"/><path class="w w2" d="M30 13 Q40 2 56 6 Q44 8 36 15 Z"/><path d="M22 14 Q30 10 40 14 Q32 18 22 14 Z"/></svg>`
-    const hill = (cls, d) => `<svg class="hill ${cls}" viewBox="0 0 1200 300" preserveAspectRatio="none" aria-hidden="true"><path d="${d}"/></svg>`
-    pre.innerHTML = `<div class="sky" aria-hidden="true"><i class="sun"></i><i class="cl c1"></i><i class="cl c2"></i><i class="cl c3"></i>
-        ${hill('h1', 'M0 300 L0 170 Q150 90 300 150 Q420 60 560 130 Q700 40 860 120 Q1000 70 1200 150 L1200 300 Z')}${hill('h2', 'M0 300 L0 210 Q120 150 260 200 Q400 120 540 190 Q700 140 820 200 Q1000 130 1200 210 L1200 300 Z')}${hill('h3', 'M0 300 L0 250 Q200 200 380 245 Q560 190 760 240 Q960 200 1200 250 L1200 300 Z')}</div>
-      <div class="menu" id="preMenu"><div class="brand"><h1>${tr('鳥類生態園')}</h1><p>${tr('帶著相機走進公園，找鳥、拍照。')}</p></div>
-        <nav><button class="go">${tr('開始遊戲')}</button><button class="ghost" data-open="set">${tr('設定')}</button><button class="ghost" data-open="help">${tr('操作說明')}</button></nav></div>
-      <div class="panel menu-sheet" id="preSet" hidden><div class="sheet-head">${X}<h2>${tr('設定')}</h2></div>
-        <b class="lbl">${tr('載入等級')}</b><div class="opts"></div>
-        <b class="lbl">LANGUAGE</b><div class="lg">${LANGS.map((l) => `<button data-lang="${l.id}" class="${l.id === LANG ? 'on' : ''}">${l.label}</button>`).join('')}</div>
-        <small>${tr('解析度、陰影、音量這些，進遊戲後按 Esc 在「設定」裡調。')}</small></div>
-      <div class="panel menu-sheet" id="preHelp" hidden><div class="sheet-head">${X}<h2>${tr('操作說明')}</h2></div><div class="ctl">${controlsSvg()}</div></div>`
-    const menu = pre.querySelector('#preMenu'), setEl = pre.querySelector('#preSet'), hlpEl = pre.querySelector('#preHelp'), opts = setEl.querySelector('.opts')
-    const drawOpts = () => { opts.innerHTML = O.map(([k, n, h]) => `<button data-tier="${k}" class="${k === pick ? 'on' : ''}" aria-pressed="${k === pick}"><strong>${n}</strong><span>${h}</span></button>`).join('') }
-    const show = (el) => { menu.hidden = !!el; setEl.hidden = el !== setEl; hlpEl.hidden = el !== hlpEl }
-    const savePick = () => { try { if (pick === 'auto') localStorage.removeItem('birdpark.tier'); else localStorage.setItem('birdpark.tier', pick) } catch {} }
-    drawOpts(); pre.hidden = false; loadingEl.hidden = true
-    setTimeout(() => preloadStore(), 1500)   // 標題畫面先抓相機店（等標題的 3D 背景先起來）
-    // 即時 3D 的背景（title3d.js）：載好就蓋在影片上面；載不起來（沒有 WebGL、模型抓不到）就照舊播影片
-    let t3 = null, gone = false
-    // 2026-12-01 使用者：首頁改用靜態圖（game.css 的 title-bg.webp），不再載入 3D 背景（title3d.js 留著不刪）
-    if (qs0.has('title3d')) import('./title3d.js').then((m) => m.startTitle3D(pre.querySelector('.sky'), { ver: VER_Q })).then((h) => { if (gone) h.stop(); else { t3 = h; pre.querySelector('.sky').classList.add('live') } }).catch((e) => console.warn('[title3d]', e))
-    const onKey = (e) => { if (e.key === 'Escape') show(null) }; addEventListener('keydown', onKey)
-    await new Promise((res) => pre.addEventListener('click', (e) => {
-      const b = e.target.closest('button'); if (!b) return
-      if (b.dataset.tier) { pick = b.dataset.tier; savePick(); drawOpts() }
-      else if (b.dataset.lang) { if (b.dataset.lang !== LANG) setLang(b.dataset.lang) }
-      else if (b.dataset.open) show(b.dataset.open === 'set' ? setEl : hlpEl)
-      else if (b.classList.contains('x')) show(null)
-      else if (b.classList.contains('go')) res()
-    }))
-    removeEventListener('keydown', onKey); savePick()
-    gone = true; try { t3?.stop() } catch {}
-    pre.hidden = true; pre.innerHTML = ''; loadingEl.hidden = false; fromTitle = true
-  }
-}
+const fromTitle = !!window.__fromTitle   // 標題畫面在 boot.js（2026-12-03）
+if (fromTitle) preloadStore()   // 以前在標題畫面就先抓相機店；標題搬走後改在這裡（跟公園一起下載）
 const world = await buildWorld(document.getElementById('scene'), {
   onProgress: (f, stage) => stage === 'build' ? setLoad(0.7, tr('蓋公園、種樹…')) : setLoad(f * 0.7, tr('下載植物和鳥…')),
   extraModels: flyModels(),
