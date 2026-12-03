@@ -1,9 +1,8 @@
 <!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
-    <!-- Google AdSense:驗證網站擁有權 + 放送廣告。必須在每一頁的 <head> 裡 -->
-    <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5147653290882209"
-            crossorigin="anonymous"></script>
+    <!-- 官網不放廣告(2026-12-03 使用者:只有 Tiny Planet 飛機遊戲才有);這行只是讓 AdSense 認得這個網域 -->
+    <meta name="google-adsense-account" content="ca-pub-5147653290882209">
 
 <meta charset="utf-8">
 <!-- three.js:shell.mjs 用完整網址載入,這裡把同一個網址對應成 'three',星艦模組(含 addons)才會用同一份 -->
@@ -11,6 +10,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#08080a">
 <title>X-Arts — Selected Works</title>
+<meta name="description" content="X·ARTS Studio — playful, high-craft web experiences: 3D games, interactive sites and experiments.">
+<link rel="preload" as="image" href="/assets/helmet/helm.webp?v=3" fetchpriority="high">
+<link rel="preload" as="image" href="/assets/helmet/helm_glass.webp?v=3">
 <link rel="icon" href="data:,">   <!-- 不顯示分頁圖示 -->
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/dseg@0.46.0/css/dseg.css">
 <link rel="stylesheet" href="/assets/site.css?v=18">
@@ -194,9 +196,10 @@
 <button id="roomHint" type="button" aria-label="Enter project">Enter ↗</button>
 <script type="module" src="/assets/loader.mjs?v=1"></script>
 <script type="module" src="/assets/control.mjs?v=11"></script>
+<script type="module" src="/assets/face.mjs?v=12"></script>   <!-- 頭盔排在 shell 前面:shell 要等 three.js(250 KB)下載完才能跑,頭盔不用等 -->
 <script type="module" src="/assets/shell.mjs?v=21"></script>
-<script type="module" src="/assets/face.mjs?v=12"></script>
-<script type="module" src="/assets/starship/main.mjs?v=195"></script>
+<!-- 星艦主程式一跑就佔主執行緒 0.3 秒(手機更久):先讓左上角頭盔畫出來(LCP),下一幀才開始跑(2026-12-03 Lighthouse) -->
+<script type="module">requestAnimationFrame(() => setTimeout(() => import('/assets/starship/main.mjs?v=196'), 0));</script>
 <script>
 /* 手機選單:點按鈕開 / 關;點選單裡的連結、點外面、按 Esc 都會關 */
 (() => {

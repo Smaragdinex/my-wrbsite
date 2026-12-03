@@ -15,9 +15,8 @@ const { title, current, brand, brandAccent, icon, home } = Astro.props;
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>{title}</title>
   <link rel="icon" type="image/png" href="assets/favicon.png" />
-  <!-- Google AdSense:驗證網站擁有權 + 放送廣告。必須在每一頁的 <head> 裡 -->
-  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5147653290882209"
-          crossorigin="anonymous"></script>
+  <!-- 官網不放廣告(2026-12-03 使用者:只有 Tiny Planet 飛機遊戲才有);這行只是讓 AdSense 認得這個網域 -->
+  <meta name="google-adsense-account" content="ca-pub-5147653290882209">
 </head>
 <body>
   <SubpageNav brand={brand} brandAccent={brandAccent} icon={icon} home={home} />

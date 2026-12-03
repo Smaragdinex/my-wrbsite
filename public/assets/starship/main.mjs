@@ -15,6 +15,12 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { sfx } from './sfx.mjs?v=9';
 import { player } from '../player.mjs?v=3';
+import { gltf } from './loaders.mjs?v=3';
+// 2026-12-03 Lighthouse:左上角頭盔是首頁的「最大內容」(LCP)。8 MB 的 3D 模型如果跟它同時開始下載,慢速網路下頭盔要排在後面 → LCP 9 秒多。
+//   改成瀏覽器回報頭盔畫出來之後才開始下載模型(最多等 2.5 秒);快取或快網路下幾乎沒差。
+{ const gate = new Promise((ok) => { setTimeout(ok, 2500);   // 瀏覽器回報頭盔圖已經畫出來(LCP 項目是 <image>)才放行
+    try { new PerformanceObserver((l) => { if (l.getEntries().some((e) => e.element?.tagName === 'image' || /helm/.test(e.url || ''))) setTimeout(ok, 0); }).observe({ type: 'largest-contentful-paint', buffered: true }); } catch { ok(); } });
+  const gl = gltf(), load = gl.load.bind(gl); gl.load = (...a) => { gate.then(() => load(...a)); }; }
 
 const canvas = document.getElementById('ship');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: quality.tier !== 'low' && !quality.lean, alpha: true, powerPreference: 'high-performance' });   // 平板不開(省記憶體;大部分畫面走後製,抗鋸齒本來就用不太到)
