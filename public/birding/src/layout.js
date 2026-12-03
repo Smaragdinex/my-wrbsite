@@ -1444,7 +1444,7 @@ const agrid = (arr, x, z) => {
   const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, k = j * AG.nx + i
   return (arr[k] * (1 - u) + arr[k + 1] * u) * (1 - v) + (arr[k + AG.nx] * (1 - u) + arr[k + AG.nx + 1] * u) * v
 }
-export const inAlpine = (x, z, m = 0) => (x > 30 || (x < WEST.X + 2 && z > -268 && z < 268) || (x < -50 && z > -75 && z < 268) || lobeSweep(LOBES.grass, x, z) < 1.3 || lobeSweep(LOBES.wet, x, z) < 1.3 || lobeSweep(LOBES.lagoon, x, z) < 1.9) && x > ALP.X0 + 1 && gardenRho(x, z) > 1.03 + m / 60 && x < ALP.X1 && Math.abs(z) < ALP.HZ
+export const inAlpine = (x, z, m = 0) => (x > 30 || (x < WEST.X + 2 && z > -268 && z < 268) || (x < -40 && z > -75 && z < 268) || lobeSweep(LOBES.grass, x, z) < 1.3 || lobeSweep(LOBES.wet, x, z) < 1.3 || lobeSweep(LOBES.lagoon, x, z) < 1.9) && x > ALP.X0 + 1 && gardenRho(x, z) > 1.03 + m / 60 && x < ALP.X1 && Math.abs(z) < ALP.HZ   /* 2026-12-03 使用者截圖「移除障礙、讓地形平順下坡」：x -50 改 -40──花園西北角外面（x -50～-44、z 44～54）有一塊三角形不算山區，照花園地面（1.3～1.9 m）畫，旁邊山區地形只有 0.3～0.6 m → 一道草皮直牆 */
 export const alpineHeight = (x, z) => inAlpine(x, z) ? agrid(aHeight, x, z) : 0
 export const alpineTrailDist = (x, z) => agrid(aTrail, x, z)
 export const alpineStreamDist = (x, z) => agrid(aStream, x, z)
