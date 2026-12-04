@@ -1031,7 +1031,7 @@ function groundTripo(env, cfg) {
   const N = FWD.clone().cross(AX.y).normalize()   // 繞 N 轉 = 在側面平面裡從 FWD 轉向上
   const mp = (b, out = V()) => r.model.worldToLocal(r.bones[b].getWorldPosition(out))
   const ang = (a, b) => Math.atan2(b.y - a.y, _d.subVectors(b, a).dot(FWD))
-  const _d = V(), _t = V(), _q = new THREE.Quaternion(), _p = new THREE.Quaternion(), _r = new THREE.Quaternion(), _m = new THREE.Quaternion()
+  const _d = V(), _t = V(), _fg = V(), _q = new THREE.Quaternion(), _p = new THREE.Quaternion(), _r = new THREE.Quaternion(), _m = new THREE.Quaternion()
   // 在模型座標裡繞 axis 轉骨頭（身體前傾、側傾之後也準；r.turn 的軸是以靜止姿勢算的）
   const modelQ = (o, out) => out.copy(_m.copy(r.model.getWorldQuaternion(_m)).invert()).multiply(o.getWorldQuaternion(_r))
   const rotM = (bn, axis, a) => {
@@ -1412,7 +1412,7 @@ function groundTripo(env, cfg) {
     if (cfg.show || cfg.feed) {
       // 展示用的額外動作：翅膀張開（sw）、整隻升降（jy：跳、蹲、潛水）、頭左右甩（sy）、身體仰起（sp）、個別骨頭多轉（sb）
       c.sw = damp(c.sw ?? 0, ex?.wing ?? 0, 14, dt); c.jy = damp(c.jy ?? 0, ex?.jump ?? 0, ex ? 28 : 8, dt)
-      c.sy = damp(c.sy ?? 0, ex?.yaw ?? 0, 22, dt); c.sp = damp(c.sp ?? 0, ex?.pitch ?? 0, ex?.prate ?? 6, dt); c.st = damp(c.st ?? 0, ex?.tail ?? 0, 8, dt)
+      c.sy = damp(c.sy ?? 0, ex?.yaw ?? 0, 22, dt); c.sp = damp(c.sp ?? 0, ex?.pitch ?? 0, ex?.prate ?? 6, dt); c.st = damp(c.st ?? 0, ex?.tail ?? 0, ex?.trate ?? 8, dt)   /* trate：尾巴快速翹（栗背林鴝 #22） */
       if (alt) {
         const A = ex?.alt, on = !!A
         alt.model.visible = on; r.model.visible = !on
@@ -1489,7 +1489,7 @@ function groundTripo(env, cfg) {
       if (cfg.sweep && c.tipAdj) r.turn('neck', LAT, c.tipAdj)   // 2026-11-18 琵鷺：嘴尖只泡進水裡 3～4 cm，不插進泥裡（sweepFx 量嘴尖高度回授）
     }
     // 尾巴：前傾時翹起、走路時跟著步伐上下左右擺
-    const flick = cfg.flick ? cfg.flick * Math.pow(Math.max(0, Math.sin(t * (cfg.flickF ?? 2.4))), 6) : 0
+    const flick = cfg.flick && !ex?.noFlick ? cfg.flick * Math.pow(Math.max(0, Math.sin(t * (cfg.flickF ?? 2.4))), 6) : 0
     r.turn('tail', LAT, 0.1 * c.lean + 0.06 * Math.sin(ph * 2 + 1) * c.amp + flick + (cfg.swim ? 0.3 : 0)); r.turn('tail', AX.y, 0.08 * Math.sin(ph) * c.amp)
     for (const [wg, sg] of [['wingL', 1], ['wingR', -1]]) r.turn(wg, AX.y, sg * (0.02 * breath / 0.025 + 0.04 * Math.abs(roll) / 0.07))
     // 用跳的鳥：以前整隻只是上下平移，身體像一塊板（2026-11-08 使用者：紫嘯鶇跳起來很僵硬）。
@@ -1577,6 +1577,9 @@ function groundTripo(env, cfg) {
       root.position.y += 0.004 * Math.sin(t * 2.1)   // 浮在水上微微起伏
     }
     let fbErr = 0, fbNear = 0; const fbOn = ex?.footFb || (cfg.footFb && !((c.jy ?? 0) > 0.03))   // cfg.footFb：平常走路也開（黑冠鶴腳常搆不到地 2～3 cm）
+    // 2026-12-05 cfg.footGround（用跳的鳥，目前只開栗背林鴝）在斜坡上：腳落在「這隻腳正下方」的地面，不是身體正下方的高度（栗背林鴝站在溪岸斜坡上，一隻腳浮 2～3 cm、另一隻插進土）
+    //   home 是照這一格身體的高度算的：身體＝地面 c.gy＋這一跳的高度 hopY＋落地下沉 hopDip（crouchPlant 已經扣過）→ 換成腳正下方的地面
+    const footGround = (to) => { if (!cfg.footGround || !env.groundAt || !root.parent) return; const q = root.parent.worldToLocal(_fg.copy(to)); to.y += env.groundAt(q.x, q.z) - c.gy - hopY - (cfg.crouchPlant ? 0 : hopDip) }
     if (!cfg.swim) legs.forEach((L, li) => {
       const home = r.model.localToWorld(L.rest.clone()); home.y -= liftY
       if (cfg.crouchPlant) home.y -= Math.min(0, c.jy ?? 0) + hopDip   // 2026-12-04 蹲低（jy<0）、跳落地壓低（hopDip）時腳留在地上、腿彎（以前腳跟著身體沉進土裡 12～30 mm）
@@ -1606,11 +1609,13 @@ function groundTripo(env, cfg) {
         const far = Math.hypot(L.plant.x - home.x, L.plant.z - home.z)
         if (hopStart) {
           // 跳：兩隻腳一起離地，落在跳完之後身體底下（同樣的相對位置）
-          L.from.copy(L.plant); L.to.copy(home); L.to.x += c.hopTo.x - c.hopFrom.x; L.to.z += c.hopTo.y - c.hopFrom.y; L.t = 0
+          { const fr = cfg.footGround ? c.dp : c.hopFrom; L.from.copy(L.plant); L.to.copy(home); L.to.x += c.hopTo.x - fr.x; L.to.z += c.hopTo.y - fr.y; L.t = 0 }   // footGround：起跳那一格身體已經往前移了一點（dp），從現在位置算到落地點
+          footGround(L.to)   // 2026-12-05 跳上／跳下坡：落腳點照落地處的地面高度（以前留在起跳處的高度，栗背林鴝跳下溪岸後腳浮 3～5 cm）
         } else if (ex?.legs || ex?.noStep) {   // 抬腳抓東西的時候兩隻腳都不跨步（站著那隻當支點）；noStep：鞠躬時身體前傾，站姿位置往前移，不要因此跨步（2026-11-19 黑冠鶴）
         } else if (cfg.hop ? !moving && c.hopT >= 1 && other.t >= 1 && far > 0.06 * cfg.H
           : other.t >= 1 && (moving ? beat[li] || far > stride * 1.2 : far > 0.035 * cfg.H)) {
           L.from.copy(L.plant); L.to.copy(home).addScaledVector(fwd, moving ? stride * 0.5 : 0); L.t = 0
+          if (cfg.hop) footGround(L.to)
           if (moving) { c.thrust = 0; c.hb0 = c.hb }
         }
       }
@@ -2529,10 +2534,38 @@ function oriole(env) {
 
 // 2026-11-07 高山區 8 種（同一套流程；點位用 tools/side-view.py＋side-grid.py 量）
 // 地上的：栗背林鴝（步道邊跳、翹尾巴）、台灣朱雀（山頂草坡低頭啄草籽）、金翼白眉（山頂步道慢慢走、很親人）
+// 2026-12-05 #22 栗背林鴝 Tail flicking（簡單版）：停下來→尾巴快速往上翹 15～25°、再放下，連續 2～4 下（每下 0.4～0.6 s）→繼續觀察。
+//   翹的時候頭微微點一下、身體跟著稍微前傾（反作用）；15～40 秒一次；?notailflick 關。平常走路的慢翹尾（cfg.flick）在這段時間先停掉
+function robinFlick() {
+  const D = showDirector({ gap: [15, 40], dur: [2.4, 3.4], first: [4, 12],
+    ready: (D) => { const b = D.birds[0]; return b && !b.root.userData.alert && b.w.v < 0.01 && (b.c.hopT ?? 1) >= 1 },   // 停穩了才翹（不要在跳到一半時開始）
+    onStart: (D) => {
+      D.plan = []; let t = rnd(0.55, 0.75);   /* 等手上那一跳落地、腳站穩再翹 */ const n = 2 + Math.floor(Math.random() * 3)
+      for (let i = 0; i < n; i++) { const up = rnd(0.07, 0.1), dn = rnd(0.16, 0.22), a = rnd(0.27, 0.42); D.plan.push({ t0: t, up, hold: rnd(0.04, 0.09), dn, a }); t += up + dn + rnd(0.12, 0.28) }
+      D.len = Math.max(D.len, t + 0.4)
+    },
+    onEnd: (D) => { const b = D.birds[0]; if (b) b.root.userData.flickTag = null } })
+  globalThis.__robinFlick = D
+  return ({ c, n, dt, w, acts, root, t }) => {
+    if (!D.tick({ c, n, dt, w, acts, root })) { root.userData.flickTag = null; return null }
+    if (!root.visible || root.userData.alert) { root.userData.flickTag = null; acts.next('stand'); return null }   // 被嚇到（飛走／跑開）：這一場直接結束，不留標籤
+    let k = 0
+    for (const f of D.plan ?? []) {
+      const u = D.t - f.t0
+      if (u < 0 || u > f.up + f.hold + f.dn) continue
+      k = f.a * (u < f.up ? ss(u, 0, f.up) : u < f.up + f.hold ? 1 : 1 - ss(u, f.up + f.hold, f.up + f.hold + f.dn))
+    }
+    if (globalThis.__robinK != null) k = globalThis.__robinK   // 測試：固定翹尾角
+    root.userData.flickTag = k > 0.2 ? 'tailflick' : null
+    // 尾巴：快上、稍慢下（trate 40＝幾乎跟著目標）；頭跟著點一下、身體稍前傾。這個模型 tail 正值是往下壓（量尾尖仰角：+0.4 → -22°），所以給負的
+    return { tail: -k, trate: 40, noFlick: true, lean: 0.06 * k, head: -0.12 * k, neck: 0.04 * k, rate: 22 }
+  }
+}
 function bushrobin(env) {
-  return groundTripo(env, { name: 'bushrobin-rig', H: 0.2, h0: 0.763, ...TRIPO, hop: 0.035, flick: 0.35, flickF: 1.8,
-    walk: { radius: 1.0, speed: 0.22, turn: 3 }, stride: 0.08, swingT: 0.12, lift: 0.035, knee: [0.3, 0.6], focusY: 0.12,
-    acts: { walk: [4, 99, 99], peck: [3, 0.7, 1.2], look: [2, 0.8, 1.8], stand: [1.5, 1, 2.5], turn: [1, 99, 99] } })
+  const show = env.guide || (globalThis.location && /[?&]notailflick/.test(location.search)) ? null : robinFlick()
+  return groundTripo(env, { name: 'bushrobin-rig', H: 0.2, h0: 0.763, ...TRIPO, hop: 0.035, flick: 0.35, flickF: 1.8, show, latIK: true, footGround: true,
+    walk: { radius: 0.55, center: [-0.6, 0.3], speed: 0.22, turn: 3, avoid: (x, z, p) => { if (!env.groundAt) return false; for (let k = 1; k <= 6; k++) if (env.groundAt(lerp(p.x, x, k / 6), lerp(p.y, z, k / 6)) < -0.025) return true; return false } }, stride: 0.08, swingT: 0.12, lift: 0.035, knee: [0.3, 0.6], focusY: 0.12,   /* 2026-12-05 不要跳進旁邊的溪（量到站在水面上、腳離溪底 5 cm）：比原點低 2.5 cm 以上的地方不去；活動範圍移到西邊那塊平的溪岸（看得到的地形跟 alpineHeight 差 1 cm 內，東邊有溪溝和石頭差 3～9 cm） */
+    acts: { walk: [4, 99, 99], peck: [3, 0.7, 1.2], look: [2, 0.8, 1.8], stand: [1.5, 1, 2.5], turn: [1, 99, 99], ...(show ? { show: [0, 999, 999] } : {}) } })
 }
 function rosefinch(env) {
   return groundTripo(env, { name: 'rosefinch-rig', H: 0.2, h0: 0.734, ...TRIPO, hop: 0.035, flick: 0.15,

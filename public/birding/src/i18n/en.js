@@ -146,6 +146,8 @@ export const UI = {
  "擬態偽裝": "Camouflage pose",
  "倒立覓食！花嘴鴨把頭伸進水裡、屁股翹出水面，在吃水底的水草和種子。": "Up-ending! The spot-billed duck tips head-down with its tail in the air, grazing on plants and seeds below the surface.",
  "倒立覓食": "Up-ending",
+ "翹尾！栗背林鴝停下來把尾巴快速往上一翹再放下，連續好幾下——鶲類和鴝類常這樣，可能是在提醒附近的同伴或嚇出地上的小蟲。": "Tail flick! The collared bush robin pauses and snaps its tail up and down several times in a row. Robins and chats often do this, perhaps to signal nearby birds or flush insects from the ground.",
+ "翹尾": "Tail flick",
  "翻滾俯衝": "Tumbling dive",
  "展示飛行": "Display flight",
  "頭朝下爬下樹幹": "Headfirst Tree Descent",

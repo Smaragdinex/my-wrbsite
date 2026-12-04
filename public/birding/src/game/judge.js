@@ -32,6 +32,7 @@ export function ruleJudge(p) {
   else if (s.act === 'nightcall') lines.push(tr('夜間鳴叫！黃嘴角鴞抬起頭、喉嚨一鼓，吹出兩聲短促的口哨——牠在宣告這片山林是牠的。'))
   else if (s.act === 'listen') lines.push(tr('叫完停下來聆聽：黃嘴角鴞在等附近的同類回應。'))
   else if (s.act === 'conceal') lines.push(tr('擬態偽裝！領角鴞發現你了：身體拉高變瘦、耳羽豎起，假裝自己是一截樹皮，只有頭慢慢轉過來盯著你。'))
+  else if (s.act === 'tailflick') lines.push(tr('翹尾！栗背林鴝停下來把尾巴快速往上一翹再放下，連續好幾下——鶲類和鴝類常這樣，可能是在提醒附近的同伴或嚇出地上的小蟲。'))
   else if (s.act === 'upend') lines.push(tr('倒立覓食！花嘴鴨把頭伸進水裡、屁股翹出水面，在吃水底的水草和種子。'))
   else if (s.act === 'tumbledive') lines.push(tr('翻滾俯衝！小辮鴴在空中側翻、頭朝下往下掉再急轉——這是牠在宣示繁殖地盤。'))
   else if (s.act === 'tumbleflight') lines.push(tr('小辮鴴的展示飛行，寬圓的翅膀拍得又慢又深，會發出嗡嗡聲。'))
