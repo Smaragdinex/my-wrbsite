@@ -111,6 +111,30 @@ export function createShopkeeper({ gltf, parent, colliders, bounds, home, homeYa
   const model = new THREE.Group(); root.scale.setScalar(s); root.position.y = -box.min.y * s; model.add(root)
   model.position.set(home.x, 0, home.z); model.rotation.y = homeYaw
   parent.add(model)
+  // 2026-12-04 使用者：人物光影要好看一點。量過店裡的 Irene：臉整片一樣亮、偏灰，像石膏（店裡只有天光＋環境反射，沒有主光方向）。
+  //   陰影貼圖太粗／shadow acne／法線貼圖 sRGB 這幾個常見原因都查過不是（法線貼圖本來就是線性、臉上沒有條紋陰影）。
+  //   做法（三樣一起，截圖比過 5 組，這組最自然）：① 跟著她走的小聚光燈（暖白、4 公尺內、不投影）從右前上方打臉
+  //   ② 她身上的環境漫射降到 0.75 倍，主光才做得出明暗 ③ 皮膚加一點偏紅的 sheen（假的皮下散射）＋底色稍微偏暖，去掉灰
+  //   ?irl=none 看原本的樣子；?kli= 燈強度、?amb= 環境光倍數、?sh= sheen、?warm= 偏暖程度（調整用）
+  { const P = new URLSearchParams(location.search), on = isCC && P.get('irl') !== 'none'
+    if (on) {
+      const kl = new THREE.SpotLight(0xffe6d2, +(P.get('kli') ?? 4), 4, 0.45, 0.8, 2)
+      kl.position.set(0.55, 1.95, 0.9); kl.target.position.set(0, 1.5, 0); kl.castShadow = false
+      model.add(kl, kl.target)
+      const amb = +(P.get('amb') ?? 0.75), sh = +(P.get('sh') ?? 0.3), w = +(P.get('warm') ?? 0.04)
+      root.traverse((o) => {
+        if (!o.isMesh) return
+        for (const m of [o.material].flat()) {
+          const prev = m.onBeforeCompile; m.onBeforeCompile = (s, r) => { prev?.call(m, s, r); s.fragmentShader = s.fragmentShader.replace('#include <aomap_fragment>', `reflectedLight.indirectDiffuse *= ${amb.toFixed(3)};\n#include <aomap_fragment>`) }
+          m.customProgramCacheKey = () => 'irene-amb' + amb; m.needsUpdate = true
+          if (/Std_Skin/.test(m.name) && m.isMeshPhysicalMaterial) {
+            m.sheen = sh; m.sheenColor.setRGB(1, 0.5, 0.38); m.sheenRoughness = 0.5
+            m.color.setRGB(1, 1 - w, 1 - w * 1.7)
+          }
+        }
+      })
+    }
+  }
   const mixer = new THREE.AnimationMixer(root)
   const acts = {}
   // 一次性動作只管上半身：Tripo 的 greet_01、wave_goodbye_02 本身會踏步（膝蓋彎 60～70 度，跟走路差不多），站著打招呼看起來像原地踏步。
