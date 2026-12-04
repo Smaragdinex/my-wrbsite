@@ -1000,6 +1000,7 @@ function ruffShow() {
     return o
   }
 }
+const _altV = new THREE.Vector3(), _altM = new THREE.Matrix4()
 function groundTripo(env, cfg) {
   // 圖鑑：拿掉招牌行為（潛水、衝刺、表演…）；用跳的鳥不走路，只站著看
   if (calmNow()) { globalThis.__guideNoWalk = !!cfg.hop; cfg = { ...cfg, show: undefined, hop: 0, patrol: undefined } }
@@ -1417,9 +1418,30 @@ function groundTripo(env, cfg) {
         alt.model.visible = on; r.model.visible = !on
         if (on) {
           alt.reset(); const sg0 = cfg.alt.sign ?? 1
-          for (const [n, sg] of [['L', 1], ['R', -1]]) { alt.turn('wing' + n, AX.z, sg * sg0 * (A.wing ?? 0)); alt.turn('wingtip' + n, AX.z, sg * sg0 * (A.tip ?? 0)) }
-          if (A.roll) alt.turn('body', AX.z, A.roll); if (A.head) alt.turn('head', AX.x, A.head); if (A.tail) alt.turn('tail', AX.x, A.tail)
-          alt.model.position.y = (cfg.alt.keepJump ? 0 : -(c.jy ?? 0)) + (c.fb ?? 0)   // 換模型時不要跟著站姿的蹲低／腳高回授往下沉（沙浴模型本來就肚子貼地、鶴的張翅模型腳是直的）；keepJump：跳起來照跳
+          for (const [n, sg] of [['L', 1], ['R', -1]]) { alt.turn('wing' + n, AX.z, sg * sg0 * (A['wing' + n] ?? A.wing ?? 0)); alt.turn('wingtip' + n, AX.z, sg * sg0 * (A['tip' + n] ?? A.tip ?? 0)) }   // wingL／wingR：左右不對稱（2026-12-04 麻雀沙浴）
+          if (A.roll) alt.turn('body', AX.z, A.roll); if (A.head) alt.turn('head', AX.x, A.head); if (A.headZ) alt.turn('head', AX.z, A.headZ); if (A.tail) alt.turn('tail', AX.x, A.tail)
+          alt.model.position.y = (cfg.alt.keepJump ? 0 : -(c.jy ?? 0)) + (c.fb ?? 0) + (cfg.alt.y ?? 0)   // 換模型時不要跟著站姿的蹲低／腳高回授往下沉（沙浴模型本來就肚子貼地、鶴的張翅模型腳是直的）；keepJump：跳起來照跳
+          if (cfg.alt.floor != null) {
+            // 2026-12-04 ChatGPT #12 V2：側滾時翼尖／肚子插進土裡 20～60 mm。肚子要貼地（不能整隻抬起來讓翅膀撐著、看起來浮著），所以分開管：
+            //   身體（非翅膀骨的頂點）最低點最多進土 floor（5 mm），不夠才抬；翅膀碰到地就往上掀（像翅膀壓在地上被擋住），不抬身體
+            const sg0 = cfg.alt.sign ?? 1, iw = _altM
+            if (!c.altS) { c.altS = { B: [], L: [], R: [] }; alt.model.traverse((q) => { if (!q.isSkinnedMesh) return
+              const n = q.geometry.attributes.position.count, st = Math.max(1, Math.floor(n / 2500)), si = q.geometry.attributes.skinIndex, sw = q.geometry.attributes.skinWeight
+              for (let i = 0; i < n; i += st) { let bi = 0, bw = -1; for (let k = 0; k < 4; k++) if (sw.getComponent(i, k) > bw) { bw = sw.getComponent(i, k); bi = si.getComponent(i, k) }
+                const m = /^wing.*([LR])$/.exec(q.skeleton.bones[bi]?.name ?? ''); c.altS[m ? m[1] : 'B'].push([q, i]) } }) }
+            const low = (set) => { let mn = Infinity; for (const [q, i] of set) { q.getVertexPosition(i, _altV).applyMatrix4(q.matrixWorld).applyMatrix4(iw); if (_altV.y < mn) mn = _altV.y } return mn }
+            const pose = () => { alt.model.updateMatrixWorld(true) }
+            root.updateWorldMatrix(true, false); iw.copy(root.matrixWorld).invert(); pose()
+            const g0 = -((c.jy ?? 0) - (c.fb ?? 0) + (cfg.raise ?? 0))   // root 座標系裡地面的高度（root 跟著蹲低 jy、raise 一起動，地面沒動）
+            const mB = low(c.altS.B), lift = Math.max(0, g0 - cfg.alt.floor - mB)
+            alt.model.position.y += lift; pose()
+            const wf = cfg.alt.wingFloor ?? -0.008, push = {}
+            for (const n of ['L', 'R']) { let tot = 0
+              for (let it = 0; it < 3; it++) { const pen = g0 - wf - low(c.altS[n]); if (pen <= 0.0005) break
+                const d = Math.min(0.6, pen / 0.06); tot += d; alt.turn('wing' + n, AX.z, (n === 'L' ? 1 : -1) * sg0 * d); pose() }
+              push[n] = tot }
+            root.userData.altDbg = [g0 - mB, lift, push.L, push.R, g0 - low(c.altS.L), g0 - low(c.altS.R)]
+          }
         }
       }
       if (bw) {
@@ -1557,6 +1579,7 @@ function groundTripo(env, cfg) {
     let fbErr = 0, fbNear = 0; const fbOn = ex?.footFb || (cfg.footFb && !((c.jy ?? 0) > 0.03))   // cfg.footFb：平常走路也開（黑冠鶴腳常搆不到地 2～3 cm）
     if (!cfg.swim) legs.forEach((L, li) => {
       const home = r.model.localToWorld(L.rest.clone()); home.y -= liftY
+      if (cfg.crouchPlant) home.y -= Math.min(0, c.jy ?? 0) + hopDip   // 2026-12-04 蹲低（jy<0）、跳落地壓低（hopDip）時腳留在地上、腿彎（以前腳跟著身體沉進土裡 12～30 mm）
       if (!L.plant) { L.plant = home.clone(); L.pos.copy(home) }
       // 展示的跳躍（鶴、流蘇鷸）：離地時兩隻腳照站姿往下垂、微微伸直，不踩在原地（以前腳釘在地上，跳高時一隻腳被拉成往前踢）
       if ((c.jy ?? 0) > 0.03) { L.plant.copy(home); L.plant.y -= Math.min(c.jy, 0.05 * cfg.H); L.pos.copy(L.plant); L.t = 1; ik(L, L.pos); return }
@@ -2334,14 +2357,18 @@ function waterhen(env) {
 // 草坪上有一小塊乾土窩（沙浴坑）。每 25～55 秒其中一隻跳過去 → 蹲低到肚子貼地、羽毛蓬起 → 3～4 陣快速拍翅（每秒 12 下，翅膀往外往下拍地）
 // 每拍一下揚起一小撮細沙落到背上和旁邊，身體左右側滾磨蹭 → 站起來全身快速抖羽（沙子從身上抖落）→ 回去覓食。其他兩隻照常
 function sparrowShow(env) {
-  const bowl = { x: 0, z: 0, mesh: null }
+  const bowl = { x: 0, z: 0, mesh: null }; globalThis.__sparBowl = bowl
   const D = showDirector({ gap: [25, 55], dur: [9, 12], first: [6, 16],
     ready: (D) => !D.birds[0]?.root.userData.alert,
     onStart: (D) => {
       const b = D.birds[0]; if (!b) return
       b.w.goal = new THREE.Vector2(bowl.x, bowl.z); b.w.want = null
       D.t0 = null; D.bouts = 3 + (Math.random() < 0.5 ? 1 : 0); D.puffs = 0
-      for (const q of D.birds.slice(1)) { q.acts.next('look') }   // 其他兩隻不參加
+      // 其他兩隻不參加，而且要讓出沙浴坑：兩隻互相避讓的規則會讓走向坑的那隻放棄目的地、停在坑邊（2026-12-04 錄影看到在草上沙浴）
+      for (const q of D.birds.slice(1)) {
+        const dx = q.w.p.x - bowl.x, dz = q.w.p.y - bowl.z, d = Math.hypot(dx, dz) || 1
+        if (d < 0.55) { q.w.goal = new THREE.Vector2(bowl.x + dx / d * 0.6, bowl.z + dz / d * 0.6); q.w.want = null }   // 留在 show 狀態（下面每格都管住不准靠近坑），站在旁邊看
+      }
       Object.assign(D, globalThis.__sparForce ?? {})
     },
     onEnd: (D) => { const b = D.birds[0]; if (b) b.root.userData.dustTag = null } })
@@ -2350,7 +2377,7 @@ function sparrowShow(env) {
   const dust = { mesh: null, ps: [], n: 90 }
   const dustInit = (parent) => {
     if (dust.mesh) return
-    const geo = new THREE.IcosahedronGeometry(0.0035, 0), m = new THREE.MeshStandardMaterial({ color: 0xb59a72, roughness: 1 })
+    const geo = new THREE.IcosahedronGeometry(0.0045, 0), m = new THREE.MeshStandardMaterial({ color: 0xc2a77e, roughness: 1 })
     dust.mesh = new THREE.InstancedMesh(geo, m, dust.n); dust.mesh.count = 0; dust.mesh.frustumCulled = false; parent.add(dust.mesh)
     for (let i = 0; i < dust.n; i++) dust.ps.push({ on: false, p: V(), v: V(), t: 0, life: 1, s: 1 })
     // 沙浴坑：一小塊乾土（略凹的圓盤，邊緣淡出）
@@ -2370,7 +2397,7 @@ function sparrowShow(env) {
     })
   }
   const _m4 = new THREE.Matrix4(), _q4 = new THREE.Quaternion(), _s4 = V()
-  const burst = (at, n, up, spread) => { for (let k = 0; k < n; k++) { const p = dust.ps.find((q) => !q.on); if (!p) return; const a = Math.random() * Math.PI * 2, sp = spread * rnd(0.3, 1); p.on = true; p.t = 0; p.life = rnd(0.5, 0.9); p.s = rnd(0.6, 1.4); p.p.copy(at).add(V(Math.cos(a) * 0.02, 0.01, Math.sin(a) * 0.02)); p.v.set(Math.cos(a) * sp, up * rnd(0.6, 1.2), Math.sin(a) * sp) } }
+  const burst = (at, n, up, spread) => { for (let k = 0; k < n; k++) { const p = dust.ps.find((q) => !q.on); if (!p) return; const a = Math.random() * Math.PI * 2, sp = spread * rnd(0.3, 1); p.on = true; p.t = 0; p.life = rnd(0.25, 0.55); p.s = rnd(0.7, 1.5); p.p.copy(at).add(V(Math.cos(a) * 0.02, 0.01, Math.sin(a) * 0.02)); p.v.set(Math.cos(a) * sp, up * rnd(0.6, 1.2), Math.sin(a) * sp) } }
   const dustStep = (dt, gy) => {
     let n = 0
     for (const p of dust.ps) {
@@ -2387,30 +2414,56 @@ function sparrowShow(env) {
     if (!dust.mesh && x.root.parent) { const w = x.w; bowl.x = w.center[0] + 0.28; bowl.z = w.center[1] - 0.12; dustInit(x.root.parent) }
     if (x.c.si === 0 && dust.mesh) dustStep(x.dt, env.groundAt ? env.groundAt(bowl.x, bowl.z) : 0)
     if (!D.tick(x)) { x.root.userData.dustTag = null; return null }
-    if (x.c.si !== 0) return null
+    if (x.c.si !== 0) {   // 另外兩隻：整場都不靠近沙浴坑（不然兩隻互推，洗澡那隻會在坑邊原地跳、或被擠出坑）
+      const q = x.w, dx = q.p.x - bowl.x, dz = q.p.y - bowl.z, d = Math.hypot(dx, dz) || 1
+      if (q.goal && Math.hypot(q.goal.x - bowl.x, q.goal.y - bowl.z) < 0.5) q.goal = null
+      if (d < 0.45 && !q.goal) { q.goal = new THREE.Vector2(bowl.x + dx / d * 0.6, bowl.z + dz / d * 0.6); q.want = null }
+      return null
+    }
     const w = x.w, ud = x.root.userData, H = x.cfg.H, o = { lean: 0.05, neck: 0, head: 0, reach: 0, rate: 10, jump: 0 }
     if (ud.alert && D.len > D.t + 0.4) D.len = D.t + 0.4
-    if (D.t0 == null) { ud.dustTag = null; if (!w.goal || D.t > 3) { w.goal = null; D.t0 = D.t + 0.15; D.len = Math.max(D.len, D.t0 + 8.5) } return o }
+    if (D.t0 == null) {
+      ud.dustTag = null
+      const dB = Math.hypot(w.p.x - bowl.x, w.p.y - bowl.z)
+      if (dB > 0.06 && D.t < 5) { if (!w.goal) { w.goal = new THREE.Vector2(bowl.x, bowl.z); w.want = null } return o }   // 一定走到坑中央（被推開就再走）
+      w.goal = null; D.t0 = D.t + 0.15; D.len = D.t0 + 6.0   // 2026-12-04 ChatGPT 簡化規格：沙浴 4～6 秒（以前 8.5）
+      return o
+    }
     const u = D.t - D.t0, end = D.len - D.t0, bathEnd = end - 1.6
     const low = ss(u, 0, 0.4) * (1 - ss(u, bathEnd, bathEnd + 0.35))
-    o.jump = -0.32 * H * low; o.lean = 0.05 + 0.25 * low; o.neck = -0.1 + 0.35 * low; o.head = 0.1 * low; o.puff = 0.9 * low; o.tail = 0.25 * low; o.noStep = true; o.rate = 12
+    o.jump = -Math.min(0.32 * H * low, globalThis.__dustCrouch ?? 0.012);   // 站姿模型的腿最多只能彎到蹲低 ~25 mm，再低腳會被拖進土裡；更低的部分交給沙浴模型
+    o.lean = 0.05 + 0.25 * low; o.neck = -0.1 + 0.35 * low; o.head = 0.1 * low; o.puff = 0.9 * low; o.tail = 0; o.noStep = true; o.rate = 12
     const pos = () => { x.root.updateWorldMatrix(true, false); return x.root.parent.worldToLocal(x.root.getWorldPosition(V())) }
     if (u > 0.45 && u < bathEnd) {
-      // 拍翅一陣 1.0～1.4 s、停 0.3～0.5 s；陣中翅膀往外往下快速拍（每秒 12 下），身體跟著左右側滾
+      // 2026-12-04 ChatGPT V1 REVISE 7.2「像側躺發抖，不像在沙浴」→ V2：拍翅一陣 0.6～0.9 s、停 0.2～0.4 s（停的時候臉頰往土裡蹭 1 下）；
+      // 翅膀拍幅 ±31°、左右不對稱（一邊大一邊小、相位差）；身體側滾 ±22°（每陣換邊，第三陣滾深一點）
       const per = (bathEnd - 0.45) / D.bouts, k = (u - 0.45) / per, bi = Math.floor(k), f = k - bi, on = f < 0.72
-      const beat = on ? Math.sin(2 * Math.PI * 12 * (u - 0.45)) : 0, amp = on ? ss(f, 0, 0.06) * (1 - ss(f, 0.64, 0.72)) : 0
-      const side = bi % 2 ? 1 : -1
-      // 換成 Tripo 生成的沙浴模型（翅膀本來就張開一半）：剛換過去 0.25 s 內翅膀從貼身打開，拍翅＝翅膀上下快速拍、翼尖慢 0.6 rad
-      const WK = globalThis.__dustWK ?? { open: -0.55, amp: 0.38 }
-      const op = ss(u, 0.45, 0.7), ph = 2 * Math.PI * 12 * (u - 0.45)
-      o.alt = { wing: (1 - op) * WK.open + amp * WK.amp * Math.sin(ph), tip: amp * WK.amp * 0.6 * Math.sin(ph - 0.6), roll: side * 0.28 * amp + (on ? 0 : side * 0.4 * Math.sin(Math.PI * ss(f, 0.72, 1))), head: -0.15 * amp, tail: 0.1 * amp }
+      const beat = on ? Math.sin(2 * Math.PI * 11 * (u - 0.45)) : 0, amp = on ? ss(f, 0, 0.06) * (1 - ss(f, 0.64, 0.72)) : 0
+      const side = bi % 2 ? 1 : -1, deep = bi === 2 ? 1.3 : 1
+      const WK = globalThis.__dustWK ?? { open: -0.55, amp: 0.55 }
+      const op = ss(u, 0.45, 0.7), ph = 2 * Math.PI * 11 * (u - 0.45), aL = side > 0 ? 1.15 : 0.8, aR = side > 0 ? 0.8 : 1.15
+      const rub = on ? 0 : Math.sin(Math.PI * ss(f, 0.74, 0.98))   // 兩陣之間：頭往下、往滾的那一側蹭土
+      const S1 = WK.one ? (v) => WK.one * (0.5 + 0.5 * Math.sin(v)) : Math.sin   // one：翅膀只往一邊拍（不往地下拍）
+      o.alt = {
+        wingL: (1 - op) * WK.open + amp * WK.amp * aL * S1(ph), wingR: (1 - op) * WK.open + amp * WK.amp * aR * S1(ph - 0.5),
+        tipL: (WK.ts ?? 1) * amp * WK.amp * 0.6 * aL * S1(ph - 0.6), tipR: (WK.ts ?? 1) * amp * WK.amp * 0.6 * aR * S1(ph - 1.1),
+        roll: (globalThis.__dustRollK ?? 1) * (side * deep * (0.38 * amp + 0.06 * amp * Math.sin(ph * 0.5)) + (on ? 0 : side * 0.45 * Math.sin(Math.PI * ss(f, 0.72, 1)))),
+        head: -0.15 * amp + 0.35 * rub, headZ: side * 0.3 * rub, tail: 0.15 * amp,
+      }
+      if (WK.rc) { const R = o.alt.roll; o.alt.wingL += WK.rc * Math.max(0, R); o.alt.wingR += WK.rc * Math.max(0, -R); o.alt.tipL += (WK.rt ?? 0) * Math.max(0, R); o.alt.tipR += (WK.rt ?? 0) * Math.max(0, -R) }   // 往哪邊滾，那邊的翅膀就往上撐（翅膀不會被身體壓進土裡）
       o.roll = 0
-      if (on && beat > 0.95 && (x.c.lastBeat ?? -1) !== Math.floor((u - 0.45) * 12)) { x.c.lastBeat = Math.floor((u - 0.45) * 12); burst(pos().add(V(0, 0.01, 0)), 3, 0.55, 0.22) }
+      // 細沙：每兩拍一撮（每秒約 5～6 撮），從兩邊翅膀碰地的地方揚起 5～7 顆，高 3～7 cm、橫向 5～10 cm、0.25～0.55 秒
+      const bk = Math.floor((u - 0.45) * 11)
+      if (on && amp > 0.5 && bk % 2 === 0 && (x.c.lastBeat ?? -1) !== bk) {
+        x.c.lastBeat = bk; const P0 = pos(), hh = w.h + Math.PI / 2
+        for (const sd of [-1, 1]) burst(P0.clone().add(V(Math.sin(hh) * 0.045 * sd, 0.005, Math.cos(hh) * 0.045 * sd)), 3, 0.56, 0.26)
+      }
+      if (rub > 0.6 && !x.c.rubbed) { x.c.rubbed = true; burst(pos().add(V(Math.sin(w.h) * 0.06, 0.005, Math.cos(w.h) * 0.06)), 4, 0.4, 0.15) } else if (on) x.c.rubbed = false
       ud.dustTag = on ? 'dustbath' : 'dustrub'
     } else if (u >= bathEnd + 0.35 && u < bathEnd + 1.3) {
       // 站起來抖羽：身體快速左右抖（每秒 18 下）、羽毛蓬起再收，抖下沙子
       const v = (u - bathEnd - 0.35) / 0.95, a = Math.sin(Math.PI * v)
-      o.roll = 0.22 * a * Math.sin(2 * Math.PI * 18 * u); o.rollFast = true; o.puff = 0.8 * a
+      o.roll = 0.07 * a * Math.sin(2 * Math.PI * 18 * u); o.rollFast = true; o.puff = 1.0 * a   // 側滾 0.22→0.07：body 骨帶著腳轉，太大腳會滑 5 mm／格
       o.wingLR = { L: { r: 0.15 * a, o: -0.3 }, R: { r: 0.15 * a, o: -0.3 } }; o.wingSign = 1; o.wingFast = 0.01
       if (D.puffs < 3 && v > D.puffs * 0.3) { D.puffs++; burst(pos().add(V(0, 0.08, 0)), 5, 0.35, 0.3) }
       ud.dustTag = 'shake'
@@ -2419,8 +2472,8 @@ function sparrowShow(env) {
   }
 }
 function sparrow(env) {
-  const show = env.guide || !(globalThis.location && /[?&]dustbath/.test(location.search)) ? null : sparrowShow(env)   // 2026-11-19 #12 沙浴還在做（未驗收）：先只在 ?dustbath 開
-  return groundGroup(3, 0.22, (avoid) => groundTripo(env, { name: 'sparrow-rig', H: 0.2, h0: 0.65, ...TRIPO, hop: 0.035, flick: 0.15, show, latIK: true, alt: show ? { name: 'sparrow-dust-rig', scale: globalThis.__dustScale ?? 1 } : null,
+  const show = env.guide || (globalThis.location && /[?&]nodustbath/.test(location.search)) ? null : sparrowShow(env)   // #12 沙浴：2026-12-05 ChatGPT V3 PASS 9.0，預設開（?nodustbath 關）
+  return groundGroup(3, 0.22, (avoid) => groundTripo(env, { name: 'sparrow-rig', H: 0.2, h0: 0.65, ...TRIPO, hop: 0.035, flick: 0.15, raise: -0.013, crouchPlant: true, show, latIK: true,   /* 2026-12-04 量蒙皮頂點：站著時腳趾最低點離地 14.8 mm（浮著）→ 整隻降 13 mm */ alt: show ? { name: 'sparrow-dust-rig', scale: globalThis.__dustScale ?? 1, y: 0, floor: -0.004, wingFloor: -0.007 } : null,
     walk: { radius: 0.9, speed: 0.22, turn: 3, avoid }, stride: 0.07, swingT: 0.12, lift: 0.035, knee: [0.3, 0.6], focusY: 0.12,
     acts: { walk: [4, 99, 99], peck: [4, 0.6, 1.0], look: [2, 0.8, 1.8], stand: [1, 1, 2], turn: [1, 99, 99], ...(show ? { show: [0, 999, 999] } : {}) } }))
 }
