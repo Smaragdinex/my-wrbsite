@@ -5,6 +5,11 @@
 import { controlsSvg } from './controls-help.js'
 import { t as tr, LANG, LANGS, setLang } from '../i18n.js'
 const loadingEl = document.getElementById('loading')
+// 2026-12-04 layout.js 算地形時（約 9 秒）回報進度：讀取條顯示「整理地形… N%」（main.js 一開始跑就交給 setLoad）
+window.__terrainLd = (f) => {
+  const p = Math.round(f * 100), num = document.getElementById('ld-num'), msg = document.getElementById('ld-msg'), fill = loadingEl?.querySelector('.ld-fill'), bird = loadingEl?.querySelector('.ld-bird')
+  if (num) num.textContent = p; if (fill) fill.style.width = p + '%'; if (bird) bird.style.left = p + '%'; if (msg) msg.textContent = tr('整理地形…')
+}
 const MAIN = new URL('./main.js' + new URL(import.meta.url).search, import.meta.url).href
 let prefetched = false
 function prefetch() {
@@ -13,6 +18,23 @@ function prefetch() {
   const urls = [MAIN, ...Object.values(map).filter((u) => /\.m?js(\?|$)/.test(u))]
   let i = 0; const next = () => { const u = urls[i++]; if (!u) return; fetch(new URL(u, location.href), { priority: 'low' }).catch(() => {}).finally(next) }
   for (let k = 0; k < 4; k++) next()   // 同時 4 條，不跟標題畫面搶頻寬
+  loadList()
+}
+// 2026-12-04 使用者：「網頁進入一開始很久」→ 量到按開始後：先算地形約 9 秒（主執行緒卡住）、算完才開始下載模型（約 60～80 MB）。
+//   按下去的那一刻就讓一條背景執行緒（Worker，不受主執行緒卡住影響）照 preload-list.json 把模型、貼圖抓進 HTTP 快取，
+//   等主程式真的要用時多半已經在快取裡。表由 tools/record/preload-list.cjs 產生；表舊了只是多抓或少抓，不會壞。
+let preList = null
+function loadList() { if (preList) return; preList = fetch(new URL('./preload-list.json' + new URL(import.meta.url).search, import.meta.url), { priority: 'low' }).then((r) => r.ok ? r.json() : []).catch(() => []) }
+async function warmAssets() {
+  try {
+    loadList()
+    const v = new URL(import.meta.url).searchParams.get('v') ?? '', base = new URL('../../', import.meta.url)
+    const urls = (await preList).map((s) => new URL(s.replace('{v}', v), base).href)
+    if (!urls.length) return
+    const code = 'onmessage=async(e)=>{const u=e.data;let i=0;const go=async()=>{while(i<u.length){const x=u[i++];try{const r=await fetch(x);await r.arrayBuffer()}catch(_){}}};await Promise.all([0,1,2,3,4,5].map(go));close()}'
+    const w = new Worker(URL.createObjectURL(new Blob([code], { type: 'text/javascript' })))
+    w.postMessage(urls)
+  } catch {}
 }
 const VER_Q = new URL(import.meta.url).searchParams.get('v') ?? ''   // 主頁背景影片（紅鶴會動、有倒影；10 秒循環，1.8 MB）的快取版本
 { const qs0 = new URLSearchParams(location.search), pre = document.getElementById('pre')
@@ -54,6 +76,8 @@ const VER_Q = new URL(import.meta.url).searchParams.get('v') ?? ''   // 主頁�
     removeEventListener('keydown', onKey); savePick()
     gone = true; try { t3?.stop() } catch {}
     pre.hidden = true; pre.innerHTML = ''; loadingEl.hidden = false; window.__fromTitle = true
+    await warmAssets()
+    await new Promise((r) => setTimeout(r, 30))   // 讓讀取畫面先畫出來、Worker 先發出請求，再開始算地形
   }
 }
 await import(MAIN)

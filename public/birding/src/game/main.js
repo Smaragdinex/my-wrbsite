@@ -60,7 +60,7 @@ function setLoad(f, msg) {
 const fromTitle = !!window.__fromTitle   // 標題畫面在 boot.js（2026-12-03）
 if (fromTitle) preloadStore()   // 以前在標題畫面就先抓相機店；標題搬走後改在這裡（跟公園一起下載）
 const world = await buildWorld(document.getElementById('scene'), {
-  onProgress: (f, stage) => stage === 'build' ? setLoad(0.7, tr('蓋公園、種樹…')) : setLoad(f * 0.7, tr('下載植物和鳥…')),
+  onProgress: (f, stage) => stage === 'build' ? setLoad(0.7 + 0.1 * f, tr('蓋公園、種樹…')) : setLoad(f * 0.7, tr('下載植物和鳥…')),
   extraModels: flyModels(),
   stream: !new URLSearchParams(location.search).has('nostream'),   // 2026-11-11 鳥的模型串流載入（?nostream 照舊全部載完再進場，測試比對用）
   night: true,

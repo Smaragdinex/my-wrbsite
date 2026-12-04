@@ -279,7 +279,16 @@ function buildInterior(lib, avoid = []) {
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); geo.setIndex(idx)
     geo.computeVertexNormals()
     const nrm = geo.attributes.normal, c = new THREE.Color(), gardenCol = new THREE.Color()
+    // 2026-12-04 載入加速：顏色只算畫得到的頂點——保留格子往外 5 格以內（下面切塊時粗的精細度一格跨 4 格、邊上還會取平均，5 格包得住）。
+    // 外面那些頂點沒有任何三角形用到，以前也算了顏色（全山區 216 萬個頂點、這段要 6 秒多）
+    const near = new Uint8Array(nx * nz)
+    {
+      const R = 5, tmp = new Uint8Array(nx * nz)
+      for (let j = 0; j < nz; j++) { let last = -1e9; for (let i = 0; i < nx; i++) { if (keep[j * nx + i]) last = i; if (i - last <= R) tmp[j * nx + i] = 1 } last = 1e9; for (let i = nx - 1; i >= 0; i--) { if (keep[j * nx + i]) last = i; if (last - i <= R) tmp[j * nx + i] = 1 } }
+      for (let i = 0; i < nx; i++) { let last = -1e9; for (let j = 0; j < nz; j++) { if (tmp[j * nx + i]) last = j; if (j - last <= R) near[j * nx + i] = 1 } last = 1e9; for (let j = nz - 1; j >= 0; j--) { if (tmp[j * nx + i]) last = j; if (last - j <= R) near[j * nx + i] = 1 } }
+    }
     for (let k = 0; k < nx * nz; k++) {
+      if (!near[k]) continue
       const x = pos[k * 3], z = pos[k * 3 + 2], ny = nrm.getY(k)
       const n = fbm2(x * 0.15, z * 0.15, 3)
       c.setHSL(0.17 + n * 0.04, 0.36, 0.21 + n * 0.06)                                      // 箭竹底下：偏暗的橄欖綠（草叢間的縫看起來是陰影，不是光禿禿的地）
@@ -1017,14 +1026,30 @@ function buildInterior(lib, avoid = []) {
       x0 -= M; x1 += M; z0 -= M; z1 += M
       const nx = Math.ceil((x1 - x0) / CELL), nz = Math.ceil((z1 - z0) / CELL)
       const fx = new Float32Array(nx * nz), fz = new Float32Array(nx * nz), fo = new Float32Array(nx * nz), sa = new Uint8Array(nx * nz)
+      // 2026-12-04 載入加速：溪每 8 段一組包外框，先用上一格的最近段當上限，框比上限遠就整組跳過（等距時照舊取編號最小的，結果不變）
+      const NS = st.length - 1, FCH = 8, NB = Math.ceil(NS / FCH), fbb = new Float64Array(NB * 4)
+      for (let b = 0; b < NB; b++) {
+        let a0 = Infinity, b0 = Infinity, a1 = -Infinity, b1 = -Infinity
+        for (let k = b * FCH; k <= Math.min(NS, (b + 1) * FCH); k++) { a0 = Math.min(a0, st[k][0]); a1 = Math.max(a1, st[k][0]); b0 = Math.min(b0, st[k][1]); b1 = Math.max(b1, st[k][1]) }
+        fbb[b * 4] = a0; fbb[b * 4 + 1] = b0; fbb[b * 4 + 2] = a1; fbb[b * 4 + 3] = b1
+      }
+      const segDD = (k, x, z) => { const ax = st[k][0], az = st[k][1], dx = st[k + 1][0] - ax, dz = st[k + 1][1] - az, l2 = dx * dx + dz * dz; const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)), ex = x - ax - dx * t, ez = z - az - dz * t; return ex * ex + ez * ez }
+      let fLast = 0
       for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
         const x = x0 + (i + 0.5) * CELL, z = z0 + (j + 0.5) * CELL
-        let best = 1e9, tx = 1, tz = 0
-        for (let k = 0; k < st.length - 1; k++) {
+        let best = 1e9, tx = 1, tz = 0, bk = fLast
+        const thr0 = NS > 0 ? segDD(fLast, x, z) : Infinity, thr = (thr0 === thr0 ? thr0 : Infinity) * (1 + 1e-9) + 1e-12
+        for (let b = 0; b < NB; b++) {
+          const ox = Math.max(fbb[b * 4] - x, 0, x - fbb[b * 4 + 2]), oz = Math.max(fbb[b * 4 + 1] - z, 0, z - fbb[b * 4 + 3])
+          if ((ox * ox + oz * oz) * (1 - 1e-9) > thr) continue
+          const ke = Math.min(NS, (b + 1) * FCH)
+          for (let k = b * FCH; k < ke; k++) {
           const ax = st[k][0], az = st[k][1], dx = st[k + 1][0] - ax, dz = st[k + 1][1] - az, l2 = dx * dx + dz * dz
           const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)), ex = x - ax - dx * t, ez = z - az - dz * t, dd = ex * ex + ez * ez
-          if (dd < best) { best = dd; const l = Math.sqrt(l2); tx = dx / l; tz = dz / l }
+          if (dd < best) { best = dd; bk = k; const l = Math.sqrt(l2); tx = dx / l; tz = dz / l }
+          }
         }
+        fLast = bk
         const id = j * nx + i
         fx[id] = tx; fz[id] = tz
         sa[id] = Math.hypot(x - ALP_POND.x, z - ALP_POND.z) < ALP_POND.r + 2 ? 40 : 255   // 水池裡流得慢

@@ -19,6 +19,7 @@ const TAU = Math.PI * 2
 function nearBirdLane(avoid, x, z) {
   for (const b of avoid) {
     if (!b.ground) continue
+    if (x < Math.min(b.x, b.cx) - 1.5 || x > Math.max(b.x, b.cx) + 1.5 || z < Math.min(b.z, b.cz) - 1.5 || z > Math.max(b.z, b.cz) + 1.5) continue   // 2026-12-04 離這隻鳥那條線的外框 1.5 m 以上：下面兩個條件都不可能成立
     const dx = b.cx - b.x, dz = b.cz - b.z, L2 = dx * dx + dz * dz || 1
     const t = Math.max(0, Math.min(1, ((x - b.x) * dx + (z - b.z) * dz) / L2))
     if (Math.hypot(x - b.x - dx * t, z - b.z - dz * t) < 1.1 || Math.hypot(x - b.x, z - b.z) < 1.4) return true

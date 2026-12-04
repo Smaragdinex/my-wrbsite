@@ -368,6 +368,7 @@ export const UI = {
  "自動門": "Automatic door",
  "舉起／放下相機": "Raise / lower camera",
  "蓋公園、種樹…": "Building park, planting trees…",
+ "整理地形…": "Shaping the terrain…",
  "藍鵲": "Taiwan Blue Magpie",
  "被擋住很多": "Heavily blocked",
  "被東西擋住": "Blocked by something",

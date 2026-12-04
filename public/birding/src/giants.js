@@ -20,13 +20,26 @@ const SEG = [3, 9]
 const BAND_LINES = () => [ALP_TRAIL.slice(SEG[0], SEG[1] + 1), ...['wet', 'grass'].map((n) => ALP_SPURS.find((q) => q.name === n)?.pts.filter((p) => p[0] < 338)).filter(Boolean)]
 let BL = null
 const bandSegs = () => (BL ??= BAND_LINES().flatMap((pl) => pl.slice(0, -1).map((a, i) => [a, pl[i + 1]])))
+// 2026-12-04 載入加速：每段先算外框距離，比目前最小值還遠就跳過（取最小值跟順序無關，結果不變）
+let BB = null
+const bandBoxes = () => (BB ??= bandSegs().map(([[ax, az], [bx, bz]]) => [Math.min(ax, bx), Math.min(az, bz), Math.max(ax, bx), Math.max(az, bz)]))
+let bandLast = 0
+const bandSeg1 = (s, x, z) => {
+  const [[ax, az], [bx, bz]] = s, dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1e-6
+  const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2))
+  return Math.hypot(x - ax - dx * t, z - az - dz * t)
+}
 const bandDist = (x, z) => {
-  let best = 1e9
-  for (const [[ax, az], [bx, bz]] of bandSegs()) {
-    const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1e-6
-    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2))
-    best = Math.min(best, Math.hypot(x - ax - dx * t, z - az - dz * t))
+  const S = bandSegs(), B = bandBoxes()
+  let best = 1e9, bi = bandLast
+  if (bandLast < S.length) best = Math.min(best, bandSeg1(S[bandLast], x, z))
+  for (let i = 0; i < S.length; i++) {
+    const b = B[i], lb = Math.hypot(Math.max(b[0] - x, 0, x - b[2]), Math.max(b[1] - z, 0, z - b[3])) * (1 - 1e-9) - 1e-9
+    if (lb > best) continue
+    const d = bandSeg1(S[i], x, z)
+    if (d < best) { best = d; bi = i }
   }
+  bandLast = bi
   return best
 }
 const bridgeDist = (x, z) => {

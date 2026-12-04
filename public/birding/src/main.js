@@ -7,7 +7,7 @@ import { buildWorld } from './world.js'
 
 const loadingEl = document.getElementById('loading')
 const T0 = performance.now()
-const world = await buildWorld(document.getElementById('scene'), { onProgress: (f) => { loadingEl.textContent = `園區建造中… ${Math.round(f * 100)}%` } })
+const world = await buildWorld(document.getElementById('scene'), { onProgress: (f, stage) => { loadingEl.textContent = `園區建造中… ${Math.round((stage === 'build' ? 0.8 + 0.2 * f : 0.8 * f) * 100)}%` } })   // 2026-12-04 蓋的階段也會回報進度（0～1）：下載佔前 80%
 const { renderer, scene, camera, birds, flora, water } = world
 const T2 = performance.now()
 

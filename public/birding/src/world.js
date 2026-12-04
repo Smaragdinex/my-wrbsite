@@ -25,7 +25,7 @@ import { loadAnimalModels, placeAnimal, REAL_CM, gameLen, ensureModel, modelsFor
 import { BIRDS } from './birdinfo.js'
 import { foliageTime } from './fju-foliage.js'
 import { windUniforms } from './wind.js'
-import { STORE, SPAWN, MTN, POOL, terrainHeight, poolQ, mtnR, insideGarden, COAST_ON, inAlpine, alpineHeight, ALP_POND, PATHS, alpineTrailDist, addCollider, pathClearAt, FIG_FORCED, EAST, wetSD , walkAt, deckAt, BURROW } from './layout.js'
+import { yieldPaint, STORE, SPAWN, MTN, POOL, terrainHeight, poolQ, mtnR, insideGarden, COAST_ON, inAlpine, alpineHeight, ALP_POND, PATHS, alpineTrailDist, addCollider, pathClearAt, FIG_FORCED, EAST, wetSD , walkAt, deckAt, BURROW } from './layout.js'
 const FOG_D0 = 0.0034   // 白天的霧（2026-11-08 拿掉溫室：0.0052→0.0034，看得到遠景）；晚上、清晨照 mistLevel 加濃（setTime）
 import { softDotTex } from './textures.js'
 import { createCloudSea } from './cloudsea.js'
@@ -103,7 +103,9 @@ export async function buildWorld(canvas, { onProgress, extraReserve = [], extraM
   let pF = 0, bF = 0
   const prog = () => onProgress?.(pF * 0.75 + bF * 0.25, 'load')
   const [plantLib, , walkKit, wetKit, sumKit, caveKit, hideKit, savKit] = await Promise.all([loadPlants((f) => { pF = f; prog() }), loadAnimalModels(extraModels, (f) => { bF = f; prog() }, nearIds), loadWalkwayKit(), loadWetlandKit(), loadSummitKit(), loadCaveKit(), loadHideKit(), loadSavannaKit().catch((e) => { console.warn('savanna kit', e); return null })])
-  onProgress?.(1, 'build')
+  // 2026-12-04 蓋公園這段（約 20 秒）以前一路算到底，讀取條停在 70% 不動像當掉 → 大段之間讓出一下、更新進度（內容、順序不變）
+  const step = async (f) => { onProgress?.(f, 'build'); await yieldPaint() }
+  await step(0)
   // 鳥：先擺好（鏡頭位置要先知道，種植物時才能避開視線和鳥活動的範圍）
   const placeDef = (def) => {
     // 山區的鳥站在山區的地形上（地面高度查 alpineHeight）
@@ -160,7 +162,9 @@ export async function buildWorld(canvas, { onProgress, extraReserve = [], extraM
   }
   giantSpots(alpAvoid)   // 巨木的位置先算好：山區的其他樹、草要避開
   const alpine = createAlpine({ scene, lib: plantLib, avoid: alpAvoid })
+  await step(0.1)
   scene.add(buildEast({ avoid: alpAvoid, lib: plantLib, hideKit, walkKit }))
+  await step(0.2)
   scene.add(buildSavanna({ avoid: alpAvoid, kit: savKit, nestNear: BIRDS.find((d) => d.id === 'yhornbill')?.spot }))   // 2026-11-16 東北稀樹草原
   // 2026-11-15 小剪尾站的溪中大石（def.boulder）：平頂的苔石，鳥站的那一點（spot 正上方往下打）剛好在 def.y
   for (const def of BIRDS.filter((d) => d.boulder && plantLib.mrock_10)) {
@@ -200,7 +204,9 @@ export async function buildWorld(canvas, { onProgress, extraReserve = [], extraM
     }).catch((e) => console.warn('barbet snag', e))
   }
   buildStreambed(scene, plantLib).then((r) => console.log('streambed', JSON.stringify(r))).catch((e) => console.error('streambed', e))   // 2026-11-12 溪床卵石、苔石、水草（不擋進場，載好就出現）   // 2026-11-10 東部擴建：草原、人工濕地的草和蘆葦（east.js）
+  await step(0.3)
   alpine.build()
+  await step(0.6)
   // 2026-11-13 使用者「把這裡的營區暫時都移除，讓進入瀑布步道更順暢」：帳篷、柴堆、營火、冰桶都不擺（buildCamp 留著，要放回來把這行換回去）
   const camp = { tick() {} }   // buildCamp(scene)
   const pondLife = buildPondLife(scene, { lib: plantLib })   // 2026-11-10 山下湖：荷花、錦鯉
@@ -240,6 +246,7 @@ export async function buildWorld(canvas, { onProgress, extraReserve = [], extraM
       return best > -1e8 ? best : alpineHeight(x, z)
     }
   })()
+  await step(0.65)
   const giants = buildGiants(scene, { sun, avoid: alpAvoid, lib: plantLib, groundAt: rayGround })
   buildWetlandProps(scene, wetKit, walkKit)   // 2026-11-11 濕地 V3：枯樹、舊木樁、睡蓮（Blender）
   buildCave(scene, caveKit, sumKit, plantLib)   // 2026-11-11 瀑布後面的岩窟步道（岩拱、石板路、青苔）
@@ -488,6 +495,7 @@ export async function buildWorld(canvas, { onProgress, extraReserve = [], extraM
   }))
   // 地上的鳥：空地要大到鏡頭那邊也沒有花草擋在最前面
   const reserve = [...birds.map((b) => ({ x: b.def.spot[0], z: b.def.spot[1], r: b.def.perch === 'branch' ? 4 : Math.max(2.6, (b.def.dist ?? 0) + 0.8) })), ...extraReserve]
+  await step(0.8)
   const flora = buildFlora(scene, plantLib, { stopsFor: (h) => [...buildStops(h), ...birdStops], reserve, woodKit: hideKit })
   // 山體換成真實岩石貼圖（借 rock_face_02 的顏色＋法線），頂點色負責苔蘚／暗部
   {

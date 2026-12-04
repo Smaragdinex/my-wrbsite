@@ -62,12 +62,22 @@ export const lobeRho = (L, x, z) => Math.hypot((x - L.x) / L.rx, (z - L.z) / L.r
 LOBES.sav = { x: 478, z: 168, rx: 122, rz: 92 }   /* 2026-11-17 使用者：「非洲那邊改成奧卡萬戈三角洲，地形再往外延伸加大」（原本 432,146、74×56） */
 LOBES.grass.from = [8, 36]; LOBES.wet.from = [42, -52]; LOBES.lagoon.from = [40, -110]; LOBES.sav.from = [338, 90]
 for (const L of Object.values(LOBES)) L.r0 = 24
+// 2026-12-04 載入加速：11 顆橢圓先用平方比大小，只對可能最小的那幾顆算 Math.hypot（結果跟以前逐位元相同）
+const _lobeC = new WeakMap(), _lq = new Float64Array(11), _lu = new Float64Array(22)
 export function lobeSweep(L, x, z) {
-  let m = 1e9
-  for (let i = 0; i <= 10; i++) {
-    const t = i / 10, cx = L.from[0] + (L.x - L.from[0]) * t, cz = L.from[1] + (L.z - L.from[1]) * t, rx = L.r0 + (L.rx - L.r0) * t, rz = L.r0 + (L.rz - L.r0) * t
-    m = Math.min(m, Math.hypot((x - cx) / rx, (z - cz) / rz))
+  let C = _lobeC.get(L)
+  if (!C || C.fx !== L.from[0] || C.fz !== L.from[1] || C.x !== L.x || C.z !== L.z || C.rx !== L.rx || C.rz !== L.rz || C.r0 !== L.r0) {
+    C = { fx: L.from[0], fz: L.from[1], x: L.x, z: L.z, rx: L.rx, rz: L.rz, r0: L.r0, c: new Float64Array(44) }
+    for (let i = 0; i <= 10; i++) { const t = i / 10; C.c[i * 4] = L.from[0] + (L.x - L.from[0]) * t; C.c[i * 4 + 1] = L.from[1] + (L.z - L.from[1]) * t; C.c[i * 4 + 2] = L.r0 + (L.rx - L.r0) * t; C.c[i * 4 + 3] = L.r0 + (L.rz - L.r0) * t }
+    _lobeC.set(L, C)
   }
+  const c = C.c
+  let qm = Infinity
+  for (let i = 0; i <= 10; i++) { const u = (x - c[i * 4]) / c[i * 4 + 2], v = (z - c[i * 4 + 1]) / c[i * 4 + 3]; _lu[i * 2] = u; _lu[i * 2 + 1] = v; const q = u * u + v * v; _lq[i] = q; if (q < qm) qm = q }
+  if (!(qm < Infinity)) { let m = 1e9; for (let i = 0; i <= 10; i++) m = Math.min(m, Math.hypot(_lu[i * 2], _lu[i * 2 + 1])); return m }
+  const lim = qm * (1 + 1e-9) + 1e-300
+  let m = 1e9
+  for (let i = 0; i <= 10; i++) if (_lq[i] <= lim) m = Math.min(m, Math.hypot(_lu[i * 2], _lu[i * 2 + 1]))
   return m
 }
 const smin = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k * 0.25 }
@@ -79,7 +89,16 @@ function domeRho0(x, z) {
 // 2026-11-11 使用者：濕地走不過去。潟湖那塊是從東邊 (40,-110) 拉出去的，它的西半邊跟花園北緣之間留了一個凹口：地面有畫、圍籬也在更外面，
 // 但 domeRho 在那裡 > 0.955，被當成園區的牆擋住。再從花園裡面往北拉兩條到潟湖，把凹口整個包進園區
 const LAG_FILL = [[-22, -34], [8, -40]].map((from) => ({ ...LOBES.lagoon, from, r0: 24 }))
-export const domeRho = (x, z) => smin(smin(smin(smin(smin(smin(smin(domeRho0(x, z), lobeSweep(LOBES.grass, x, z), 0.3), lobeSweep(LOBES.wet, x, z), 0.3), lobeSweep(LOBES.lagoon, x, z), 0.3), lobeSweep(LAG_FILL[0], x, z), 0.3), lobeSweep(LAG_FILL[1], x, z), 0.3), lobeSweep(LOBES.sav, x, z), 0.3), westRho(x, z), 0.3)
+// 2026-12-04 載入加速：一塊擴建區離這點很遠（下限都比目前值大 0.3 以上）時 smin 的結果就是原值，不用算那 11 顆橢圓。
+// 下限＝點到「from→中心」線段的距離 ÷ 最大半徑（每顆橢圓的中心都在這條線上、半徑都不超過它），結果跟以前逐位元相同
+function lobeFar(L, x, z, a) {   // 這塊離得夠遠、smin 不會改變 a（用平方比、門檻故意放寬一點點，寧可多算不會漏）
+  const R = (L._R ??= Math.max(L.r0, L.rx, L.rz)), ax = L.from[0], az = L.from[1], dx = L.x - ax, dz = L.z - az
+  const t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz), 0, 1), ex = x - ax - dx * t, ez = z - az - dz * t
+  const T = (a + 0.3 + 1e-8) * R * (1 + 1e-8)
+  return ex * ex + ez * ez > T * T * (1 + 1e-8)
+}
+const sminLobe = (a, L, x, z) => lobeFar(L, x, z, a) ? a : smin(a, lobeSweep(L, x, z), 0.3)
+export const domeRho = (x, z) => smin(sminLobe(sminLobe(sminLobe(sminLobe(sminLobe(sminLobe(domeRho0(x, z), LOBES.grass, x, z), LOBES.wet, x, z), LOBES.lagoon, x, z), LAG_FILL[0], x, z), LAG_FILL[1], x, z), LOBES.sav, x, z), westRho(x, z), 0.3)
 // 同一個方位上「最外面」的邊界半徑（outside.js 的草地從這裡往外鋪）：比它近、但在邊界外的凹口，山區地形網格要自己畫（不然是一個洞）
 const OUTER_N = 1440, outerTab = new Float32Array(OUTER_N).fill(-1)
 export function outerR(x, z) {
@@ -644,25 +663,75 @@ export function landingAt(x, z) { for (const h of BRIDGE_HEADS) if (inHull(x, z,
 export const ALP_PEAK = { x: AM(145, 0)[0], z: 8 * AS, h: 27, rx: 33, rz: 26 }   // 2026-11-08 山放大：高 21→27、範圍 27×21→33×26（設計座標）   // 跟步道終點差不多高：步道才不會在山頂挖出一條溝
 const AG = { x0: ALP.X0, z0: -ALP.HZ, cell: 0.5, nx: Math.round((ALP.X1 - ALP.X0) / 0.5) + 1, nz: Math.round(ALP.HZ * 2 / 0.5) + 1 }
 const aHeight = new Float32Array(AG.nx * AG.nz), aTrail = new Float32Array(AG.nx * AG.nz).fill(1e9), aStream = new Float32Array(AG.nx * AG.nz).fill(1e9)
-function segDist(px, pz, ax, az, bx, bz) {
+// 2026-12-04 載入加速（使用者：網頁進入一開始很久 → 量到按開始後 72 秒，大半是這幾個距離函式）。
+// 算出來的值跟以前逐位元相同：segD 跟舊的 segDist 同一套算式（只是不另外配陣列）；polyDist／_segD 把折線每 8 段包一個框，
+// 先用「上一格的最近段」量出一個上限，框比上限還遠就整組跳過（框的距離 ≤ 框裡任何一段的距離，所以不會漏掉最近那段；
+// 等距時照舊取編號最小的）
+let _segT = 0
+function segD(px, pz, ax, az, bx, bz) {
   const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz
   const t = L2 ? clamp(((px - ax) * dx + (pz - az) * dz) / L2, 0, 1) : 0
-  return [Math.hypot(px - ax - dx * t, pz - az - dz * t), t]
+  _segT = t
+  return Math.hypot(px - ax - dx * t, pz - az - dz * t)
 }
-function polyDist(px, pz, P, skip) {
-  let best = 1e9, bi = 0, bt = 0
-  for (let i = 0; i < P.length - 1; i++) {
-    if (skip && skip(i)) continue
-    const [d, t] = segDist(px, pz, P[i][0], P[i][1], P[i + 1][0], P[i + 1][1])
-    if (d < best) { best = d; bi = i; bt = t }
+function segDist(px, pz, ax, az, bx, bz) { const d = segD(px, pz, ax, az, bx, bz); return [d, _segT] }
+const PD_CH = 8, _pdC = new WeakMap()
+function pdBoxes(P) {
+  let c = _pdC.get(P)
+  if (c && c.n === P.length && c.p0 === P[0] && c.pl === P[P.length - 1]) return c
+  const n = Math.max(0, P.length - 1), nc = Math.ceil(n / PD_CH), bb = new Float64Array(nc * 4)
+  for (let ci = 0; ci < nc; ci++) {
+    let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity
+    for (let i = ci * PD_CH; i <= Math.min(n, (ci + 1) * PD_CH); i++) { const q = P[i]; if (q[0] < x0) x0 = q[0]; if (q[0] > x1) x1 = q[0]; if (q[1] < z0) z0 = q[1]; if (q[1] > z1) z1 = q[1] }
+    bb[ci * 4] = x0; bb[ci * 4 + 1] = z0; bb[ci * 4 + 2] = x1; bb[ci * 4 + 3] = z1
   }
-  return [best, bi, bt]
+  const tb = new Float64Array(4).fill(Infinity); tb[2] = tb[3] = -Infinity
+  for (let ci = 0; ci < nc; ci++) { tb[0] = Math.min(tb[0], bb[ci * 4]); tb[1] = Math.min(tb[1], bb[ci * 4 + 1]); tb[2] = Math.max(tb[2], bb[ci * 4 + 2]); tb[3] = Math.max(tb[3], bb[ci * 4 + 3]) }
+  c = { n: P.length, p0: P[0], pl: P[P.length - 1], nc, bb, tb, last: 0, lastS: 0, qx: NaN, qz: NaN, qr: null }
+  _pdC.set(P, c)
+  return c
+}
+// 點到框的距離（略往小估一點，浮點誤差不會把該算的那組跳掉）
+const boxLB = (bb, o, x, z) => Math.hypot(Math.max(bb[o] - x, 0, x - bb[o + 2]), Math.max(bb[o + 1] - z, 0, z - bb[o + 3])) * (1 - 1e-9) - 1e-9
+// 整條折線離這點至少多遠（外框距離）：用來判斷這條路對這一格有沒有影響
+const polyLB = (P, x, z) => { const c = pdBoxes(P); return c.nc ? boxLB(c.tb, 0, x, z) : Infinity }
+function polyDist(px, pz, P, skip) {
+  const c = pdBoxes(P), n = P.length - 1
+  if (!skip && c.qx === px && c.qz === pz) return c.qr   // 同一點同一條線（河、溪一格會問好幾次）：直接回上次的結果（呼叫的地方只讀不改）
+  let thr = Infinity
+  { const i = c.last; if (i < n && !(skip && skip(i))) thr = segD(px, pz, P[i][0], P[i][1], P[i + 1][0], P[i + 1][1]) }
+  let best = 1e9, bi = 0, bt = 0
+  for (let ci = 0; ci < c.nc; ci++) {
+    if (boxLB(c.bb, ci * 4, px, pz) > thr) continue
+    const e = Math.min(n, (ci + 1) * PD_CH)
+    for (let i = ci * PD_CH; i < e; i++) {
+      if (skip && skip(i)) continue
+      const d = segD(px, pz, P[i][0], P[i][1], P[i + 1][0], P[i + 1][1])
+      if (d < best) { best = d; bi = i; bt = _segT }
+    }
+  }
+  c.last = bi
+  const r = [best, bi, bt]
+  if (!skip) { c.qx = px; c.qz = pz; c.qr = r }
+  return r
 }
 // 2026-11-10 東部擴建：東南「人工鹹淡水濕地展示區」、東北高草原（ChatGPT V2 的多邊形；座標是世界座標）
 // 濕地：水面 W；水裡越往中間越深（0.05→0.45 m）、東邊一個深潭（1.1 m）；西半邊是剛好露出水面的泥灘，一條彎彎的潮溝穿過去；
 // 外面一圈岸往上接回原地形，而且一定比水面高（東邊原地形只有 1～2 m，要堆一道自然的土堤，水才不會漫出去）
 const pip = (P, x, z) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > z) !== (P[j][1] > z) && x < (P[j][0] - P[i][0]) * (z - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; return c }
-const ringDist = (P, x, z) => { let d = 1e9; for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length]; d = Math.min(d, segDist(x, z, a[0], a[1], b[0], b[1])[0]) } return d }
+// 2026-12-04 先用平方比大小，只對可能最小的那幾段算 Math.hypot（跟以前逐段 hypot 取最小逐位元相同）
+const _rq = [], _rx = [], _rz = []
+const ringDist = (P, x, z) => {
+  const n = P.length; let qm = Infinity
+  for (let i = 0; i < n; i++) {
+    const a = P[i], b = P[(i + 1) % n], ax = a[0], az = a[1], dx = b[0] - ax, dz = b[1] - az, L2 = dx * dx + dz * dz
+    const t = L2 ? clamp(((x - ax) * dx + (z - az) * dz) / L2, 0, 1) : 0, ex = x - ax - dx * t, ez = z - az - dz * t, q = ex * ex + ez * ez
+    _rx[i] = ex; _rz[i] = ez; _rq[i] = q; if (q < qm) qm = q
+  }
+  const lim = qm * (1 + 1e-9) + 1e-300; let d = 1e9
+  for (let i = 0; i < n; i++) if (_rq[i] <= lim) d = Math.min(d, Math.hypot(_rx[i], _rz[i]))
+  return d
+}
 const sdPoly = (P, x, z) => (pip(P, x, z) ? -1 : 1) * ringDist(P, x, z)   // 負＝在裡面
 export const EAST = {
   W: 2.5,   // 水面高
@@ -975,7 +1044,18 @@ export const DELTA = {
 let _dTrail = null, _dIsl = null
 const DELTA_TRAIL = () => (_dTrail ??= ALP_SPURS.find((q) => q.name === 'grass').pts.filter((q) => q[0] > 418))
 export const deltaK = (x, z) => x < 380 ? 0 : smoothstep(-0.25, 0.35, ((x - 445) * 0.8 + (z - 152) * 0.6) / 40 + 0.35 * (fbm2(x * 0.02 + 9, z * 0.02 - 4, 2) - 0.5))
-const _segD = (x, z, P) => { let b = 1e9; for (let i = 0; i < P.length - 1; i++) { const [ax, az] = P[i], [bx, bz] = P[i + 1], dx = bx - ax, dz = bz - az, t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1); b = Math.min(b, Math.hypot(x - ax - dx * t, z - az - dz * t)) } return b }
+const _segD1 = (x, z, P, i) => { const ax = P[i][0], az = P[i][1], dx = P[i + 1][0] - ax, dz = P[i + 1][1] - az, t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1); return Math.hypot(x - ax - dx * t, z - az - dz * t) }
+const _segD = (x, z, P) => {   // 2026-12-04 同 polyDist 的分組跳過（取最小值跟順序無關，結果不變）
+  const c = pdBoxes(P), n = P.length - 1
+  let b = 1e9, thr = c.lastS < n ? _segD1(x, z, P, c.lastS) : Infinity, bi = c.lastS
+  for (let ci = 0; ci < c.nc; ci++) {
+    if (boxLB(c.bb, ci * 4, x, z) > thr) continue
+    const e = Math.min(n, (ci + 1) * PD_CH)
+    for (let i = ci * PD_CH; i < e; i++) { const d = _segD1(x, z, P, i); if (d < b) { b = d; bi = i } }
+  }
+  c.lastS = bi
+  return b
+}
 // 離最近河道中心幾公尺（扣掉半寬：負＝在河裡）、離最近池子邊（橢圓，負＝池裡）
 export const deltaChanD = (x, z) => { let b = 1e9; for (const c of DELTA.chans) b = Math.min(b, _segD(x, z, c.pts) - c.w); return b }
 export const deltaLagoon = (x, z) => { let b = 1e9, o = null; for (const L of DELTA.lagoons) { const e = Math.hypot((x - L.x) / L.rx, (z - L.z) / L.rz); if (e < b) { b = e; o = L } } return [b, o] }
@@ -1104,7 +1184,15 @@ export const streamLatOff = (s, lat) => 0.35 * Math.sin(s * 0.53 + 1.0) * lat + 
 export const streamWater = (s) => sampleS(ALP_STREAM.W, s)
 export const streamBed = (s) => sampleS(ALP_STREAM.B, s)
 
-function buildAlpine() {
+// 2026-12-04 載入畫面不要像當掉：下面這一大段（全山區 216 萬格）以前一口氣算完、畫面停在「98%」9 秒不動。
+// 改成每 0.3 秒讓出一下、讓讀取畫面重畫一次進度（boot.js 的 __terrainLd）；算的內容、順序都沒變
+const yieldPaint = () => new Promise((res) => {
+  let done = false; const go = () => { if (done) return; done = true; const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); res() }; c.port2.postMessage(0) }
+  if (typeof document === 'undefined' || document.hidden || typeof requestAnimationFrame !== 'function') go()   // 分頁在背景：不等畫面（背景不會畫，計時器又會被拖慢）
+  else { requestAnimationFrame(go); setTimeout(go, 150) }
+})
+export { yieldPaint }
+async function buildAlpine() {
   // 步道高度：沿線取底層地形再平滑，坡度不超過 30%（走得上去）
   const tr = ALP_TRAIL, prof = tr.map(([x, z]) => alpBase(x, z))
   prof[0] = 0
@@ -1278,7 +1366,10 @@ function buildAlpine() {
     if (ds > half) h = Math.max(h, Math.min(bank, wl + 0.1 + (ds - half) * 0.6))   // 岸一定比水面高（水才不會溢出去）
     return [h, ds]
   }
-  for (let j = 0; j < AG.nz; j++) for (let i = 0; i < AG.nx; i++) {
+  let tY = performance.now()
+  for (let j = 0; j < AG.nz; j++) {
+    if (performance.now() - tY > 300) { globalThis.__terrainLd?.(j / AG.nz); await yieldPaint(); tY = performance.now() }
+  for (let i = 0; i < AG.nx; i++) {
     const x = AG.x0 + i * AG.cell, z = AG.z0 + j * AG.cell, k = j * AG.nx + i
     if (x < WEST.X) {   // 2026-12-01 西海岸：整格照 westH（花園邊照舊從花園地面接過來）
       let hw = westH(x, z); const gr = gardenRho(x, z)
@@ -1320,6 +1411,13 @@ function buildAlpine() {
     }
     let dAll = dt
     for (const sp of ALP_SPURS) {   // 支線：窄一點；走到底那一小塊空地攤平
+      // 2026-12-04 載入加速：這條支線離這格 9 m 以上、也不會比目前最近的路更近 → 下面只剩盡頭空地那條會用到（跟 d2 無關），其他跳過，結果不變
+      const off = sp.wide ? 0 : 0.35, lb = polyLB(sp.pts, x, z)
+      if (lb >= 9 && lb + off >= dAll) {
+        const e = sp.pts[sp.pts.length - 1], de = Math.hypot(x - e[0], z - e[1]), C0 = sp.clear ?? 3.5, C1 = C0 + 4.5
+        if (!sp.join && !sp.noClear && de < C1 + 1) h = lerp(sp.prof[sp.prof.length - 1], h, smoothstep(C0, C1, de))
+        continue
+      }
       const [d2, i2, t2] = polyDist(x, z, sp.pts)
       // landings：每段兩端各 1.7 m 是平的（轉彎平台），坡只在中間（第一版平台跟坡的過渡擠在 1.7 m 裡，每個平台邊都鼓起 50～70%）
       let tt = t2
@@ -1384,7 +1482,7 @@ function buildAlpine() {
       // 2026-11-12 使用者：小木屋比地形高。原因：這一步把終點 14 公尺內的地面壓低，連小木屋的地基和上去的那段支線一起削掉（門口低 0.7 公尺）→ 小木屋四周、支線路面不壓
       const hKeep = h, cs = ALP_SPURS.find((q) => q.name === 'cabin')
       h = lerp(Math.min(h, prof[prof.length - 1] + 0.3 + 0.12 * Math.max(0, dpk - 3)), h, smoothstep(6, 14, dpk))
-      const keep = Math.max(smoothstep(CABIN.R + 4.4, CABIN.R, Math.hypot(x - CABIN.x, z - CABIN.z)), smoothstep(4, 1.0, polyDist(x, z, cs.pts)[0]))
+      const keep = Math.max(smoothstep(CABIN.R + 4.4, CABIN.R, Math.hypot(x - CABIN.x, z - CABIN.z)), (polyLB(cs.pts, x, z) >= 4 ? 0 : smoothstep(4, 1.0, polyDist(x, z, cs.pts)[0])))
       h = lerp(h, hKeep, keep)
     }
     // 2026-11-10 使用者截圖（營地旁看瀑布）：河面、湖面浮在半空、從坡上翹出來——營地和支線步道攤平時把河岸、湖岸削得比水面低（最多低 3.9 公尺）。
@@ -1436,8 +1534,10 @@ function buildAlpine() {
     if (x < -40 && z < -80 && z > -215) { const sw = sdPoly(WEST.water, x, z); if (sw < 8) h = Math.min(h, lerp(westH(x, z), h, smoothstep(0, 8, sw))) }   // 2026-12-01 夕陽潟湖往西打開，接到新的大潟湖
     aHeight[k] = Number.isFinite(h) ? h : 0   // 2026-11-11 格子往西擴到 x -62 以後包到花園中心 (0,0)：gardenEdgeH 在原點是 NaN（地形網格的外框變 NaN，整片地形被剔除）
   }
+  }
+  globalThis.__terrainLd?.(1)
 }
-buildAlpine()
+await buildAlpine()
 const agrid = (arr, x, z) => {
   const fx = (x - AG.x0) / AG.cell, fz = (z - AG.z0) / AG.cell
   if (fx < 0 || fz < 0 || fx >= AG.nx - 1 || fz >= AG.nz - 1) return 1e9
