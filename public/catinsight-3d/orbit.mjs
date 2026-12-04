@@ -192,7 +192,7 @@ export function createOrbit({ host, slides, cta, sfx, mountWidget, onExit }) {
         #include <colorspace_fragment>
       }` });
   const sunMesh = new THREE.Mesh(new THREE.SphereGeometry(22, 64, 48), sunMat); sScene.add(sunMesh);
-  new THREE.TextureLoader(texLM).load(new URL('./planets/2k_sun.jpg', import.meta.url).href, (t) => { t.colorSpace = THREE.SRGBColorSpace; sunMat.uniforms.uTex.value = t; sunMat.uniforms.uHas.value = 1; }, undefined, () => {});
+  new THREE.TextureLoader(texLM).load(new URL('./planets/2k_sun.webp', import.meta.url).href, (t) => { t.colorSpace = THREE.SRGBColorSpace; sunMat.uniforms.uTex.value = t; sunMat.uniforms.uHas.value = 1; }, undefined, () => {});
   const sunGlow1 = sprite(0xfff0d0, 90, 0.85), sunGlow2 = sprite(0xffb060, 230, 0.35), sunGlow3 = sprite(0xff8a3a, 650, 0.12); sScene.add(sunGlow1, sunGlow2, sunGlow3);
   sScene.add(new THREE.PointLight(0xfff4e6, 3.4, 0, 0)); sScene.add(new THREE.AmbientLight(0x223355, 0.06));   // 環境光很弱 → 行星背光那面是暗的
   // 行星表面:用 3D 雜訊在球面上畫(沒有接縫),依行星特徵上色;第一次用到前在閒置時間畫好
@@ -225,14 +225,14 @@ export function createOrbit({ host, slides, cta, sfx, mountWidget, onExit }) {
     neptune: (x, y, z, lat, lon) => { let c = hex(0x3f62c8).map((v) => v * (0.9 + 0.12 * Math.sin(lat * 9 + pnoise(x * 3, y * 3, z * 3) * 2))); const dx = (((lon - 2.2 + Math.PI) % (Math.PI * 2)) - Math.PI) * Math.cos(lat) / 0.16, dy = (lat + 0.35) / 0.07; return dx * dx + dy * dy < 1 ? c.map((v) => v * 0.55) : c; },
   };
   const PLANETS = [
-    { name: 'mercury', file: '2k_mercury.jpg', r: 2.4, d: 55, sp: 1.6, col: 0x8d8a86 },
-    { name: 'venus', file: '2k_venus_atmosphere.jpg', r: 4.6, d: 85, sp: 1.2, col: 0xe2c690 },
+    { name: 'mercury', file: '2k_mercury.webp', r: 2.4, d: 55, sp: 1.6, col: 0x8d8a86 },
+    { name: 'venus', file: '2k_venus_atmosphere.webp', r: 4.6, d: 85, sp: 1.2, col: 0xe2c690 },
     { name: 'earth', r: 5, d: 125, earth: true },
-    { name: 'mars', file: '2k_mars.jpg', r: 3.3, d: 165, sp: 0.8, col: 0xb85e36 },
-    { name: 'jupiter', file: '2k_jupiter.jpg', r: 15, d: 255, sp: 0.4, col: 0xd2b08a, big: true },
-    { name: 'saturn', file: '2k_saturn.jpg', r: 12, d: 345, sp: 0.3, col: 0xdcc394, big: true, ring: true },
-    { name: 'uranus', file: '2k_uranus.jpg', r: 7.5, d: 430, sp: 0.22, col: 0x9fd8e0 },
-    { name: 'neptune', file: '2k_neptune.jpg', r: 7.2, d: 505, sp: 0.18, col: 0x4466cc },
+    { name: 'mars', file: '2k_mars.webp', r: 3.3, d: 165, sp: 0.8, col: 0xb85e36 },
+    { name: 'jupiter', file: '2k_jupiter.webp', r: 15, d: 255, sp: 0.4, col: 0xd2b08a, big: true },
+    { name: 'saturn', file: '2k_saturn.webp', r: 12, d: 345, sp: 0.3, col: 0xdcc394, big: true, ring: true },
+    { name: 'uranus', file: '2k_uranus.webp', r: 7.5, d: 430, sp: 0.22, col: 0x9fd8e0 },
+    { name: 'neptune', file: '2k_neptune.webp', r: 7.2, d: 505, sp: 0.18, col: 0x4466cc },
   ];
   // 地球固定在這個位置:從地球看太陽的方向 = 相機最後靠近地球的方向往右轉約 50°(白天在右、夜晚在左,看得到城市燈光)
   const D_FINAL = new THREE.Vector3(0, 0.16, 1).normalize();
@@ -289,9 +289,10 @@ export function createOrbit({ host, slides, cta, sfx, mountWidget, onExit }) {
   const black = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); black.needsUpdate = true;
   const earthU = { uDay: { value: fallbackDay }, uNight: { value: black }, uSpec: { value: black }, uClouds: { value: black }, uSun: { value: SUN_DIR }, uFade: { value: 1 } };
   const loader = new THREE.TextureLoader(texLM); loader.setCrossOrigin('anonymous');
-  const loadTex = (name, key, srgb) => loader.load(TEX + name, (t) => { if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; earthU[key].value = t; }, undefined, () => {});
+  const loadTex = (name, key, srgb) => loader.load((/\.webp$/.test(name) ? new URL('./planets/', import.meta.url).href : TEX) + name,   // 地球三張大圖改用自己站上的 WebP(小一半以上)
+    (t) => { if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; earthU[key].value = t; }, undefined, () => {});
   let texLoaded = false;
-  const loadEarth = () => { if (texLoaded) return; texLoaded = true; loadTex('earth_atmos_2048.jpg', 'uDay', true); loadTex('earth_lights_2048.png', 'uNight', true); loadTex('earth_specular_2048.jpg', 'uSpec', false); loadTex('earth_clouds_1024.png', 'uClouds', false); };
+  const loadEarth = () => { if (texLoaded) return; texLoaded = true; loadTex('earth_atmos_2048.webp', 'uDay', true); loadTex('earth_lights_2048.webp', 'uNight', true); loadTex('earth_specular_2048.webp', 'uSpec', false); loadTex('earth_clouds_1024.png', 'uClouds', false); };
   const EV = `varying vec2 vUv; varying vec3 vN, vW; void main() { vUv = uv; vN = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`;
   const earthMat = new THREE.ShaderMaterial({ uniforms: earthU, transparent: true, vertexShader: EV,
     fragmentShader: `uniform sampler2D uDay, uNight, uSpec; uniform vec3 uSun; uniform float uFade; varying vec2 vUv; varying vec3 vN, vW;

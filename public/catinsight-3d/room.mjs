@@ -9,7 +9,7 @@ import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUnifo
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { MarchingCubes } from 'three/addons/objects/MarchingCubes.js';
 import { buildSlides, activateSlide, deactivate, mountWidget, SLIDES } from './intro.mjs?v=12';
-import { createOrbit } from './orbit.mjs?v=56';
+import { createOrbit } from './orbit.mjs?v=57';
 import { createGalaxy, GAL_CAM } from './galaxy.mjs?v=5';
 import { makeRadio } from './radio.mjs?v=6';
 // 捲動版介紹(網址加 ?story):往下捲 = 往前播,桌上的手機當主角(story.mjs)。沒加就是原本「飛到電腦螢幕 → 一頁一頁」的版本
@@ -18,6 +18,7 @@ const STORY = new URLSearchParams(location.search).has('story');
 const FX = !new URLSearchParams(location.search).has('nofx');
 let composer = null, fxGrade = null, fxSetPR = null;
 let story = null;
+const yieldMain = () => (globalThis.scheduler && scheduler.yield ? scheduler.yield() : new Promise((r) => setTimeout(r, 0)));
 
 // ---------- 配色(參考圖) ----------
 const C = {
@@ -187,6 +188,7 @@ for (const y of [2.55, 1.65]) {
 }
 
 // ---------- 粉紅牆:兩片層板(底下各一盞暖光)+ 霓虹招牌(貓掌 + K 線)----------
+await yieldMain();   // 讓出主執行緒一下:開場建房間分段做,載入畫面照樣會動(Lighthouse 的 TBT 也會降)
 {
   const WX = S / 2 - T;                     // 粉牆內側的 x
   // 層板:淺色橡木(程式畫的木紋:上面的紋沿長邊走、前緣是側面的紋,幾個小木節)+ 底下兩支黃銅托架
@@ -1582,12 +1584,18 @@ const catUniforms = { uBlink: { value: 0 }, uHead: { value: 0 }, uTail: { value:
 let catModel = null;
 const furShells = [];                                  // 貓咪的毛絨外層(低階電腦會少畫幾層)
 const blink = { next: 2, start: -9, twice: false };   // 貓咪眨眼的時間表
+await yieldMain();   // 讓出主執行緒一下:開場建房間分段做,載入畫面照樣會動(Lighthouse 的 TBT 也會降)
 {
   const b = group(2.25, 0, 2.45);
   // 貓窩:甜甜圈形的長毛絨窩:一圈胖胖的淡紫色靠邊 + 中間鼓鼓的奶油色坐墊(短毛紋理 + 凹凸),旁邊地上一顆粉紅毛線球
   { const furTex = (base, light, dark, n) => { const c = document.createElement('canvas'); c.width = c.height = 512; const g = c.getContext('2d'); g.fillStyle = base; g.fillRect(0, 0, 512, 512);
-      for (let i = 0; i < n; i++) { const x = Math.random() * 512, y = Math.random() * 512, a = Math.random() * Math.PI * 2, l = 3 + Math.random() * 6; g.strokeStyle = Math.random() < 0.5 ? light : dark; g.lineWidth = 1 + Math.random(); g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke(); }
-      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t; };
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;
+      // 毛一次畫 2.6 萬筆要 0.15 秒會卡住;改成在載入畫面後面分批畫(每批約 20 ms),畫完再更新貼圖,最後的樣子一樣
+      (async () => { let i = 0; while (i < n) { const t0 = performance.now();
+          for (; i < n && performance.now() - t0 < 20; i++) { const x = Math.random() * 512, y = Math.random() * 512, a = Math.random() * Math.PI * 2, l = 3 + Math.random() * 6; g.strokeStyle = Math.random() < 0.5 ? light : dark; g.lineWidth = 1 + Math.random(); g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke(); }
+          if (i < n) await yieldMain(); }
+        t.needsUpdate = true; })();
+      return t; };
     const rimTex = furTex('#cdb6ef', 'rgba(250,240,255,.5)', 'rgba(120,95,170,.35)', 26000); rimTex.repeat.set(10, 2);
     const padTex = furTex('#f6ecdf', 'rgba(255,255,255,.6)', 'rgba(190,165,140,.3)', 26000); padTex.repeat.set(3, 3);
     const rim = new THREE.Mesh(new THREE.TorusGeometry(0.415, 0.11, 28, 96), new THREE.MeshStandardMaterial({ map: rimTex, bumpMap: rimTex, bumpScale: 1.6, roughness: 1 }));
@@ -1602,6 +1610,7 @@ const blink = { next: 2, start: -9, twice: false };   // 貓咪眨眼的時間�
     const tail = [[0.04, -0.045, 0.03], [0.1, -0.058, 0.07], [0.17, -0.058, 0.05], [0.22, -0.058, 0.1]].map(([x, y, z]) => new THREE.Vector3(x, y, z));
     yg.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(tail), 30, 0.004, 6), yarnM)); }
   // 坐進軟墊裡(坐墊上緣約 0.22,貓的腳掌和屁股陷進去約 5 cm,看起來是真的坐在毛絨墊上);再往牠的左邊轉 30°
+  await yieldMain();   // 讓出主執行緒一下:開場建房間分段做,載入畫面照樣會動(Lighthouse 的 TBT 也會降)
   const cat = new THREE.Group(); cat.position.y = 0.17; cat.rotation.y = -Math.PI * 0.7 + Math.PI / 6; b.add(cat);
   // 可愛版橘貓(照參考圖:大圓頭、蓬蓬的臉頰、短短胖胖的身體、白色小腳掌、往上捲的蓬鬆尾巴、水汪汪的大眼睛、粉紅小鼻子、ω 嘴、腮紅)。
   // 整隻用程式做:幾個橢球 / 圓錐 / 膠囊用 smooth-min 融成一個距離函數 → MarchingCubes 變成平滑網格 → 依位置算頂點色(橘、奶油色、粉紅)→
@@ -1646,6 +1655,7 @@ const blink = { next: 2, start: -9, twice: false };   // 貓咪眨眼的時間�
     mat2.customProgramCacheKey = () => 'kitty-' + (eye ? 'eye-' : '') + (shell ? 'fur' : 'base') + (mat2.map ? '-map' : '') + (mat2.vertexColors ? '-vc' : '');
     mat2.needsUpdate = true; return mat2;
   };
+  await yieldMain();   // 讓出主執行緒一下:開場建房間分段做,載入畫面照樣會動(Lighthouse 的 TBT 也會降)
   { // ---- 形狀(模型座標:臉朝 +z,y 朝上,腳底 y = 0)----
     const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
     const ell = (c, r) => (p) => { const q = p.clone().sub(c).divide(r); return (q.length() - 1) * Math.min(r.x, r.y, r.z); };
@@ -1668,11 +1678,15 @@ const blink = { next: 2, start: -9, twice: false };   // 貓咪眨眼的時間�
     // ---- MarchingCubes ----
     const RES = 88, C = V3(0.04, 0.6, 0.0), HALF = 0.62, mc = new MarchingCubes(RES, new THREE.MeshBasicMaterial(), false, false, 200000); mc.isolation = 80;
     const pp = V3(0, 0, 0);
-    for (let z = 0; z < RES; z++) for (let y = 0; y < RES; y++) for (let x = 0; x < RES; x++) {
+    let tz = performance.now();
+    for (let z = 0; z < RES; z++) { for (let y = 0; y < RES; y++) for (let x = 0; x < RES; x++) {
       pp.set(C.x + (x - RES / 2) / (RES / 2) * HALF, C.y + (y - RES / 2) / (RES / 2) * HALF, C.z + (z - RES / 2) / (RES / 2) * HALF);
       mc.field[x + y * RES + z * RES * RES] = pp.y < -0.005 ? 0 : Math.max(0, 80 - sdf(pp) * 3000);
     }
+      if (performance.now() - tz > 30) { await yieldMain(); tz = performance.now(); } }   // 68 萬個點分批算,每批約 30 ms 就讓出主執行緒
+    await yieldMain();
     mc.update();
+    await yieldMain();
     const n = mc.count, pos = new Float32Array(mc.positionArray.subarray(0, n * 3)), nrm = new Float32Array(mc.normalArray.subarray(0, n * 3)), col = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) { pos[i * 3] = C.x + pos[i * 3] * HALF; pos[i * 3 + 1] = C.y + pos[i * 3 + 1] * HALF; pos[i * 3 + 2] = C.z + pos[i * 3 + 2] * HALF; }
     mc.geometry.dispose();
@@ -1842,7 +1856,9 @@ const stepPrice = (v, amp) => Math.max(PX_MIN, Math.min(PX_MAX, v + (Math.random
 let px = 250;
 for (let i = 0; i < 120; i++) { px = stepPrice(px, 3.2); series.push(px); }
 // 電腦螢幕:和飛進去之後同一個銀河(galaxy.mjs,固定亂數種子、同一個時鐘、同一個鏡頭);畫進 galRT,螢幕貼這張圖
+await yieldMain();   // 讓出主執行緒一下:開場建房間分段做,載入畫面照樣會動(Lighthouse 的 TBT 也會降)
 const monitorGal = createGalaxy();
+await yieldMain();   // 讓出主執行緒一下:開場建房間分段做,載入畫面照樣會動(Lighthouse 的 TBT 也會降)
 const galCam = new THREE.PerspectiveCamera(GAL_CAM.fov, 1.42 / 0.86, 1, 20000); galCam.position.copy(GAL_CAM.pos); galCam.lookAt(0, 0, 0);
 const galClear = new THREE.Color();
 let screenN = 0;
@@ -2675,6 +2691,26 @@ if (STORY) {
   story = initStory({ THREE, scene, camera, controls, renderer, canvas, desk: deskGroup, orbit: { pos: orbitPos, target: orbitTarget }, busy: storyBusy });
   window.__story = story;
 }
+// 先在背景編譯所有 shader(瀏覽器支援平行編譯時不會卡住畫面),不然第一幀會一次同步編譯,卡住 0.4 秒
+// 注意:shader 版本跟「畫到哪裡」有關(開濾鏡時房間先畫進 composer 的離屏貼圖、螢幕銀河畫進 galRT),要在同樣的 render target 下編譯才會用到
+try {
+  const prevRT = renderer.getRenderTarget(), jobs = [];
+  const comp = (sc, cam, rt) => { renderer.setRenderTarget(rt); jobs.push(renderer.compileAsync(sc, cam)); };
+  if (composer) comp(scene, camera, composer.readBuffer);
+  comp(scene, camera, null); comp(monitorGal.scene, galCam, galRT);
+  renderer.setRenderTarget(prevRT);
+  await Promise.all(jobs);
+} catch (e) { console.warn('compileAsync', e); }
+await yieldMain();
+// 貼圖也先分批傳到顯示卡(程式畫的大張 canvas 貼圖很多,第一幀一次傳會卡);每批最多約 30 ms 就讓出主執行緒
+{
+  const texs = new Set();
+  for (const root of [scene, monitorGal.scene]) root.traverse((o) => { const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
+    for (const m of ms) for (const k in m) { const v = m[k]; if (v && v.isTexture && !v.isRenderTargetTexture) texs.add(v); } });
+  let t0 = performance.now();
+  for (const tx of texs) { try { renderer.initTexture(tx); } catch (e) {} if (performance.now() - t0 > 30) { await yieldMain(); t0 = performance.now(); } }
+}
+await yieldMain();
 loop();
 // 等兩個模型都載好再收掉 loading(最多等 6 秒,網路慢就先進房間、模型稍後出現)
 const loadT0 = performance.now();
