@@ -570,8 +570,11 @@ function autoStraightenBill(root) {
     o.userData.billYaw = yaw
   })
 }
+// 2026-12-06 頭身分開的貓頭鷹（tools/rig-owl-split.py：頭是 Blender 新做的旋轉體、坐在身體領口裡）
+export const SPLIT_HEAD = new Set(['woodowl-rig', 'scopsowl-rig', 'mtscops-rig', 'greatgreyowl-rig', 'grassowl-rig', 'burrowowl-rig'])
 export function rigged(name, { straight = {} } = {}) {
   if (!GLB[name]) throw new MissingModel(name)
+  const split = SPLIT_HEAD.has(name)
   const model = cloneSkinned(GLB[name])
   const bones = {}
   model.traverse((o) => {
@@ -612,8 +615,10 @@ export function rigged(name, { straight = {} } = {}) {
     model, bones,
     reset() { for (const b of Object.values(bones)) { b.quaternion.copy(b.userData.rest); b.position.copy(b.userData.restP) } },
     // 把骨頭沿著父骨頭的方向推遠（s = 0.5 → 父骨頭拉長 50%），用來伸脖子
-    stretch(n, s) { const b = bones[n]; if (b && s) b.position.copy(b.userData.restP).multiplyScalar(1 + s) },
+    stretch(n, s) { if (split && (n === 'head' || n === 'neck')) return; const b = bones[n]; if (b && s) b.position.copy(b.userData.restP).multiplyScalar(1 + s) },
     turn(n, axis, angle) {
+      // 頭身分開的貓頭鷹（SPLIT_HEAD）：頭只能繞垂直軸、以頭骨（在轉軸上）為支點轉；脖子的左右轉改給頭，點頭／抬頭／伸脖子都不做（交界會錯開露縫）
+      if (split) { if (n === 'neck' && axis === AX.y) n = 'head'; else if (n === 'neck' || (n === 'head' && axis !== AX.y)) return }
       const b = bones[n]; if (!b || !angle) return
       b.quaternion.multiply(_q.setFromAxisAngle(_a.copy(axis).applyQuaternion(b.userData.inv).normalize(), angle))
     },
