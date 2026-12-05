@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>褐林鴞轉頭檢查</title>
+<!-- 2026-12-05 給使用者檢查褐林鴞 V5（大圓頭）用的獨立頁面，不影響遊戲。網站上是 /birding/owlcheck.html -->
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #222; font: 15px/1.4 -apple-system, "PingFang TC", sans-serif; color: #eee; -webkit-user-select: none; user-select: none; }
+  #view { position: absolute; inset: 0; touch-action: none; }
+  #panel { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); width: min(720px, calc(100% - 24px)); background: rgba(20, 20, 20, 0.82); border: 1px solid #444; border-radius: 14px; padding: 12px 16px; box-sizing: border-box; }
+  .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 6px 0; }
+  .row b { min-width: 72px; }
+  input[type=range] { flex: 1; min-width: 160px; height: 28px; }
+  button { background: #333; color: #eee; border: 1px solid #555; border-radius: 8px; padding: 8px 12px; font-size: 14px; cursor: pointer; }
+  button.on { background: #8a5a1c; border-color: #c08a40; }
+  #yawv { min-width: 48px; text-align: right; color: #e6b86a; font-variant-numeric: tabular-nums; }
+  #title { position: absolute; top: 12px; left: 14px; font-size: 16px; text-shadow: 0 1px 3px #000; pointer-events: none; }
+  #title small { display: block; color: #bbb; font-size: 12px; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.174.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.174.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="view"></div>
+<div id="title">褐林鴞轉頭檢查 <span id="ver">V5 大圓頭</span><small>單指拖曳繞著看、雙指縮放</small></div>
+<div id="panel">
+  <div class="row"><b>頭轉角度</b><input id="yaw" type="range" min="-135" max="135" step="1" value="0"><span id="yawv">0°</span></div>
+  <div class="row"><b>動作</b><button id="spin" class="on">自動來回轉</button><button id="xray">看穿檢查</button></div>
+  <div class="row"><b>角度</b><button data-view="front">正面</button><button data-view="side">側面</button><button data-view="back">背面</button><button data-view="below">從下往上</button><button data-view="above">從上往下</button></div>
+  <div class="row"><b>版本</b><button data-ver="v5" class="on">V5 大圓頭</button><button data-ver="v4">V4（線上舊版）</button></div>
+</div>
+<script type="module">
+import * as THREE from 'three'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js'
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+
+const FILES = new URLSearchParams(location.search).has('local')   // 本機測試：bird-park/tools/owlcheck/?local
+  ? { v5: '../../models/birds/woodowl-rig.glb', v4: '../../models/raw/woodowl-rig-v4-skirt.glb' }
+  : { v5: 'models/birds/woodowl-rig-v5.glb', v4: 'models/birds/woodowl-rig-v4.glb' }
+const NAMES = { v5: 'V5 大圓頭', v4: 'V4（線上舊版）' }
+const view = document.getElementById('view')
+const renderer = new THREE.WebGLRenderer({ antialias: true }); renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
+renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping
+view.appendChild(renderer.domElement)
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x87a9c9)
+const camera = new THREE.PerspectiveCamera(32, 1, 0.01, 50)
+const controls = new OrbitControls(camera, renderer.domElement); controls.enableDamping = true; controls.enablePan = false
+scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x4a3a28, 1.4))
+const sun = new THREE.DirectionalLight(0xfff2dd, 2.2); sun.position.set(-2, 4, 3); scene.add(sun)
+const fill = new THREE.DirectionalLight(0xffffff, 0.6); fill.position.set(2, -1, -3); scene.add(fill)
+function resize() { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix() }
+addEventListener('resize', resize); resize()
+
+const loader = new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.174.0/examples/jsm/libs/draco/gltf/'))
+const birds = {}
+let cur = null, xray = false
+async function load(k) {
+  if (birds[k]) return birds[k]
+  const g = await loader.loadAsync(FILES[k] + '?v=' + Date.now())
+  const root = g.scene; root.updateMatrixWorld(true)
+  let head = null, mats = []
+  root.traverse((o) => { if (o.isBone && o.name === 'head') head = o; if (o.isMesh) { o.frustumCulled = false; mats.push(...[].concat(o.material)) } })
+  // 轉頭：繞世界垂直軸（跟遊戲一樣以頭骨為支點）
+  const q0 = head.quaternion.clone(), wq = new THREE.Quaternion(); head.getWorldQuaternion(wq)
+  const axis = new THREE.Vector3(0, 1, 0).applyQuaternion(wq.clone().invert()).normalize()
+  const b = { root, head, q0, axis, mats }
+  birds[k] = b; return b
+}
+const tmpQ = new THREE.Quaternion()
+function setYaw(d) {
+  document.getElementById('yawv').textContent = Math.round(d) + '°'
+  if (!cur) return
+  cur.head.quaternion.copy(cur.q0).multiply(tmpQ.setFromAxisAngle(cur.axis, THREE.MathUtils.degToRad(d)))
+}
+function applyLook() {
+  scene.background = new THREE.Color(xray ? 0xff00ff : 0x87a9c9)
+  for (const b of Object.values(birds)) for (const m of b.mats) { m.side = xray ? THREE.FrontSide : THREE.DoubleSide; m.needsUpdate = true }
+}
+async function show(k) {
+  const b = await load(k)
+  if (cur) scene.remove(cur.root)
+  cur = b; scene.add(b.root); applyLook(); setYaw(+yawEl.value)
+  document.getElementById('ver').textContent = NAMES[k]
+  document.querySelectorAll('[data-ver]').forEach((x) => x.classList.toggle('on', x.dataset.ver === k))
+}
+const yawEl = document.getElementById('yaw')
+let spin = true, spinT = 0
+yawEl.oninput = () => { spin = false; document.getElementById('spin').classList.remove('on'); setYaw(+yawEl.value) }
+document.getElementById('spin').onclick = (e) => { spin = !spin; e.target.classList.toggle('on', spin) }
+document.getElementById('xray').onclick = (e) => { xray = !xray; e.target.classList.toggle('on', xray); applyLook() }
+document.querySelectorAll('[data-ver]').forEach((x) => x.onclick = () => show(x.dataset.ver))
+
+await show('v5')
+const box = new THREE.Box3().setFromObject(cur.root)
+const H = box.max.y - box.min.y
+const ctr = new THREE.Vector3((box.min.x + box.max.x) / 2, box.min.y + H * 0.5, (box.min.z + box.max.z) / 2)
+controls.target.copy(ctr)
+const VIEWS = { front: [-1, 0.1, 0], side: [0, 0.1, 1], back: [1, 0.1, 0], below: [-0.5, -0.85, 0.3], above: [-0.5, 0.85, 0.3] }
+function setView(k) { camera.position.copy(ctr).add(new THREE.Vector3(...VIEWS[k]).normalize().multiplyScalar(H * 3.0)); controls.update() }
+document.querySelectorAll('[data-view]').forEach((b) => b.onclick = () => setView(b.dataset.view))
+setView('front')
+window.__owlcheck = { setYaw, setView, show }
+
+const clock = new THREE.Clock()
+renderer.setAnimationLoop(() => {
+  const dt = clock.getDelta()
+  if (spin) { spinT += dt; const d = Math.sin(spinT * 0.7) * 130; yawEl.value = d; setYaw(d) }
+  controls.update(); renderer.render(scene, camera)
+})
+</script>
+</body>
+</html>
