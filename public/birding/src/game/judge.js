@@ -34,6 +34,7 @@ export function ruleJudge(p) {
   else if (s.act === 'conceal') lines.push(tr('擬態偽裝！領角鴞發現你了：身體拉高變瘦、耳羽豎起，假裝自己是一截樹皮，只有頭慢慢轉過來盯著你。'))
   else if (s.act === 'tailflick') lines.push(tr('翹尾！栗背林鴝停下來把尾巴快速往上一翹再放下，連續好幾下——鶲類和鴝類常這樣，可能是在提醒附近的同伴或嚇出地上的小蟲。'))
   else if (s.act === 'crestalert') lines.push(tr('豎冠警戒！白頭翁停下來把頭頂的羽毛微微豎起、脖子伸長，頭一下轉向這邊、一下轉向那邊——牠在確認附近的動靜，確定安全才會放鬆下來。'))
+  else if (s.act === 'owlscan') lines.push(tr('轉頭掃視！褐林鴞停在枝上一動也不動，只把頭慢慢轉向一側、停住聆聽，再慢慢轉回來——貓頭鷹的眼睛幾乎不能轉動，要靠轉頭看四周，再用耳朵找出聲音的方向。'))
   else if (s.act === 'upend') lines.push(tr('倒立覓食！花嘴鴨把頭伸進水裡、屁股翹出水面，在吃水底的水草和種子。'))
   else if (s.act === 'tumbledive') lines.push(tr('翻滾俯衝！小辮鴴在空中側翻、頭朝下往下掉再急轉——這是牠在宣示繁殖地盤。'))
   else if (s.act === 'tumbleflight') lines.push(tr('小辮鴴的展示飛行，寬圓的翅膀拍得又慢又深，會發出嗡嗡聲。'))

@@ -150,6 +150,8 @@ export const UI = {
  "翹尾": "Tail flick",
  "豎冠警戒！白頭翁停下來把頭頂的羽毛微微豎起、脖子伸長，頭一下轉向這邊、一下轉向那邊——牠在確認附近的動靜，確定安全才會放鬆下來。": "Crest raised! The light-vented bulbul freezes, lifts the feathers on its crown and stretches its neck, snapping its head one way and then the other. It is checking a nearby movement and will only relax once it feels safe.",
  "豎冠警戒": "Alert crest",
+ "轉頭掃視！褐林鴞停在枝上一動也不動，只把頭慢慢轉向一側、停住聆聽，再慢慢轉回來——貓頭鷹的眼睛幾乎不能轉動，要靠轉頭看四周，再用耳朵找出聲音的方向。": "Head scan! The brown wood owl sits perfectly still on the branch and slowly turns only its head to one side, pauses to listen, then slowly turns back. An owl's eyes can barely move in their sockets, so it turns its head to look around and uses its ears to pinpoint sounds.",
+ "轉頭掃視": "Head scan",
  "翻滾俯衝": "Tumbling dive",
  "展示飛行": "Display flight",
  "頭朝下爬下樹幹": "Headfirst Tree Descent",

@@ -39,6 +39,7 @@ const ACTION = {
   footfeed: [2.0, tr('用腳抓水草吃')],
   tailflick: [1.6, tr('翹尾')],   // 2026-12-05 栗背林鴝
   crestalert: [1.5, tr('豎冠警戒')],   // 2026-12-05 白頭翁
+  owlscan: [1.5, tr('轉頭掃視')],   // 2026-12-05 褐林鴞
   upend: [1.9, tr('倒立覓食')],
   conceal: [1.8, tr('擬態偽裝')],
   nightcall: [1.8, tr('夜間鳴叫')], listen: [1.3, tr('停下來聆聽')],   // 2026-11-20 黃嘴角鴞   // 2026-11-20 領角鴞   // 2026-11-20 花嘴鴨
@@ -140,6 +141,7 @@ export function measurePhoto(world, cam, { focusDist, dofTol }) {
       if (b.def.id === 'scopsowl' && sh.obj?.userData.concealTag) act = 'conceal'   // 2026-11-20 領角鴞拉長偽裝
       if (b.def.id === 'bushrobin' && sh.obj?.userData.flickTag) act = 'tailflick'   // 2026-12-05 栗背林鴝翹尾
       if (b.def.id === 'bulbul' && sh.obj?.userData.crestTag) act = 'crestalert'   // 2026-12-05 白頭翁豎冠警戒
+      if (b.def.id === 'woodowl' && sh.obj?.userData.scanTag) act = 'owlscan'   // 2026-12-05 褐林鴞轉頭掃視
       if (b.def.id === 'spotbill' && sh.obj?.userData.upendTag) act = 'upend'   // 2026-11-20 花嘴鴨倒立覓食
       if (b.def.id === 'rnpheasant' && act === 'show') act = sh.obj?.userData.pheasTag ?? 'look'   // 2026-11-18 環頸雉：鳴叫／振翅／昂首   // 斑鳩求偶：正在鞠躬的雄鳥才算；雌鳥只是在看
       const f = { id: b.def.id, name: b.def.name, dist, area, inside, visible, sharp, act, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, box: [x0, y0, x1, y1] }

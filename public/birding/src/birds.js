@@ -1985,6 +1985,31 @@ function perchRigged(env, cfg) {
   // 腳主導起跳（先蹲 0.11 秒、最後 0.05 秒快速蹬直）、兩腳錯開（前腳先抬先伸、後腳晚 25 ms 蹬離、晚 45 ms 落地）、
   // 收腳只收一點點；身體壓扁／拉長一點；落地是腳先著地、身體再往下沉一次再回來（不再彈跳抖動）；
   // 頭穩住、慢半拍反向補身體的前傾、落地後輕點一下頭；翅膀幾乎不開；尾巴慢 50 ms；腳趾分開放開、再抓緊
+  // 2026-12-05 #29 褐林鴞 Silent forest scan（cfg.scan，簡單版）：停在枝上不動→頭慢慢轉 90～130° 到一側（1.2～1.6 s；頭從身體切開成硬的一塊，見 tools/rig-woodowl-split.py）→停住 2～3 s→慢慢轉回→放鬆。
+  //   5～7 s、25～60 秒一次；只動脖子和頭（頭佔多一點，身體不動）；被嚇（flight.js 警戒）立刻結束。?noowlscan 關；root.userData.scanTag 拍照標籤
+  const SCN = cfg.scan, osc = SCN ? { wait: rnd(...(SCN.first ?? [6, 15])), on: false, t: 0, n: 0, yaw: 0 } : null
+  if (osc) (globalThis.__owlScan ??= []).push(osc)
+  const scanTick = (t, dt) => {
+    const gap = osc.last != null && t - osc.last > 0.5; osc.last = t   // 飛走期間 update 不跑：回來第一格就結束這場
+    if (osc.on && (osc.t += dt, osc.t >= osc.len || gap || root.userData.alert || !root.visible)) { osc.on = false; osc.wait = rnd(...(SCN.gap ?? [25, 60])); root.userData.scanTag = null }
+    else if (!osc.on && (osc.wait -= dt) <= 0) {
+      if (root.userData.alert || hp.hopping || hp.landed < 1 || acts.name === 'preen') osc.wait = rnd(2, 4)
+      else {
+        const a = (Math.random() < 0.5 ? -1 : 1) * rnd(1.57, 2.27), still = rnd(0.4, 0.7), go = rnd(1.2, 1.6), hold = rnd(2, 3), back = rnd(1.2, 1.6)
+        Object.assign(osc, { on: true, t: 0, a, t1: still, t2: still + go, t3: still + go + hold, t4: still + go + hold + back, len: still + go + hold + back + 0.4, y0: c.yaw, n: osc.n + 1 })
+        if (acts.name !== 'idle') acts.next('idle')
+      }
+    }
+    if (!osc.on) return null
+    hp.wait = Math.max(hp.wait, 0.8); acts.dur = Math.max(acts.dur, acts.t + 0.5); c.call = 0   // 不跳、不叫、不理毛
+    const u = osc.t, e = (x) => x * x * (3 - 2 * x)
+    // 轉頭：慢起慢停（smoothstep）；停住時頭再細微修正一下（貓頭鷹聽聲音定位）
+    let y = u < osc.t1 ? osc.y0 * (1 - ss(u, 0, osc.t1)) : u < osc.t2 ? osc.a * e((u - osc.t1) / (osc.t2 - osc.t1)) : u < osc.t3 ? osc.a * (1 + 0.04 * Math.sin((u - osc.t2) * 2.1)) : u < osc.t4 ? osc.a * (1 - e((u - osc.t3) / (osc.t4 - osc.t3))) : 0
+    if (globalThis.__owlScanYaw != null) y = globalThis.__owlScanYaw   // 測試：固定轉頭角
+    osc.yaw = y
+    root.userData.scanTag = Math.abs(y) > 0.7 * Math.abs(osc.a) ? 'owlscan' : null
+    return y
+  }
   const owlS = { bp: 0, lead: 1, ox: 0 }, _fa = V(), _fb = V()
   // 2026-11-20 #52 領角鴞 Ear-tuft Camouflage：玩家走近（8 m 內）→ 1～1.5 秒內身體拉高變瘦、羽毛貼緊、耳羽豎起、尾巴往下，像一截樹皮；
   // 不跳、不叫；頭一段一段慢慢轉向玩家（每次停 1.5～3.5 秒，轉頭最快 0.7 rad/s）。玩家退到 11 m 外 → 2～3 秒慢慢放鬆變回圓滾滾。
@@ -2218,18 +2243,21 @@ function perchRigged(env, cfg) {
     const gulpUp = gl2 >= 0 ? Math.sin(Math.PI * ss(gl2, 0.25, 0.9)) : 0
     if (fk) fishUpdate(t, dt, acts.k)
     c.yaw = damp(c.yaw, acts.name === 'preen' ? 1.2 * acts.sgn : dive ? 0 : acts.name === 'beat' ? -0.85 * bw * acts.sgn : gl2 >= 0 ? 0 : gl.yaw, acts.name === 'preen' ? 6 : acts.name === 'beat' ? 45 : 18, dt)
+    const scanY = osc && !dive ? scanTick(t, dt) : null
+    if (scanY != null) c.yaw = scanY
     // 吃果實（cfg.eat）：低頭往枝上的榕果啄，一下一下，最後仰頭吞下去
     const eat = acts.name === 'eat' ? acts.k : -1, peck = eat >= 0 && eat < 0.8 ? 0.9 + 0.5 * Math.max(0, Math.sin(eat * 26)) : 0, gulp = eat >= 0.8 ? -0.6 * Math.sin((eat - 0.8) / 0.2 * Math.PI) : 0
     c.eat = damp(c.eat ?? 0, eat >= 0 && eat < 0.85 ? 1 : 0, 8, dt)   // 吃的時候身體往前傾
-    c.pitch = damp(c.pitch, acts.name === 'preen' ? -0.5 : dive ? 0 : eat >= 0 ? -(peck + gulp) * (cfg.eatSign ?? 1) : acts.name === 'beat' ? -0.45 * bw : gl2 >= 0 ? 0.75 * gulpUp : -gl.hp, eat >= 0 || acts.name === 'beat' ? 40 : 18, dt)
+    c.pitch = damp(c.pitch, acts.name === 'preen' ? -0.5 : dive ? 0 : eat >= 0 ? -(peck + gulp) * (cfg.eatSign ?? 1) : acts.name === 'beat' ? -0.45 * bw : gl2 >= 0 ? 0.75 * gulpUp : scanY != null ? 0 : -gl.hp, eat >= 0 || acts.name === 'beat' ? 40 : 18, dt)
     c.call = damp(c.call, acts.name === 'call' ? 1 : 0, 6, dt)
     const beat = c.call * Math.max(0, Math.sin(t * (cfg.beat ?? 9)))
     r.reset()
     // 身體蹲低時前傾、起跳時伸直；頭保持水平
     r.turn('body', LAT, -0.3 * crouch + 0.1 * push - 0.06 * air + 0.03 * beat - 0.35 * (c.eat ?? 0) * (cfg.eatSign ?? 1) - 0.12 * bw)
     if (bw) r.turn('body', AX.y, -0.1 * bw * acts.sgn)
-    r.turn('neck', AX.y, c.yaw * 0.45); r.turn('neck', LAT, c.pitch * 0.4 - 0.12 * beat + 0.15 * crouch)
-    r.turn('head', AX.y, c.yaw * 0.55 + (cfg.headYaw ?? 0)); r.turn('head', LAT, c.pitch * 0.6 - 0.18 * beat + 0.15 * crouch)   // cfg.headYaw：模型生成時頭就轉了（大冠鷲 90°），先轉回正前方
+    const nk = cfg.splitHead != null ? (globalThis.__owlScanNeck ?? cfg.splitHead) : 0.45   // 褐林鴞：頭和身體分開（tools/rig-woodowl-split.py）：頭整塊硬轉，脖子不轉（neck 骨沒有權重）
+    r.turn('neck', AX.y, c.yaw * nk); r.turn('neck', LAT, c.pitch * 0.4 - 0.12 * beat + 0.15 * crouch)
+    r.turn('head', AX.y, c.yaw * (1 - nk) + (cfg.headYaw ?? 0)); r.turn('head', LAT, c.pitch * 0.6 - 0.18 * beat + 0.15 * crouch)   // cfg.headYaw：模型生成時頭就轉了（大冠鷲 90°），先轉回正前方
     r.turn('tail', LAT, -0.45 * land + 0.3 * hp.pre - 0.2 * air)
     const flap = dive?.flap ? Math.sin(t * 38) : 0
     for (const [w, sg] of [['wingL', 1], ['wingR', -1]]) {
@@ -2701,7 +2729,8 @@ function minivet(env) {
   return perchRigged(outer(env, -0.9), { name: 'minivet-rig', k: 0.19, ...TRIPO, foot: 0.2, drop: 0.05, beat: 7 })
 }
 function woodowl(env) {
-  return perchRigged(outer(env, -1.0), { name: 'woodowl-rig', k: 0.46, ...TRIPO, foot: 0.05, drop: 0.04, beat: 4 })
+  const scan = env.guide || (globalThis.location && /[?&]noowlscan/.test(location.search)) ? null : {}   // 2026-12-05 #29 Silent forest scan（見 perchRigged）
+  return perchRigged(outer(env, -1.0), { name: 'woodowl-rig', k: 0.46, ...TRIPO, foot: 0.05, drop: 0.04, beat: 4, scan, splitHead: 0 })
 }
 function sibia(env) {
   return perchRigged(outer(env, -1.0), { name: 'sibia-rig', eat: true, k: 0.56, ...TRIPO, foot: 0.004, drop: 0.05, beat: 7 })
