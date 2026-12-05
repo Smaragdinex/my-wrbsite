@@ -115,7 +115,7 @@ const VIEWS = { front: [-1, 0.1, 0], side: [0, 0.1, 1], back: [1, 0.1, 0], below
 function setView(k) { camera.position.copy(ctr).add(new THREE.Vector3(...VIEWS[k]).normalize().multiplyScalar(H * 3.0)); controls.update() }
 document.querySelectorAll('[data-view]').forEach((b) => b.onclick = () => setView(b.dataset.view))
 await show()
-window.__owlcheck = { setYaw, setView, show }
+window.__owlcheck = { setYaw, setView, show, camera, controls, ctr: () => ctr, H: () => H, sel: (b, v) => { bird = b; ver = v; return show() } }
 
 const clock = new THREE.Clock()
 renderer.setAnimationLoop(() => {
