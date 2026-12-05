@@ -344,7 +344,8 @@ const isRare = (b) => { const r = RARITY[b.def.id]; return r === '稀有' || r =
 world.streamBirds({ late: isRare, onReady: (b) => {
   flight.add(b); presence.sync(b)
   if (REC) b.revealWait = false   // 錄影／測試：鏡頭擺好就要看到鳥（不等轉開）
-  if (!REC && isRare(b) && !b.absent) { const d = b.target.distanceTo(camera.position); if (d > 6 && d < 130 && flight.canFly(b)) { try { if (flight.arrive(b) !== false) b.revealWait = false } catch (e) { console.warn('[arrive]', b.def.id, e) } } }   // 飛進來的鳥本來就看得到在飛，不用等
+  const see = b.def.id === qs.get('see'); if (see) b.revealWait = false   // 2026-12-05 ?see=鳥id（presence.js）：進場就停在枝上，不飛進來、不等轉開
+  if (!REC && !see && isRare(b) && !b.absent) { const d = b.target.distanceTo(camera.position); if (d > 6 && d < 130 && flight.canFly(b)) { try { if (flight.arrive(b) !== false) b.revealWait = false } catch (e) { console.warn('[arrive]', b.def.id, e) } } }   // 飛進來的鳥本來就看得到在飛，不用等
 } })
 function tick(dt, t) {
   presence.update(hour, dt); phone.update(dt)
