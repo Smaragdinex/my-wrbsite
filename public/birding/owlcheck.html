@@ -27,12 +27,12 @@
 </head>
 <body>
 <div id="view"></div>
-<div id="title">褐林鴞轉頭檢查 <span id="ver">V5 大圓頭</span><small>單指拖曳繞著看、雙指縮放</small></div>
+<div id="title">褐林鴞轉頭檢查 <span id="ver">V6 Tripo 頭型</span><small>單指拖曳繞著看、雙指縮放</small></div>
 <div id="panel">
   <div class="row"><b>頭轉角度</b><input id="yaw" type="range" min="-135" max="135" step="1" value="0"><span id="yawv">0°</span></div>
   <div class="row"><b>動作</b><button id="spin" class="on">自動來回轉</button><button id="xray">看穿檢查</button></div>
   <div class="row"><b>角度</b><button data-view="front">正面</button><button data-view="side">側面</button><button data-view="back">背面</button><button data-view="below">從下往上</button><button data-view="above">從上往下</button></div>
-  <div class="row"><b>版本</b><button data-ver="v5" class="on">V5 大圓頭</button><button data-ver="v4">V4（線上舊版）</button></div>
+  <div class="row"><b>版本</b><button data-ver="v6" class="on">V6 Tripo 頭型</button><button data-ver="v5">V5 大圓頭</button><button data-ver="v4">V4（遊戲現在的）</button></div>
 </div>
 <script type="module">
 import * as THREE from 'three'
@@ -41,9 +41,9 @@ import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 
 const FILES = new URLSearchParams(location.search).has('local')   // 本機測試：bird-park/tools/owlcheck/?local
-  ? { v5: '../../models/birds/woodowl-rig.glb', v4: '../../models/raw/woodowl-rig-v4-skirt.glb' }
-  : { v5: 'models/birds/woodowl-rig-v5.glb', v4: 'models/birds/woodowl-rig-v4.glb' }
-const NAMES = { v5: 'V5 大圓頭', v4: 'V4（線上舊版）' }
+  ? { v6: '../../models/birds/woodowl-rig.glb', v4: '../../models/raw/woodowl-rig-v4-skirt.glb' }
+  : { v6: 'models/birds/woodowl-rig-v6.glb', v5: 'models/birds/woodowl-rig-v5.glb', v4: 'models/birds/woodowl-rig-v4.glb' }
+const NAMES = { v6: 'V6 Tripo 頭型', v5: 'V5 大圓頭', v4: 'V4（遊戲現在的）' }
 const view = document.getElementById('view')
 const renderer = new THREE.WebGLRenderer({ antialias: true }); renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
 renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping
@@ -96,7 +96,7 @@ document.getElementById('spin').onclick = (e) => { spin = !spin; e.target.classL
 document.getElementById('xray').onclick = (e) => { xray = !xray; e.target.classList.toggle('on', xray); applyLook() }
 document.querySelectorAll('[data-ver]').forEach((x) => x.onclick = () => show(x.dataset.ver))
 
-await show('v5')
+await show('v6')
 const box = new THREE.Box3().setFromObject(cur.root)
 const H = box.max.y - box.min.y
 const ctr = new THREE.Vector3((box.min.x + box.max.x) / 2, box.min.y + H * 0.5, (box.min.z + box.max.z) / 2)
