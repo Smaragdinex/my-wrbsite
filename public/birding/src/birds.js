@@ -2256,8 +2256,9 @@ function perchRigged(env, cfg) {
     r.turn('body', LAT, -0.3 * crouch + 0.1 * push - 0.06 * air + 0.03 * beat - 0.35 * (c.eat ?? 0) * (cfg.eatSign ?? 1) - 0.12 * bw)
     if (bw) r.turn('body', AX.y, -0.1 * bw * acts.sgn)
     const nk = cfg.splitHead != null ? (globalThis.__owlScanNeck ?? cfg.splitHead) : 0.45   // 褐林鴞：頭和身體分開（tools/rig-woodowl-split.py）：頭整塊硬轉，脖子不轉（neck 骨沒有權重）
-    r.turn('neck', AX.y, c.yaw * nk); r.turn('neck', LAT, c.pitch * 0.4 - 0.12 * beat + 0.15 * crouch)
-    r.turn('head', AX.y, c.yaw * (1 - nk) + (cfg.headYaw ?? 0)); r.turn('head', LAT, c.pitch * 0.6 - 0.18 * beat + 0.15 * crouch)   // cfg.headYaw：模型生成時頭就轉了（大冠鷲 90°），先轉回正前方
+    const nod = cfg.splitHead != null ? 0 : 1   // 2026-12-06 頭身分開的（褐林鴞 V11）：頭只能繞垂直軸轉，一點頭／抬頭交界就錯開露縫
+    r.turn('neck', AX.y, c.yaw * nk); r.turn('neck', LAT, nod * (c.pitch * 0.4 - 0.12 * beat + 0.15 * crouch))
+    r.turn('head', AX.y, c.yaw * (1 - nk) + (cfg.headYaw ?? 0)); r.turn('head', LAT, nod * (c.pitch * 0.6 - 0.18 * beat + 0.15 * crouch))   // cfg.headYaw：模型生成時頭就轉了（大冠鷲 90°），先轉回正前方
     r.turn('tail', LAT, -0.45 * land + 0.3 * hp.pre - 0.2 * air)
     const flap = dive?.flap ? Math.sin(t * 38) : 0
     for (const [w, sg] of [['wingL', 1], ['wingR', -1]]) {
