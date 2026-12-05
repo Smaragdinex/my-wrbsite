@@ -148,6 +148,8 @@ export const UI = {
  "倒立覓食": "Up-ending",
  "翹尾！栗背林鴝停下來把尾巴快速往上一翹再放下，連續好幾下——鶲類和鴝類常這樣，可能是在提醒附近的同伴或嚇出地上的小蟲。": "Tail flick! The collared bush robin pauses and snaps its tail up and down several times in a row. Robins and chats often do this, perhaps to signal nearby birds or flush insects from the ground.",
  "翹尾": "Tail flick",
+ "豎冠警戒！白頭翁停下來把頭頂的羽毛微微豎起、脖子伸長，頭一下轉向這邊、一下轉向那邊——牠在確認附近的動靜，確定安全才會放鬆下來。": "Crest raised! The light-vented bulbul freezes, lifts the feathers on its crown and stretches its neck, snapping its head one way and then the other. It is checking a nearby movement and will only relax once it feels safe.",
+ "豎冠警戒": "Alert crest",
  "翻滾俯衝": "Tumbling dive",
  "展示飛行": "Display flight",
  "頭朝下爬下樹幹": "Headfirst Tree Descent",

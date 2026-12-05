@@ -1759,6 +1759,7 @@ function spottedDove(env) {
 // 腳另外用兩節 IK + 四趾做，腳掌抓在枝上，跳的時候蹲低 → 蹬起 → 空中收腳 → 落地一壓一彈。
 // cfg：name 模型、k 縮放、rotY 讓頭朝 +z、lat 模型的左右軸、feet 切口中心（腳長出來的地方）、
 //      leg 腳的大小倍數、legC 腳的顏色、beat 鳴叫時點頭的頻率
+const _crestUp = new THREE.Vector3()
 function perchTripo(env, cfg) {
   const r = rigged(cfg.name)
   const k = cfg.k, LAT = cfg.lat.clone().normalize(), ls = cfg.leg ?? 1
@@ -1779,8 +1780,29 @@ function perchTripo(env, cfg) {
   const gl = new Glance([0.5, 1.6], 0.8, 0.3)
   const acts = new Acts({ idle: [4, 2, 5], call: [3, 2, 4], preen: [0.8, 1.5, 3] })
   const c = { yaw: 0, pitch: 0, call: 0 }, focus = V()
+  // 2026-12-05 #6 白頭翁 Alert crest（簡單版，cfg.crestAlert）：停住→頭頂羽毛微豎（crest 骨，tools/rig-bulbul-crest.py）、脖子伸長站直→
+  //   頭一下轉向一邊的動靜、再一下轉向另一邊→收冠放鬆。3.2～4.6 s、每隻 20～45 秒一次；被嚇到（flight.js 警戒）立刻結束。?nocrestalert 關
+  const CA = cfg.crestAlert, crs = CA ? { wait: rnd(...(CA.first ?? [5, 14])), on: false, t: 0, len: 0, y1: 0, y2: 0, sw: 0, n: 0 } : null
+  if (crs) (globalThis.__crestB ??= []).push(crs)
   const update = (t, dt) => {
     acts.tick(dt)
+    let A = 0, ay = null
+    if (crs) {
+      const gap = crs.last != null && t - crs.last > 0.5; crs.last = t   // 飛走期間這裡不會跑：回到枝上第一格就把那一場結束，不要接著演到一半
+      if (crs.on && (crs.t += dt, crs.t >= crs.len || gap || root.userData.alert || !root.visible)) { crs.on = false; crs.wait = rnd(...(CA.gap ?? [20, 45])); root.userData.crestTag = null }
+      else if (!crs.on && (crs.wait -= dt) <= 0) {
+        if (root.userData.alert || hp.hopping || hp.landed < 0.8) crs.wait = rnd(2, 4)   // 跳到一半、剛落地、警戒中都不開始
+        else { const s1 = sgn(); Object.assign(crs, { on: true, t: 0, len: rnd(3.2, 4.6), y1: s1 * rnd(0.55, 0.95), y2: -s1 * rnd(0.25, 0.7), n: crs.n + 1 }); crs.sw = rnd(1.5, Math.min(2.3, crs.len - 1.3)); if (acts.name !== 'idle') acts.next('idle') }
+      }
+      if (crs.on) {
+        const u = crs.t, L = crs.len
+        hp.wait = Math.max(hp.wait, 0.6); acts.dur = Math.max(acts.dur, acts.t + 0.5)   // 不跳、不叫、不理毛
+        A = ss(u, 0.15, 0.6) * (1 - ss(u, L - 0.9, L - 0.15))   // 冠羽：0.45 秒豎起、最後 0.75 秒放下
+        ay = u < 0.5 ? 0 : u < crs.sw ? crs.y1 : u < L - 0.7 ? crs.y2 : null   // 頭先定住、再一下一下轉（Glance 一樣的快速轉頭）
+        root.userData.crestTag = A > 0.6 ? 'crestalert' : null
+      }
+      if (globalThis.__crestA != null) A = globalThis.__crestA   // 測試：固定冠羽豎多少
+    }
     if (acts.name !== 'idle') hp.wait = Math.max(hp.wait, 0.3)   // 做別的事時不跳
     hp.update(dt); gl.update(dt)
     const k01 = hp.hopping ? hp.k : 1
@@ -1788,8 +1810,8 @@ function perchTripo(env, cfg) {
     const push = hp.hopping ? Math.max(0, 1 - k01 / 0.25) : 0                      // 剛起跳那一下腿還是直的
     const land = hp.hopping ? 0 : Math.exp(-hp.landed * 7) * (1 + 0.4 * Math.sin(hp.landed * 22))
     const crouch = clamp(0.75 * hp.pre + 0.6 * land, 0, 1)
-    c.yaw = damp(c.yaw, acts.name === 'preen' ? 1.2 * acts.sgn : gl.yaw, acts.name === 'preen' ? 6 : 18, dt)
-    c.pitch = damp(c.pitch, acts.name === 'preen' ? 0.5 : gl.hp, 18, dt)
+    c.yaw = damp(c.yaw, ay ?? (acts.name === 'preen' ? 1.2 * acts.sgn : gl.yaw), acts.name === 'preen' ? 6 : 18, dt)
+    c.pitch = damp(c.pitch, ay != null ? 0.06 : acts.name === 'preen' ? 0.5 : gl.hp, 18, dt)
     c.call = damp(c.call, acts.name === 'call' ? 1 : 0, 6, dt)
     const beat = c.call * Math.max(0, Math.sin(t * (cfg.beat ?? 9)))
     r.reset()
@@ -1798,10 +1820,12 @@ function perchTripo(env, cfg) {
     r.turn('head', AX.y, c.yaw * 0.55); r.turn('head', LAT, c.pitch * 0.6 + 0.18 * beat + 0.15 * crouch)
     r.turn('tail', LAT, 0.45 * land - 0.3 * hp.pre + 0.2 * air)
     for (const [w, sg] of [['wingL', 1], ['wingR', -1]]) r.turn(w, AX.y, sg * (0.6 * air + 0.15 * push))
+    if (CA && r.bones.crest) { const cb = r.bones.crest; cb.scale.set(1, 1 + (CA.up ?? 0.075) * A, 1); if (A > 1e-3) cb.position.addScaledVector(_crestUp.set(0, 1, 0).applyQuaternion(cb.userData.rest), (CA.lift ?? 0.0096) * A) }   /* 0.0096 骨頭單位 × head 世界縮放 0.31 ≈ 3 mm */   // 冠羽：沿骨頭（往上）稍微拉長＋整片往上平移（V2：像羽毛豎起、不是頭變大）
+    if (CA && A > 1e-3) { r.turn('neck', LAT, (CA.neck ?? 0.14) * A); r.turn('head', LAT, -(CA.neck ?? 0.14) * 0.6 * A) }   // 脖子往上伸、頭補回來（嘴保持水平）
     // 身體：蹲下時壓低、往前傾；起跳時伸直；空中略抬頭
-    const h = LH * (1 - 0.42 * crouch + 0.08 * push) - 0.02 * ls * air
+    const h = LH * (1 - 0.42 * crouch + 0.08 * push) - 0.02 * ls * air + 0.004 * ls * A   // 警戒時站高一點
     lift.position.set(0, h, 0.004 * ls * crouch)
-    lift.rotation.x = 0.28 * crouch - 0.12 * push + 0.08 * air
+    lift.rotation.x = 0.28 * crouch - 0.12 * push + 0.08 * air - (CA?.upright ?? 0.08) * A
     // 腳：在地上時腳掌抓在枝頂（root 座標 y=0）；空中往身體收
     const hipY = h + HIP_IN, hipZ = (-0.004 + 0.004 * crouch) * ls
     legs.forEach((l) => {
@@ -2322,8 +2346,9 @@ function treepie(env) {
     hopper: { blocked } }))
 }
 function bulbul(env) {
+  const crestAlert = env.guide || (globalThis.location && /[?&]nocrestalert/.test(location.search)) ? null : {}   // 2026-12-05 #6 Alert crest（見 perchTripo）
   return perchGroup(2, 0.32, -0.9, (blocked) => perchTripo(env, { name: 'bulbul-rig', k: 0.42, rotY: Math.PI / 2, lat: V(0, 0, 1), feet: [-0.07, 0.165, 0], leg: 0.86, legC: [0x2c2a26, 0x33302c, 0x2c2a27], beat: 7,
-    hopper: { blocked } }))
+    hopper: { blocked }, crestAlert }))
 }
 
 /* ---------- 2026-11 新增的 9 種（ChatGPT 參考圖 → Tripo → tools/rig-distance.py，點位在 tools/bird-points.json） ---------- */
