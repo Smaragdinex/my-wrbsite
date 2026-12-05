@@ -69,7 +69,10 @@ export function createPresence({ world, camera, flight, hud, state, save, rec })
     memo.set(key, on)
     return on
   }
+  // 2026-12-05 「直接看到某隻鳥」的網址：?see=鳥id → 這隻鳥今天一定在（不抽稀有度、不管時段）
+  const SEE = new URLSearchParams(location.search).get('see')
   function wanted(id, h0) {
+    if (id === SEE) return true
     const h = (h0 - hash(id + '~') * 0.8 + 24) % 24   // 每種鳥換班的時間錯開 0～48 分鐘，天亮時不會全部同一秒飛進來
     if (!todaySet(day).has(id)) return false
     const k = KIND[ACT[id] ?? 'D'], r = RARITY[id] ?? '普通'
