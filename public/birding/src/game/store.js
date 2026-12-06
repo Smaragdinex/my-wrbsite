@@ -215,16 +215,29 @@ export async function buildStore(scene, state, plantLib, { getSound = () => true
   const bladeM = archM(0xdce0e2, 0.34, 0.65, 0)     // M14 銀色光圈葉片
   const signM = archM(0x969b9f, 0.32, 0.8, 0)       // M19 招牌立體字
   const pearlT = canvasTex(1024, 256, (x, w, h) => {   // Phase 3.1：固定的珍珠虹彩漸層（低飽和，沿凹帶一圈循環），不只靠薄膜干涉
-    const gr = x.createLinearGradient(0, 0, w, 0); ['#f6f1f5', '#eee7f5', '#e7eff5', '#ecf4ef', '#f5f0e6', '#f6f1f5'].forEach((c, i, a) => gr.addColorStop(i / (a.length - 1), c)); x.fillStyle = gr; x.fillRect(0, 0, w, h)
+    const gr = x.createLinearGradient(0, 0, w, 0); ['#f4e4ef', '#e3dbf4', '#d8e9f4', '#dcefe4', '#f3e8d4', '#f4e4ef']   /* Phase 3.2：原本跟白色只差 ~8/255，畫面上看不出來 */.forEach((c, i, a) => gr.addColorStop(i / (a.length - 1), c)); x.fillStyle = gr; x.fillRect(0, 0, w, h)
     const sh = x.createLinearGradient(0, 0, 0, h); sh.addColorStop(0, 'rgba(255,255,255,0)'); sh.addColorStop(0.5, 'rgba(255,255,255,0.35)'); sh.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = sh; x.fillRect(0, 0, w, h)
   })
-  const pearlM = new THREE.MeshPhysicalMaterial({ color: 0xffffff, map: pearlT, roughness: 0.22, metalness: 0.05, clearcoat: 0.5, clearcoatRoughness: 0.18, iridescence: 0.35, iridescenceIOR: 1.3, iridescenceThicknessRange: [160, 380], envMapIntensity: 0.9, emissive: 0xffffff, emissiveMap: pearlT, emissiveIntensity: 0.2 })   // Phase 3.2：底色白＋emissiveMap 共用虹彩貼圖，陰影下也看得出顏色   // M06 珍珠流線凹帶（只用在中央島）
+  const pearlM = new URLSearchParams(location.search).get('pearltest') === '1' ? new THREE.MeshBasicMaterial({ map: pearlT }) : new THREE.MeshPhysicalMaterial({ color: 0xffffff, map: pearlT, roughness: 0.22, metalness: 0.05, clearcoat: 0.5, clearcoatRoughness: 0.18, iridescence: 0.35, iridescenceIOR: 1.3, iridescenceThicknessRange: [160, 380], envMapIntensity: 0.9, emissive: 0xffffff, emissiveMap: pearlT, emissiveIntensity: 0.2 })   // Phase 3.2：底色白＋emissiveMap 共用虹彩貼圖，陰影下也看得出顏色   // M06 珍珠流線凹帶（只用在中央島）
   const featherM = new THREE.MeshPhysicalMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.24, metalness: 0.03, clearcoat: 0.3, iridescence: 0.2, emissive: 0xf6f2f6, emissiveIntensity: 0.07, side: THREE.DoubleSide })   // M15 羽毛（頂點色做假半透明）
   ceilM.side = THREE.DoubleSide; bladeM.side = THREE.DoubleSide
   const cove = (k) => new THREE.MeshStandardMaterial({ color: 0xfff0da, emissive: 0xfff0da, emissiveIntensity: k, roughness: 0.5 })   // 暖白燈帶（約 3500K）
   const lineM = new THREE.MeshStandardMaterial({ color: 0xc8c0b2, roughness: 0.4, metalness: 0.45, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })   // M12 地板嵌線
   // 2026-12-07 天花板發橄欖綠的原因：公園的 HemisphereLight 地面色是草綠（0x5d6e44），朝下的面全吃到。
   // 店裡的建築材質把半球光換成「同亮度的中性暖白」（戶外照舊）——不用靠大自發光蓋掉，天花板才留得住陰影和曲面
+  // Phase 3.2：Blender 烘焙的間接光（tools/store-bake.py 產出）；沒有檔案就跳過（GI.ok = false）
+  const GI = { ok: false, sky: 1, sb: 0, ss: 0, fb: 0, fs: 0, k: 1, meshes: new Map(), floorB: null, floorS: null }
+  const giP = (async () => {
+    if (new URLSearchParams(location.search).get('gi') === '0') return
+    try {
+      const buf = await (await fetch(`models/store-gi.bin?v=${VER}`)).arrayBuffer(), hl = new DataView(buf).getUint32(0, true)
+      const h = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, hl))), data = new Uint8Array(buf, 4 + hl)
+      for (const m of h.meshes) GI.meshes.set(m.key, { b: data.subarray(m.off, m.off + m.n * 3), s: data.subarray(m.off + m.n * 3, m.off + m.n * 6) })
+      const tl = new THREE.TextureLoader(), lt = async (f) => { const t = await tl.loadAsync(`models/${f}?v=${VER}`); t.colorSpace = THREE.SRGBColorSpace; return t }
+      ;[GI.floorB, GI.floorS] = await Promise.all([lt('store-gi-floor-b.jpg'), lt('store-gi-floor-s.jpg')])
+      Object.assign(GI, { sky: h.sky, sb: h.sb, ss: h.ss, fb: h.fb, fs: h.fs, k: +(new URLSearchParams(location.search).get('gik') ?? h.k ?? 1), ok: true })
+    } catch (e) { console.warn('store GI', e) }
+  })()
   const HEMI_SRC = 'irradiance += getHemisphereLightIrradiance( hemisphereLights[ i ], geometryNormal );'
   const HEMI_NEU = 'irradiance += vec3( dot( mix( hemisphereLights[ i ].groundColor, hemisphereLights[ i ].skyColor, 0.5 * dot( geometryNormal, hemisphereLights[ i ].direction ) + 0.5 ), vec3( 0.299, 0.587, 0.114 ) ) ) * vec3( 1.02, 1.0, 0.95 );'
   const indoor = (m) => {
@@ -233,9 +246,19 @@ export async function buildStore(scene, state, plantLib, { getSound = () => true
     const gg = !!m.userData.glowGrad
     m.onBeforeCompile = (sh) => {
       sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace(HEMI_SRC, HEMI_NEU))
+      // Phase 3.2 Blender 烘焙的間接光（store-gi.bin）：底層＝燈槽／發光面全部＋店內燈的間接光；日光層＝11:00 天光＋太陽的間接光，乘上現在天空亮度
+      const day = `float giDay = 0.0;\n#if NUM_HEMI_LIGHTS > 0\ngiDay = clamp( dot( hemisphereLights[ 0 ].skyColor, vec3( 0.299, 0.587, 0.114 ) ) / ${GI.sky.toFixed(4)}, 0.0, 1.3 );\n#endif\n`
+      if (m.userData.gi && GI.ok) {
+        sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 giB;\nattribute vec3 giS;\nvarying vec3 vGIB;\nvarying vec3 vGIS;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGIB = giB; vGIS = giS;')
+        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vGIB;\nvarying vec3 vGIS;').replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>\n${day}irradiance += ( vGIB * vGIB * ${GI.sb.toFixed(5)} + vGIS * vGIS * ${GI.ss.toFixed(5)} * giDay ) * ${(Math.PI * GI.k).toFixed(4)};`)
+      }
+      if (m.userData.giFloor && GI.ok) {
+        sh.uniforms.giTB = { value: GI.floorB }; sh.uniforms.giTS = { value: GI.floorS }
+        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D giTB;\nuniform sampler2D giTS;').replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>\n${day}irradiance += ( texture2D( giTB, vMapUv ).rgb * ${GI.fb.toFixed(5)} + texture2D( giTS, vMapUv ).rgb * ${GI.fs.toFixed(5)} * giDay ) * ${(Math.PI * GI.k).toFixed(4)};`)
+      }
       if (gg) sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n#ifdef USE_COLOR\ntotalEmissiveRadiance *= mix( 0.6, 2.6, clamp( ( vColor.r - 0.86 ) / 0.14, 0.0, 1.0 ) );\n#endif')   // 燈槽旁 0.2～0.35 m 自己亮一點（假的反射光）
     }
-    m.customProgramCacheKey = () => 'store-indoor' + (gg ? '-gg' : '')
+    m.customProgramCacheKey = () => 'store-indoor' + (gg ? '-gg' : '') + (m.userData.gi && GI.ok ? '-gi' : '') + (m.userData.giFloor && GI.ok ? '-gf' : '')
     if (m.envMapIntensity === 1 && m.metalness < 0.5) m.envMapIntensity = 0.45   // 建築白 0.35～0.55
   }
   const rad = THREE.MathUtils.degToRad
@@ -1308,7 +1331,7 @@ export async function buildStore(scene, state, plantLib, { getSound = () => true
     if (!list.length) continue
     let mg = mergeGeometries(list)
     if (!mg) mg = mergeGeometries(list.map((q) => { q = q.index ? q.toNonIndexed() : q; for (const n of Object.keys(q.attributes)) if (!['position', 'normal', 'uv'].includes(n)) q.deleteAttribute(n); q.clearGroups(); return q }))   // 12-07：擠出的膠囊台（沒有 index）跟 Box（有 index）混在一起
-    const mesh = new THREE.Mesh(mg, mats[k])
+    const mesh = new THREE.Mesh(mg, mats[k]); mesh.name = 'm_' + k
     mesh.castShadow = k !== 'led' && k !== 'glow'; mesh.receiveShadow = true
     g.add(mesh)
   }
@@ -1337,7 +1360,31 @@ export async function buildStore(scene, state, plantLib, { getSound = () => true
   }
   {   // 建築材質（不含器材模型，那些跟手上的相機共用）換掉草綠半球光
     const arch = new Set([...Object.values(mats), roofM, heroTopM, ceilM, furnM, recM, islandM, topM, counterM, benchM, bladeM, featherM, lineM, pearlM])
-    g.traverse((o) => { if (!o.isMesh) return; const m = o.material; if (arch.has(m) || m?.userData?.shell || m?.name === 'shell_white' || o.name === 'floor' || /^(tree_|e_station|portal|niche|arch_|g_bench|i_|f_|b_)/.test(o.name)) indoor(m) })
+    await giP
+    const NOGI = /^(roof_cone|roof_layers|ext_bands|ceil_cove|portal_cove|m_glow|m_led|m_cyan|m_lav|sign_letters|floor)$/, seen = new Map(), bb = new THREE.Box3(), c = V(0, 0, 0)
+    g.updateMatrixWorld(true)
+    g.traverse((o) => {
+      if (!o.isMesh) return; const m = o.material; if (!(arch.has(m) || m?.userData?.shell || m?.name === 'shell_white' || o.name === 'floor' || /^(tree_|e_station|portal|niche|arch_|g_bench|i_|f_|b_)/.test(o.name))) return
+      indoor(m)
+      if (o.name === 'floor') { m.userData.giFloor = true; return }
+      if (!o.visible || o.isSkinnedMesh || Array.isArray(m) || NOGI.test(o.name) || !o.geometry?.attributes.position) return
+      // 烘焙對應用的 key：名字＋頂點數＋世界座標中心（公分）；重複的加序號
+      bb.setFromObject(o).getCenter(c); let key = `${o.name || 'm'}:${o.geometry.attributes.position.count}:${Math.round(c.x * 100)},${Math.round(c.y * 100)},${Math.round(c.z * 100)}`
+      const n = seen.get(key) ?? 0; seen.set(key, n + 1); if (n) key += '#' + n
+      o.userData.giKey = key; m.userData.gi = true
+    })
+    if (GI.ok) {   // 套資料；材質開了 GI 的 mesh 一定要有屬性（沒有就給 0），店外面（R 以外、東牆外、北牆外、屋頂上）不加
+      const w = V(0, 0, 0)
+      g.traverse((o) => {
+        if (!o.isMesh || Array.isArray(o.material) || !o.material?.userData?.gi || o.geometry.attributes.giB) return
+        const n = o.geometry.attributes.position.count, d = o.userData.giKey && GI.meshes.get(o.userData.giKey), b = new Uint8Array(n * 3), sArr = new Uint8Array(n * 3)
+        if (d && d.b.length === n * 3) {
+          b.set(d.b); sArr.set(d.s); const p = o.geometry.attributes.position
+          for (let i = 0; i < n; i++) { w.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld); if (Math.hypot(w.x - CX, w.z) > R - 0.03 || w.x > X0 - 0.02 || w.z > NWZ - 0.02 || w.y > 7.0) for (let j = 0; j < 3; j++) b[i * 3 + j] = sArr[i * 3 + j] = 0 }
+        }
+        o.geometry.setAttribute('giB', new THREE.BufferAttribute(b, 3, true)); o.geometry.setAttribute('giS', new THREE.BufferAttribute(sArr, 3, true))
+      })
+    }
   }
   // 店裡一盞燈（晚上外面很暗，店裡還是亮的）＋層架那邊一盞
   const l1 = new THREE.PointLight(0xfff1e0, 26, 20, 1.6); l1.position.set(CX, H, 0); g.add(l1)
