@@ -572,6 +572,8 @@ function autoStraightenBill(root) {
 }
 // 2026-12-06 頭身分開的貓頭鷹（tools/rig-owl-split.py：頭是 Blender 新做的旋轉體、坐在身體領口裡）
 export const SPLIT_HEAD = new Set(['woodowl-rig', 'scopsowl-rig', 'mtscops-rig', 'greatgreyowl-rig', 'grassowl-rig', 'burrowowl-rig'])
+// 2026-12-06 使用者：領角鴞頭往後轉時，後腦勺轉到前面凸出胸口 → 轉頭時頭沿「臉現在朝的方向」平移。[最大位移（模型單位）, 開始角度°, 到最大的角度°]
+const SPLIT_FWD = { 'scopsowl-rig': [0.02, 30, 135] }
 export function rigged(name, { straight = {} } = {}) {
   if (!GLB[name]) throw new MissingModel(name)
   const split = SPLIT_HEAD.has(name)
@@ -610,10 +612,11 @@ export function rigged(name, { straight = {} } = {}) {
     b.userData.rest = b.quaternion.clone(); b.userData.restP = b.position.clone()
     b.userData.inv = mq.clone().multiply(b.getWorldQuaternion(wq)).invert()   // 模型座標 → 骨頭本地
   }
-  const _a = V(), _q = new THREE.Quaternion()
+  const _a = V(), _q = new THREE.Quaternion(), FW = SPLIT_FWD[name]; let yawAcc = 0
+  const _o = V(), _pq = new THREE.Quaternion()
   return {
     model, bones,
-    reset() { for (const b of Object.values(bones)) { b.quaternion.copy(b.userData.rest); b.position.copy(b.userData.restP) } },
+    reset() { yawAcc = 0; for (const b of Object.values(bones)) { b.quaternion.copy(b.userData.rest); b.position.copy(b.userData.restP) } },
     // 把骨頭沿著父骨頭的方向推遠（s = 0.5 → 父骨頭拉長 50%），用來伸脖子
     stretch(n, s) { if (split && (n === 'head' || n === 'neck')) return; const b = bones[n]; if (b && s) b.position.copy(b.userData.restP).multiplyScalar(1 + s) },
     turn(n, axis, angle) {
@@ -621,6 +624,12 @@ export function rigged(name, { straight = {} } = {}) {
       if (split) { if (n === 'neck' && axis === AX.y) n = 'head'; else if (n === 'neck' || (n === 'head' && axis !== AX.y)) return }
       const b = bones[n]; if (!b || !angle) return
       b.quaternion.multiply(_q.setFromAxisAngle(_a.copy(axis).applyQuaternion(b.userData.inv).normalize(), angle))
+      if (FW && n === 'head' && axis === AX.y && b.parent?.isBone) {
+        yawAcc += angle
+        const t = Math.min(1, Math.max(0, (Math.abs(yawAcc) * 180 / Math.PI - FW[1]) / (FW[2] - FW[1]))), d = FW[0] * t * t * (3 - 2 * t)
+        _o.set(-d, 0, 0).applyAxisAngle(AX.y, yawAcc).applyQuaternion(_pq.copy(b.parent.userData.inv))
+        b.position.copy(b.userData.restP).add(_o)
+      }
     },
   }
 }
