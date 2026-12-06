@@ -78,7 +78,7 @@ const OWNER_V6 = new URLSearchParams(location.search).get('irene') === 'v6'
 const OWNER_URL = OWNER_V6 ? 'models/owner-rigged.glb' : 'models/owner-cc5.glb'
 export function preloadStore() {
   const VER = new URL(import.meta.url).searchParams.get('v') ?? ''
-  const urls = [OWNER_URL, ...BODIES.map((b) => `models/camera/body-${b.id}.glb`), ...LENSES.map((l) => `models/camera/lens-${l.id}.glb`), 'models/store-prints.jpg'].map((u) => `${u}?v=${VER}`)
+  const urls = [OWNER_URL, ...BODIES.map((b) => `models/camera/body-${b.id}.glb`), ...LENSES.map((l) => `models/camera/lens-${l.id}.glb`), 'models/store-prints.jpg', 'models/store-shell.glb'].map((u) => `${u}?v=${VER}`)
   // 手上的相機（viewmodel.js）和山頂小屋（summit.js）抓的是不帶 ?v 的同一批檔，也一起先抓
   urls.push('models/store-prints.jpg', 'models/hand-grip3.glb', ...BODIES.map((b) => `models/camera/body-${b.id}.glb`), ...LENSES.map((l) => `models/camera/lens-${l.id}.glb`))
   return Promise.all(urls.map((u) => fetch(u).then((r) => r.arrayBuffer()).catch(() => null)))
@@ -87,6 +87,7 @@ export async function buildStore(scene, state, plantLib, { getSound = () => true
   const VER = new URL(import.meta.url).searchParams.get('v') ?? ''
   const loader = new GLTFLoader()
   const load = (p) => loader.loadAsync(`${p}?v=${VER}`).then((r) => r.scene)
+  const shellP = new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/')).loadAsync(`models/store-shell.glb?v=${VER}`)
   const ownerP = new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/')).loadAsync(`${OWNER_URL}?v=${VER}`)
   const gear = await Promise.all([...BODIES.map((b) => `models/camera/body-${b.id}.glb`), ...LENSES.map((l) => `models/camera/lens-${l.id}.glb`)].map(load))
   const gearModel = Object.fromEntries([...BODIES, ...LENSES].map((it, i) => [it.id, gear[i]]))
@@ -194,9 +195,20 @@ export async function buildStore(scene, state, plantLib, { getSound = () => true
   const A_E = Math.acos((X0 - CX) / R), A_N0 = Math.asin(NWZ / R), A_N1 = Math.PI - A_N0
   const RH = 1.5, RO = 3.2                        // 屋頂往中間升高 1.5 m、天窗半徑
   const roofY = (r) => H + RH * (R - r) / (R - RO)
-  /* 地板：2026-12-07 使用者「全白色、打掃很乾淨的那種」→ 純白拋光地板，沒有石子花紋 */
-  const floor = new THREE.Mesh(clip(new THREE.CylinderGeometry(R + 0.15, R + 0.15, 0.3, 160, 1).translate(CX, -0.12, 0)), new THREE.MeshStandardMaterial({ color: 0xf6f7f7, roughness: 0.12, metalness: 0.04, emissive: 0xffffff, emissiveIntensity: 0.1 }))
-  floor.receiveShadow = true; g.add(floor)
+  /* 2026-12-07 使用者「地板、上面柱子都用 Blender 做」：地板（白磁磚＋不鏽鋼收邊）、柱子、牆頂環樑、屋頂肋、天窗環 → models/store-shell.glb（tools/store-shell.py）
+     地板底下另外墊一塊白色厚板（glb 的地板是一層面，從店外低的地方看才不會穿幫） */
+  {
+    const shell = (await shellP).scene
+    shell.position.set(CX, 0, 0)
+    shell.traverse((o) => {
+      if (!o.isMesh) return
+      o.receiveShadow = true; o.castShadow = o.name !== 'floor'
+      if (o.name === 'floor') { o.material.emissive = new THREE.Color(0xffffff); o.material.emissiveMap = o.material.map; o.material.emissiveIntensity = 0.1; o.material.roughness = 0.1 }   // 乾淨的白、有一點反光
+      if (o.material.name === 'shell_white') { o.material.emissive = new THREE.Color(0xf4f4f0); o.material.emissiveIntensity = 0.15 }   // 跟天花板一樣自己亮一點，背光那面不會發灰
+    })
+    g.add(shell)
+    const base = new THREE.Mesh(clip(new THREE.CylinderGeometry(R + 0.1, R + 0.1, 0.28, 160, 1).translate(CX, -0.12, 0)), panel); base.receiveShadow = true; g.add(base)
+  }
   for (const r of [3.0, 6.6]) {   // 地板嵌的 LED 環
     const ring = new THREE.Mesh(new THREE.RingGeometry(r - 0.035, r + 0.035, 160).rotateX(-Math.PI / 2), cyan)
     ring.position.set(CX, 0.034, 0); ring.renderOrder = 3; g.add(ring)
@@ -207,15 +219,14 @@ export async function buildStore(scene, state, plantLib, { getSound = () => true
     const n = Math.max(1, Math.round((a1 - a0) * R / 1.35))
     for (let i = 0; i <= n; i++) {
       const u = a0 + (a1 - a0) * i / n
-      bar(i % 4 === 0 || i === n ? 'white' : 'dark', P(u, 0), P(u, H), i % 4 === 0 || i === n ? 0.22 : 0.06, i % 4 === 0 || i === n ? 0.22 : 0.1)   // 每 4 格一根白柱，其他是細的分隔條
+      if (!(i % 4 === 0 || i === n)) bar('dark', P(u, 0), P(u, H), 0.06, 0.1)   // 細的分隔條（每 4 格一根的白柱在 store-shell.glb）
       if (i === n) break
       const v = a0 + (a1 - a0) * (i + 1) / n
       gq.push([P(u, 0.25), P(v, 0.25), P(v, H), P(u, H)])
       bar('white', P(u, 0.125), P(v, 0.125), 0.16, 0.25)                    // 踢腳
       bar('dark', P(u, 3.4), P(v, 3.4), 0.07)                               // 腰帶
-      bar('white', P(u, H, R - 0.05), P(v, H, R - 0.05), 0.3, 0.4)          // 牆頂環樑
-      bar('cyan', P(u, H - 0.28, R - 0.22), P(v, H - 0.28, R - 0.22), 0.03, 0.05)   // 環樑內側 LED
-      bar('cyan', P(u, H - 0.1, R + 0.17), P(v, H - 0.1, R + 0.17), 0.03, 0.07)     // 外面也一圈（從公園看得到）
+      bar('cyan', P(u, H - 0.2, R - 0.1), P(v, H - 0.2, R - 0.1), 0.05, 0.02)      // 環樑（glb）底下凹槽裡的 LED
+      bar('cyan', P(u, H - 0.1, R + 0.075), P(v, H - 0.1, R + 0.075), 0.02, 0.07)   // 環樑外面也一圈（從公園看得到）
     }
   }
   {
@@ -229,14 +240,9 @@ export async function buildStore(scene, state, plantLib, { getSound = () => true
   const yb = roofY(R + 0.3), hh = H + RH - yb
   const roof = new THREE.Mesh(clip(new THREE.CylinderGeometry(RO, R + 0.3, hh, 160, 1, true).translate(CX, yb + hh / 2, 0)), roofM)
   roof.receiveShadow = true; roof.castShadow = true; g.add(roof)
-  for (let i = 0; i < 28; i++) {
-    const a = i / 28 * Math.PI * 2, p0 = P(a, roofY(R - 0.3) - 0.12, R - 0.3), p1 = P(a, roofY(RO + 0.1) - 0.12, RO + 0.1)
-    if (p0.x > X0 - 0.3 || p0.z > NWZ - 0.3) continue
-    bar('white', p0, p1, 0.12, 0.22)
-  }
   { const sky = new THREE.Mesh(new THREE.CircleGeometry(RO, 64).rotateX(Math.PI / 2), glassM); sky.position.set(CX, H + RH, 0); sky.renderOrder = 5; g.add(sky) }
   for (const [r, t] of [[RO, 0.07], [6.2, 0.035], [9.2, 0.035]]) {   // 天花板 LED 環（天窗邊一圈粗的）
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(r, t, 8, 160).rotateX(Math.PI / 2), cyan); ring.position.set(CX, roofY(r) - 0.14, 0); g.add(ring)
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(r, t, 8, 160).rotateX(Math.PI / 2), cyan); ring.position.set(CX, r === RO ? H + RH - 0.22 : roofY(r) - 0.14, 0); g.add(ring)
   }
   /* 東牆（接溫室）：中間是自動門，兩邊窄窄一段白牆，上面玻璃 */
   const DW = 4.0, EAVE = 3.4, RIDGE = 4.5
