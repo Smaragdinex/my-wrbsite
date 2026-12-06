@@ -40,7 +40,7 @@ export const CCORR = { Z0: -53, Z1: -74, W: 3.2, A: -61, B: -67 }
 export const coastShoreZ = (x) => -128 + 5 * Math.sin(x * 0.07) + 2 * Math.sin(x * 0.19 + 1)   // 海岸線（館內，GLSL 也有一份）
 export const BOARDWALK = { x0: 0, z0: -74.2, z1: -106, w: 2.2 }   // 木棧道：從入口筆直穿過沙丘到沙灘
 export const MENU_VIEW = { x: -30, y: 1.7, z: 20, lx: 6, ly: 10, lz: -8 }   // 首頁背景：溫室裡固定一個鏡頭（站在步道上看中央的山和瀑布），不在店裡
-export const SPAWN = { x: -96.2, z: 0.4, yaw: -90, pitch: 2 }   // 2026-12-07 圓形店：西邊玻璃牆前面往東看（中間是旋轉展示台，後面是通往溫室的門）   // 店門口往裡看：右邊是陳列櫃、左前方是櫃台，正前方是通往溫室的門
+export const SPAWN = { x: -77.4, z: 0, yaw: 90, pitch: 0 }   // 2026-12-07 Cloud Dancer 改造（ChatGPT 灰模規格）：出生在入口（0°、r9.4）往西看中央展示島＝Arrival 起點   // 2026-12-07 圓形店：西邊玻璃牆前面往東看（中間是旋轉展示台，後面是通往溫室的門）   // 店門口往裡看：右邊是陳列櫃、左前方是櫃台，正前方是通往溫室的門
 
 export const clamp = (v, a, b) => Math.min(b, Math.max(a, v))
 export const lerp = (a, b, t) => a + (b - a) * t
