@@ -194,9 +194,8 @@ export async function buildStore(scene, state, plantLib, { getSound = () => true
   const A_E = Math.acos((X0 - CX) / R), A_N0 = Math.asin(NWZ / R), A_N1 = Math.PI - A_N0
   const RH = 1.5, RO = 3.2                        // 屋頂往中間升高 1.5 m、天窗半徑
   const roofY = (r) => H + RH * (R - r) / (R - RO)
-  /* 地板：淺灰磨石子＋拋光 */
-  const ft = terrazzo(); ft.wrapS = ft.wrapT = THREE.RepeatWrapping; ft.repeat.set(9, 9)
-  const floor = new THREE.Mesh(clip(new THREE.CylinderGeometry(R + 0.15, R + 0.15, 0.3, 160, 1).translate(CX, -0.12, 0)), new THREE.MeshStandardMaterial({ map: ft, color: 0xeef0f1, roughness: 0.2, metalness: 0.08 }))
+  /* 地板：2026-12-07 使用者「全白色、打掃很乾淨的那種」→ 純白拋光地板，沒有石子花紋 */
+  const floor = new THREE.Mesh(clip(new THREE.CylinderGeometry(R + 0.15, R + 0.15, 0.3, 160, 1).translate(CX, -0.12, 0)), new THREE.MeshStandardMaterial({ color: 0xf6f7f7, roughness: 0.12, metalness: 0.04, emissive: 0xffffff, emissiveIntensity: 0.1 }))
   floor.receiveShadow = true; g.add(floor)
   for (const r of [3.0, 6.6]) {   // 地板嵌的 LED 環
     const ring = new THREE.Mesh(new THREE.RingGeometry(r - 0.035, r + 0.035, 160).rotateX(-Math.PI / 2), cyan)
