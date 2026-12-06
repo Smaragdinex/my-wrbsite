@@ -88,6 +88,7 @@ export async function buildStore(scene, state, plantLib, { getSound = () => true
   const loader = new GLTFLoader()
   const load = (p) => loader.loadAsync(`${p}?v=${VER}`).then((r) => r.scene)
   const shellP = new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/')).loadAsync(`models/store-shell.glb?v=${VER}`)
+  const galP = new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/')).loadAsync(`models/store-gallery.glb?v=${VER}`).catch((e) => (console.warn('store gallery', e), null))   // 12-07 v1.1 櫻花樹＋沙發（tools/store-gallery.py）
   const ownerP = new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/')).loadAsync(`${OWNER_URL}?v=${VER}`)
   const gear = await Promise.all([...BODIES.map((b) => `models/camera/body-${b.id}.glb`), ...LENSES.map((l) => `models/camera/lens-${l.id}.glb`)].map(load))
   const gearModel = Object.fromEntries([...BODIES, ...LENSES].map((it, i) => [it.id, gear[i]]))
@@ -1229,6 +1230,20 @@ export async function buildStore(scene, state, plantLib, { getSound = () => true
     xform(mk, new THREE.Matrix4().makeTranslation(X0 - 0.31, 0, 0).multiply(new THREE.Matrix4().makeRotationY(Math.PI / 2)))   // 本地 -z → 世界 -x（往室內擠）
     for (const sz of [-1, 1]) addCollider(X0 - 0.85, sz * 2.34, 0.2, 4.2)
   }
+  /* ---------- v1.1（12-07 使用者：櫻花樹、沙發用 Blender 做到寫實）：models/store-gallery.glb，以店圓心為原點 ---------- */
+  const GAL = (await galP)?.scene ?? null
+  if (GAL) {
+    GAL.position.set(CX, 0, 0)
+    let blosM = null
+    GAL.traverse((o) => {
+      if (!o.isMesh) return
+      o.castShadow = !/^(tree_soil|tree_leaves)$/.test(o.name); o.receiveShadow = true
+      const m = o.material
+      if (/^tree_(blossom|cards|leaves)$/.test(o.name)) { blosM ??= new THREE.MeshStandardMaterial({ map: m.map, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.55, envMapIntensity: 0.5, color: 0xfff2f5, emissive: 0xffffff, emissiveMap: m.map, emissiveIntensity: 0.1 })   /* 花瓣薄、透光：emissive 補背光那面 */; o.material = blosM; o.userData.noIndoor = true }   // 花葉不走室內 GI shader（共用 GI 材質時花瓣會整片變暗）
+      if (m.name === 'sofa_fabric' || /^sofa_pillow/.test(m.name)) { m.sheenColor?.setHex(0xffffff); m.envMapIntensity = 0.3 }
+    })
+    g.add(GAL)
+  }
   /* ---------- Cloud Dancer Zone G：攝影藝廊休息區（弧形長椅、小桌、低矮植物槽） ---------- */
   {
     const bench = (deg) => {
@@ -1236,15 +1251,15 @@ export async function buildStore(scene, state, plantLib, { getSound = () => true
       for (let i = 0; i <= N; i++) { const a = a0 + span * i / N; sh[i ? 'lineTo' : 'moveTo'](8.7 * Math.cos(a), -8.7 * Math.sin(a)) }
       for (let i = N; i >= 0; i--) { const a = a0 + span * i / N; sh.lineTo(9.5 * Math.cos(a), -9.5 * Math.sin(a)) }
       const ex = (s2, y0, y1, m) => solid(new THREE.ExtrudeGeometry(s2, { depth: y1 - y0, bevelEnabled: true, bevelSize: 0.03, bevelThickness: 0.03, bevelSegments: 2, curveSegments: 8 }).rotateX(-Math.PI / 2).translate(CX, y0, 0), m, 'g_bench')
-      ex(sh, 0.06, 0.41, benchM)
+      if (!GAL) ex(sh, 0.06, 0.41, benchM)
       const bk = new THREE.Shape(); for (let i = 0; i <= N; i++) { const a = a0 + span * i / N; bk[i ? 'lineTo' : 'moveTo'](9.36 * Math.cos(a), -9.36 * Math.sin(a)) }
       for (let i = N; i >= 0; i--) { const a = a0 + span * i / N; bk.lineTo(9.5 * Math.cos(a), -9.5 * Math.sin(a)) }
-      ex(bk, 0.41, 0.82, furnM)
+      if (!GAL) ex(bk, 0.41, 0.82, furnM)
       for (const t of [-0.3, 0, 0.3]) { const p = PA(deg + t * 15, 9.1); addCollider(p.x, p.z, 0.45, 0.9) }
     }
     bench(302); bench(326)
     const tp = PA(314, 8.5)
-    const tb = new THREE.Mesh(new THREE.CylinderGeometry(0.325, 0.2, 0.48, 40), furnM); tb.position.set(tp.x, 0.24, tp.z); tb.castShadow = tb.receiveShadow = true; g.add(tb)
+    if (!GAL) { const tb = new THREE.Mesh(new THREE.CylinderGeometry(0.325, 0.2, 0.48, 40), furnM); tb.position.set(tp.x, 0.24, tp.z); tb.castShadow = tb.receiveShadow = true; g.add(tb) }
     addCollider(tp.x, tp.z, 0.35, 0.5)
     // 植物槽（334°、r10.7、1.5×0.65）：白色圓角槽＋溫室那批寫實植物
     const mk = mark()
@@ -1288,7 +1303,8 @@ export async function buildStore(scene, state, plantLib, { getSound = () => true
     station(32, 'focal'); station(47, 'shutter')
   }
   /* ---------- Phase 3.1 主題樹：白玉蘭（304°、r 10.2）：幹徑 0.12、6 主枝、花 #F5F0E9 杯形、少量葉片卡（alphaTest）；不用球形樹冠 ---------- */
-  {
+  if (GAL) { const tp = PA(304, 10.2); addCollider(tp.x, tp.z, 0.72, 3.5); addStoreBox(tp.x - 0.7, tp.x + 0.7, tp.z - 0.7, tp.z + 0.7, 0.5) }   // v1.1 換成 glb 的櫻花樹
+  else {
     const tp = PA(304, 10.2), rnd = (() => { let a = 11; return () => (a = (a * 16807) % 2147483647) / 2147483647 })(), bark = [], fl = [], lv = []
     const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.6, 0.4, 48), furnM); pot.position.set(tp.x, 0.2, tp.z); pot.castShadow = pot.receiveShadow = true; g.add(pot)
     const soil3 = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 0.02, 40), new THREE.MeshStandardMaterial({ color: 0x8c8274, roughness: 1 })); soil3.position.set(tp.x, 0.395, tp.z); g.add(soil3)
@@ -1365,7 +1381,7 @@ export async function buildStore(scene, state, plantLib, { getSound = () => true
     const NOGI = /^(roof_cone|roof_layers|ext_bands|ceil_cove|portal_cove|m_glow|m_led|m_cyan|m_lav|sign_letters|floor)$/, seen = new Map(), bb = new THREE.Box3(), c = V(0, 0, 0)
     g.updateMatrixWorld(true)
     g.traverse((o) => {
-      if (!o.isMesh) return; const m = o.material; if (!(arch.has(m) || m?.userData?.shell || m?.name === 'shell_white' || o.name === 'floor' || /^(tree_|e_station|portal|niche|arch_|g_bench|i_|f_|b_)/.test(o.name))) return
+      if (!o.isMesh || o.userData.noIndoor) return; const m = o.material; if (!(arch.has(m) || m?.userData?.shell || m?.name === 'shell_white' || o.name === 'floor' || /^(tree_|e_station|portal|niche|arch_|g_bench|g_pillow|g_table|i_|f_|b_)/.test(o.name))) return
       indoor(m)
       if (o.name === 'floor') { m.userData.giFloor = true; return }
       if (!o.visible || o.isSkinnedMesh || Array.isArray(m) || NOGI.test(o.name) || !o.geometry?.attributes.position) return
