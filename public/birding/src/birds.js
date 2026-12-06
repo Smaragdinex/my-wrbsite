@@ -573,7 +573,7 @@ function autoStraightenBill(root) {
 // 2026-12-06 頭身分開的貓頭鷹（tools/rig-owl-split.py：頭是 Blender 新做的旋轉體、坐在身體領口裡）
 export const SPLIT_HEAD = new Set(['woodowl-rig', 'scopsowl-rig', 'mtscops-rig', 'greatgreyowl-rig'])
 // 2026-12-06 使用者：草鴞、穴鴞切頭轉 135° 怎麼修都不對 →「不用轉頭、用一開始正常的」：原模型（脖子照常彎），頭＋脖子左右轉合計最多 45°
-const HEAD_YAW_MAX = { 'grassowl-rig': Math.PI / 4, 'burrowowl-rig': Math.PI / 4 }
+const HEAD_YAW_MAX = { 'grassowl-rig': 35 * Math.PI / 180, 'burrowowl-rig': 35 * Math.PI / 180 }   // 12-07 使用者：改成 35°
 // 2026-12-06 使用者：領角鴞頭往後轉時，後腦勺轉到前面凸出胸口 → 轉頭時頭沿「臉現在朝的方向」平移。[最大位移（模型單位）, 開始角度°, 到最大的角度°]
 const SPLIT_FWD = {}   // 12-06 使用者：轉頭要跟其他貓頭鷹一樣純旋轉、坐在切口上（領角鴞的前推＋上抬已拿掉）
 // 2026-12-06 使用者在 tools/owlcheck/headtilt.html 調的「往後轉」姿勢（跟那頁同一套算法）：|轉角| 超過 start° 開始漸進、135° 到滿，
