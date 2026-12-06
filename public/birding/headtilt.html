@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>貓頭鷹轉頭：往後轉時抬頭調整</title>
+<!-- 2026-12-06 使用者：頭往後轉時要跟著往上看（後腦往下），不然後腦凸出來。調轉角→抬頭／上下／前後／歪頭的曲線，按「複製參數」給 Claude 寫進遊戲。
+     直接載入遊戲用的模型（頭身分開的貓頭鷹），轉 head 骨，跟遊戲一樣。網站版：public/birding/headtilt.html（同一個檔，路徑自動判斷） -->
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #222; font: 14px/1.4 -apple-system, "PingFang TC", sans-serif; color: #eee; }
+  #panel { position: absolute; right: 10px; top: 10px; background: rgba(20,20,20,.88); border: 1px solid #444; border-radius: 12px; padding: 10px 12px; width: 310px; box-sizing: border-box; max-height: calc(100% - 20px); overflow: auto; }
+  #panel.min > :not(#hdr) { display: none; }
+  #hdr { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+  .row { display: grid; grid-template-columns: 88px 1fr 48px; gap: 6px; align-items: center; margin: 6px 0; }
+  .row span { text-align: right; font-variant-numeric: tabular-nums; }
+  input[type=range] { width: 100%; }
+  button, select { background: #333; color: #eee; border: 1px solid #555; border-radius: 8px; padding: 5px 9px; cursor: pointer; font: inherit; }
+  button.on { background: #8a5a1c; }
+  .btns { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+  h3 { margin: 10px 0 4px; font-size: 14px; color: #f0c27a; }
+  #out { width: 100%; height: 56px; background: #111; color: #9f9; border: 1px solid #444; border-radius: 6px; font: 12px monospace; box-sizing: border-box; }
+  #chart { width: 100%; height: 80px; background: #111; border-radius: 6px; }
+  #msg { position: absolute; left: 12px; top: 10px; text-shadow: 0 1px 3px #000; }
+  @media (max-width: 700px) { #panel { left: 8px; right: 8px; top: auto; bottom: 8px; width: auto; max-height: 52%; } }
+</style>
+<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.174.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.174.0/examples/jsm/" } }</script>
+</head>
+<body>
+<div id="msg">載入中…</div>
+<div id="panel">
+  <div id="hdr">
+    <select id="bird">
+      <option value="scopsowl">領角鴞</option>
+      <option value="woodowl">褐林鴞</option>
+      <option value="greatgreyowl">烏林鴞</option>
+    </select>
+    <button id="fold">收起</button>
+  </div>
+  <h3>頭轉角</h3>
+  <div class="row"><label>轉角</label><input id="yaw" type="range" min="-135" max="135" value="135"><span id="yawv"></span></div>
+  <div class="btns"><button id="spin">自動來回轉</button><button data-y="-135">−135°</button><button data-y="0">0°</button><button data-y="135">+135°</button></div>
+  <h3>往後轉時的調整（左右對稱）</h3>
+  <div class="row"><label>開始角度</label><input id="start" type="range" min="0" max="130" value="30"><span></span></div>
+  <div class="row"><label>抬頭（度）</label><input id="tilt" type="range" min="-20" max="45" step="0.5" value="20"><span></span></div>
+  <div class="row"><label>上下（cm）</label><input id="lift" type="range" min="-6" max="6" step="0.1" value="-2.5"><span></span></div>
+  <div class="row"><label>前後（cm）</label><input id="fwd" type="range" min="-5" max="5" step="0.1" value="0"><span></span></div>
+  <div class="row"><label>歪頭（度）</label><input id="roll" type="range" min="-30" max="30" step="0.5" value="0"><span></span></div>
+  <div class="row"><label>抬頭支點高</label><input id="ph" type="range" min="-0.15" max="0.2" step="0.005" value="0"><span></span></div>
+  <div class="row"><label>曲線</label><input id="ease" type="range" min="0.5" max="3" step="0.1" value="1.5"><span></span></div>
+  <canvas id="chart" width="560" height="140"></canvas>
+  <div style="font-size:12px;color:#aaa">上下：負值＝往下放。前後：正值＝往臉轉過去的方向。支點高：相對頭骨的高度（公尺），抬頭繞紅點轉。</div>
+  <h3>鏡頭</h3>
+  <div class="btns"><button data-v="front">正面</button><button data-v="side">側面</button><button data-v="back">背面</button><button data-v="back3">背面斜</button><button data-v="close">頸部特寫</button></div>
+  <div class="btns"><label><input type="checkbox" id="ghost"> 疊一顆沒調整的頭（半透明）</label></div>
+  <h3>參數</h3>
+  <textarea id="out" readonly></textarea>
+  <div class="btns"><button id="copy">複製參數</button><button id="reset">重設</button></div>
+</div>
+<script type="module">
+import * as THREE from 'three'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js'
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js'
+const $ = (id) => document.getElementById(id)
+const qs = new URLSearchParams(location.search)
+const LOCAL = location.pathname.includes('/tools/owlcheck/')
+const PATH = (b) => LOCAL ? ({ scopsowl: '../../models/raw/scopsowl-rig-joint-v1.glb', woodowl: '../../models/birds/woodowl-rig.glb', greatgreyowl: '../../models/raw/greatgreyowl-rig-joint-v1.glb' })[b] : `models/birds/${b}-rig.glb`
+// 靜止時臉朝哪（Blender 角度：0＝+X、180＝−X）。烏林鴞原模型臉朝 −141°（沒轉正）
+const FACE = { scopsowl: 180, woodowl: 180, greatgreyowl: -141 }
+const r = new THREE.WebGLRenderer({ antialias: true }); r.setPixelRatio(Math.min(devicePixelRatio, 2)); r.outputColorSpace = THREE.SRGBColorSpace; r.toneMapping = THREE.ACESFilmicToneMapping
+document.body.prepend(r.domElement)
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x87a9c9)
+const cam = new THREE.PerspectiveCamera(30, 1, 0.005, 50); const ctl = new OrbitControls(cam, r.domElement); ctl.enableDamping = true
+scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x4a3a28, 1.4)); const sun = new THREE.DirectionalLight(0xfff2dd, 2.2); sun.position.set(-2, 4, 3); scene.add(sun)
+const fill = new THREE.DirectionalLight(0xffffff, .6); fill.position.set(2, 1, -3); scene.add(fill)
+const rs = () => { r.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix() }; addEventListener('resize', rs); rs()
+const loader = new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.174.0/examples/jsm/libs/draco/gltf/'))
+
+const KEYS = ['start', 'tilt', 'lift', 'fwd', 'roll', 'ph', 'ease']
+const DEF = Object.fromEntries(KEYS.map((k) => [k, +$(k).value]))
+const P = () => Object.fromEntries(KEYS.map((k) => [k, +$(k).value]))
+const SKEY = 'headtilt-bones-v1'
+const saved = JSON.parse(localStorage.getItem(SKEY) || '{}')
+for (const k of KEYS) if (saved[k] != null) $(k).value = saved[k]
+if (saved.bird) $('bird').value = saved.bird
+if (qs.get('bird')) $('bird').value = qs.get('bird')
+
+const dot = new THREE.Mesh(new THREE.SphereGeometry(0.008), new THREE.MeshBasicMaterial({ color: 0xff2020, depthTest: false })); dot.renderOrder = 9; scene.add(dot)
+let rigs = [], cur = 'side', H = 1
+const piv = new THREE.Vector3(), face = new THREE.Vector3(), lat = new THREE.Vector3(), ctr = new THREE.Vector3()
+const UP = new THREE.Vector3(0, 1, 0)
+function prep(root) {   // 找頭骨，記住靜止時的世界矩陣
+  let head = null; root.traverse((o) => { if (o.isBone && o.name === 'head') head = o; if (o.isMesh) o.frustumCulled = false })
+  root.updateMatrixWorld(true)
+  return { root, head, rest: head.matrixWorld.clone() }
+}
+async function load(b) {
+  $('msg').textContent = '載入中…'
+  for (const x of rigs) scene.remove(x.root)
+  const g = await loader.loadAsync(PATH(b) + '?v=' + Date.now())
+  const gs = SkeletonUtils.clone(g.scene)
+  const main = prep(g.scene); scene.add(main.root)
+  gs.traverse((o) => { if (o.isMesh) o.material = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .25, depthWrite: false }) })
+  const gh = prep(gs); scene.add(gh.root); gh.root.visible = $('ghost').checked
+  rigs = [main, gh]
+  piv.setFromMatrixPosition(main.rest)
+  const a = THREE.MathUtils.degToRad(FACE[b]); face.set(Math.cos(a), 0, -Math.sin(a)).normalize(); lat.crossVectors(face, UP).normalize()
+  const box = new THREE.Box3().setFromObject(main.root); H = box.max.y - box.min.y; box.getCenter(ctr)
+  $('msg').textContent = ''
+  sv(cur); update()
+}
+const VW = { front: [1, .12, 0, 3], side: [0, .12, 1, 3], back: [-1, .2, 0, 3], back3: [-.7, .25, .7, 3], close: [.25, .15, 1, 1.0] }
+function sv(k) {   // 鏡頭方向照臉方向換算：x＝臉的方向、z＝側邊
+  cur = k; const [x, y, z, d] = VW[k]; const c = k === 'close' ? piv.clone().add(new THREE.Vector3(0, .02, 0)) : ctr
+  const dir = face.clone().multiplyScalar(x).add(lat.clone().multiplyScalar(z)).add(new THREE.Vector3(0, y, 0)).normalize()
+  ctl.target.copy(c); cam.position.copy(c).addScaledVector(dir, H * d); ctl.update()
+}
+const amt = (yaw, p) => { const a = Math.abs(yaw); if (a <= p.start) return 0; const t = Math.min(1, (a - p.start) / (135 - p.start)); return Math.pow(t * t * (3 - 2 * t), p.ease / 1.5) }
+const about = (c, rot) => new THREE.Matrix4().makeTranslation(c.x, c.y, c.z).multiply(rot).multiply(new THREE.Matrix4().makeTranslation(-c.x, -c.y, -c.z))
+const _m = new THREE.Matrix4()
+function pose(rig, yaw, k, s, p) {
+  // 世界空間：先在靜止方向做抬頭（繞側軸，臉往上）／歪頭／位移，再繞轉軸水平轉 yaw
+  const T = new THREE.Vector3(piv.x, piv.y + p.ph, piv.z)
+  const tilt = about(T, new THREE.Matrix4().makeRotationAxis(lat, THREE.MathUtils.degToRad(p.tilt * k)))
+  const roll = about(T, new THREE.Matrix4().makeRotationAxis(face, THREE.MathUtils.degToRad(p.roll * k * s)))
+  const mv = new THREE.Matrix4().makeTranslation(face.x * p.fwd / 100 * k, p.lift / 100 * k, face.z * p.fwd / 100 * k)
+  const yw = about(piv, new THREE.Matrix4().makeRotationY(THREE.MathUtils.degToRad(yaw)))
+  const W = yw.clone().multiply(mv).multiply(roll).multiply(tilt).multiply(rig.rest)
+  _m.copy(rig.head.parent.matrixWorld).invert().multiply(W).decompose(rig.head.position, rig.head.quaternion, rig.head.scale)
+  rig.root.updateMatrixWorld(true)
+  if (rig === rigs[0]) dot.position.copy(T).applyMatrix4(yw)
+}
+function update() {
+  const p = P(), yaw = +$('yaw').value
+  KEYS.forEach((k) => { $(k).nextElementSibling.textContent = p[k] })
+  $('yawv').textContent = yaw + '°'
+  localStorage.setItem(SKEY, JSON.stringify({ ...p, bird: $('bird').value }))
+  $('out').value = JSON.stringify({ bird: $('bird').value, ...p })
+  drawChart(p, yaw)
+  if (!rigs.length) return
+  const k = amt(yaw, p), s = Math.sign(yaw) || 1
+  pose(rigs[0], yaw, k, s, p)
+  pose(rigs[1], yaw, 0, s, p)
+}
+function drawChart(p, yaw) {
+  const c = $('chart'), x = c.getContext('2d'), W = c.width, Hh = c.height
+  x.clearRect(0, 0, W, Hh); x.strokeStyle = '#333'; x.beginPath(); x.moveTo(W / 2, 0); x.lineTo(W / 2, Hh); x.stroke()
+  x.strokeStyle = '#f0c27a'; x.lineWidth = 3; x.beginPath()
+  for (let i = 0; i <= 270; i++) { const y = i - 135, px = i / 270 * W, py = Hh - 10 - amt(y, p) * (Hh - 20); i ? x.lineTo(px, py) : x.moveTo(px, py) }
+  x.stroke(); const px = (yaw + 135) / 270 * W; x.fillStyle = '#f44'; x.beginPath(); x.arc(px, Hh - 10 - amt(yaw, p) * (Hh - 20), 6, 0, 7); x.fill()
+  x.fillStyle = '#888'; x.font = '20px sans-serif'; x.fillText('−135°', 4, 22); x.fillText('+135°', W - 64, 22); x.fillText('0°', W / 2 + 4, 22)
+}
+for (const k of KEYS) $(k).oninput = update
+let spin = false, t = Math.PI / 2
+const stopSpin = () => { spin = false; $('spin').classList.remove('on') }
+$('yaw').oninput = () => { stopSpin(); update() }
+$('spin').onclick = (e) => { spin = !spin; e.target.classList.toggle('on', spin) }
+document.querySelectorAll('[data-y]').forEach((b) => b.onclick = () => { stopSpin(); $('yaw').value = b.dataset.y; update() })
+document.querySelectorAll('[data-v]').forEach((b) => b.onclick = () => sv(b.dataset.v))
+$('ghost').onchange = () => { if (rigs[1]) rigs[1].root.visible = $('ghost').checked }
+$('copy').onclick = async () => { try { await navigator.clipboard.writeText($('out').value); $('copy').textContent = '已複製' } catch { $('out').select(); $('copy').textContent = '已選取，請手動複製' } setTimeout(() => $('copy').textContent = '複製參數', 1500) }
+$('reset').onclick = () => { KEYS.forEach((k) => $(k).value = DEF[k]); update() }
+$('fold').onclick = () => { const m = $('panel').classList.toggle('min'); $('fold').textContent = m ? '展開' : '收起' }
+$('bird').onchange = () => load($('bird').value)
+await load($('bird').value)
+window.__ht = { update, sv }
+const clk = new THREE.Clock()
+r.setAnimationLoop(() => {
+  const dt = clk.getDelta()
+  if (spin) { t += dt * .7; $('yaw').value = Math.round(Math.sin(t) * 135); update() }
+  ctl.update(); r.render(scene, cam)
+})
+</script>
+</body>
+</html>
