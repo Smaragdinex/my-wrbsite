@@ -215,10 +215,10 @@ export async function buildStore(scene, state, plantLib, { getSound = () => true
   const bladeM = archM(0xdce0e2, 0.34, 0.65, 0)     // M14 銀色光圈葉片
   const signM = archM(0x969b9f, 0.32, 0.8, 0)       // M19 招牌立體字
   const pearlT = canvasTex(1024, 256, (x, w, h) => {   // Phase 3.1：固定的珍珠虹彩漸層（低飽和，沿凹帶一圈循環），不只靠薄膜干涉
-    const gr = x.createLinearGradient(0, 0, w, 0); ['#f4e4ef', '#e3dbf4', '#d8e9f4', '#dcefe4', '#f3e8d4', '#f4e4ef']   /* Phase 3.2：原本跟白色只差 ~8/255，畫面上看不出來 */.forEach((c, i, a) => gr.addColorStop(i / (a.length - 1), c)); x.fillStyle = gr; x.fillRect(0, 0, w, h)
+    const gr = x.createLinearGradient(0, 0, w, 0); ['#f3e2ee', '#e1d8f3', '#d5e7f3', '#daeee2', '#f2e6d1', '#f3e2ee']   /* 12-07 P1-02 再 +7% */   /* Phase 3.2：原本跟白色只差 ~8/255，畫面上看不出來 */.forEach((c, i, a) => gr.addColorStop(i / (a.length - 1), c)); x.fillStyle = gr; x.fillRect(0, 0, w, h)
     const sh = x.createLinearGradient(0, 0, 0, h); sh.addColorStop(0, 'rgba(255,255,255,0)'); sh.addColorStop(0.5, 'rgba(255,255,255,0.35)'); sh.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = sh; x.fillRect(0, 0, w, h)
   })
-  const pearlM = new URLSearchParams(location.search).get('pearltest') === '1' ? new THREE.MeshBasicMaterial({ map: pearlT }) : new THREE.MeshPhysicalMaterial({ color: 0xffffff, map: pearlT, roughness: 0.22, metalness: 0.05, clearcoat: 0.5, clearcoatRoughness: 0.18, iridescence: 0.35, iridescenceIOR: 1.3, iridescenceThicknessRange: [160, 380], envMapIntensity: 0.9, emissive: 0xffffff, emissiveMap: pearlT, emissiveIntensity: 0.2 })   // Phase 3.2：底色白＋emissiveMap 共用虹彩貼圖，陰影下也看得出顏色   // M06 珍珠流線凹帶（只用在中央島）
+  const pearlM = new URLSearchParams(location.search).get('pearltest') === '1' ? new THREE.MeshBasicMaterial({ map: pearlT }) : new THREE.MeshPhysicalMaterial({ color: 0xffffff, map: pearlT, roughness: 0.22, metalness: 0.05, clearcoat: 0.5, clearcoatRoughness: 0.18, iridescence: 0.35, iridescenceIOR: 1.3, iridescenceThicknessRange: [160, 380], envMapIntensity: 0.9, emissive: 0xffffff, emissiveMap: pearlT, emissiveIntensity: 0.22 })   // Phase 3.2：底色白＋emissiveMap 共用虹彩貼圖，陰影下也看得出顏色   // M06 珍珠流線凹帶（只用在中央島）
   const featherM = new THREE.MeshPhysicalMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.24, metalness: 0.03, clearcoat: 0.3, iridescence: 0.2, emissive: 0xf6f2f6, emissiveIntensity: 0.07, side: THREE.DoubleSide })   // M15 羽毛（頂點色做假半透明）
   ceilM.side = THREE.DoubleSide; bladeM.side = THREE.DoubleSide
   const cove = (k) => new THREE.MeshStandardMaterial({ color: 0xfff0da, emissive: 0xfff0da, emissiveIntensity: k, roughness: 0.5 })   // 暖白燈帶（約 3500K）
@@ -399,7 +399,8 @@ export async function buildStore(scene, state, plantLib, { getSound = () => true
         for (let j = 0; j <= NW; j++) {
           const v = j / NW - 0.5, lat = v * w, bend = 0.1 * w * (1 - 4 * v * v)
           pos.push(c.x + out.x * (lat * Math.cos(tw) - bend * Math.sin(tw)), c.y + lat * Math.sin(tw) + bend * Math.cos(tw), c.z + out.z * (lat * Math.cos(tw) - bend * Math.sin(tw)))
-          tmp.copy(CC).lerp(CE, 0.3 * Math.min(1, Math.abs(v) * 2.4)).lerp(CL, 0.28 * Math.max(0, Math.sin(u * 9 + ph * 3 + v * 4))).lerp(CT, 0.28 * Math.max(0, Math.abs(u - 0.5) * 2 - 0.6) * 2.5)
+          tmp.copy(CC).lerp(CE, 0.35 * Math.min(1, Math.abs(v) * 2.4)).lerp(CL, 0.28 * Math.max(0, Math.sin(u * 9 + ph * 3 + v * 4))).lerp(CT, 0.28 * Math.max(0, Math.abs(u - 0.5) * 2 - 0.6) * 2.5)
+          tmp.multiplyScalar(1 - 0.04 * Math.sin(Math.PI * u) * (1 - Math.min(1, Math.abs(v) * 2.4)))   // 12-07 P1-04 中段壓暗 4%，層次清楚一點
           col.push(tmp.r, tmp.g, tmp.b)
         }
         if (i < NL) for (let j = 0; j < NW; j++) { const a0 = i * (NW + 1) + j, b0 = a0 + NW + 1; idx.push(a0, b0, a0 + 1, a0 + 1, b0, b0 + 1) }
@@ -1380,7 +1381,10 @@ export async function buildStore(scene, state, plantLib, { getSound = () => true
         const n = o.geometry.attributes.position.count, d = o.userData.giKey && GI.meshes.get(o.userData.giKey), b = new Uint8Array(n * 3), sArr = new Uint8Array(n * 3)
         if (d && d.b.length === n * 3) {
           b.set(d.b); sArr.set(d.s); const p = o.geometry.attributes.position
-          for (let i = 0; i < n; i++) { w.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld); if (Math.hypot(w.x - CX, w.z) > R - 0.03 || w.x > X0 - 0.02 || w.z > NWZ - 0.02 || w.y > 7.0) for (let j = 0; j < 3; j++) b[i * 3 + j] = sArr[i * 3 + j] = 0 }
+          const isl = o.material === islandM || o.material === recM || o.material === pearlM
+          for (let i = 0; i < n; i++) { w.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld)
+            if (isl && w.y < 0.35 && Math.hypot(w.x - CX, w.z) < 4) { const f = 0.04 * (1 - w.y / 0.35); for (let j = 0; j < 3; j++) { const v = (b[i * 3 + j] / 255) ** 2 * GI.sb + f; b[i * 3 + j] = Math.round(Math.sqrt(Math.min(1, v / GI.sb)) * 255) } }   // 12-07 P1-03 夜間島底補光
+            if (Math.hypot(w.x - CX, w.z) > R - 0.03 || w.x > X0 - 0.02 || w.z > NWZ - 0.02 || w.y > 7.0) for (let j = 0; j < 3; j++) b[i * 3 + j] = sArr[i * 3 + j] = 0 }
         }
         o.geometry.setAttribute('giB', new THREE.BufferAttribute(b, 3, true)); o.geometry.setAttribute('giS', new THREE.BufferAttribute(sArr, 3, true))
       })
