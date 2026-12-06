@@ -573,7 +573,7 @@ function autoStraightenBill(root) {
 // 2026-12-06 頭身分開的貓頭鷹（tools/rig-owl-split.py：頭是 Blender 新做的旋轉體、坐在身體領口裡）
 export const SPLIT_HEAD = new Set(['woodowl-rig', 'scopsowl-rig', 'mtscops-rig', 'greatgreyowl-rig', 'grassowl-rig', 'burrowowl-rig'])
 // 2026-12-06 使用者：領角鴞頭往後轉時，後腦勺轉到前面凸出胸口 → 轉頭時頭沿「臉現在朝的方向」平移。[最大位移（模型單位）, 開始角度°, 到最大的角度°]
-const SPLIT_FWD = { 'scopsowl-rig': [0.01, 30, 135, 0.055] }   // 第 4 個＝往上抬（使用者：往後轉要看得到嘴巴）
+const SPLIT_FWD = {}   // 12-06 使用者：轉頭要跟其他貓頭鷹一樣純旋轉、坐在切口上（領角鴞的前推＋上抬已拿掉）
 export function rigged(name, { straight = {} } = {}) {
   if (!GLB[name]) throw new MissingModel(name)
   const split = SPLIT_HEAD.has(name)
