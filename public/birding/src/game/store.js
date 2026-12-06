@@ -207,7 +207,7 @@ export async function buildStore(scene, state, plantLib, { getSound = () => true
     shell.traverse((o) => {
       if (!o.isMesh) return
       o.receiveShadow = true; o.castShadow = o.name !== 'floor'
-      if (o.name === 'floor') { o.material.emissive = new THREE.Color(0xffffff); o.material.emissiveMap = o.material.map; o.material.emissiveIntensity = 0.1; o.material.roughness = 0.06; o.material.color.setHex(0xeee9f8) }   // 乾淨的白、有一點反光
+      if (o.name === 'floor') { o.material.map = null; o.material.emissive = new THREE.Color(0xffffff); o.material.emissiveIntensity = 0.1;   /* 12-07 使用者：地板不要方形線 → 不貼磁磚圖，整片無縫 */ o.material.roughness = 0.06; o.material.color.setHex(0xeee9f8) }   // 乾淨的白、有一點反光
       if (o.material.name === 'shell_white') { o.material.emissive = new THREE.Color(0xf4f4f0); o.material.emissiveIntensity = 0.15 }   // 跟天花板一樣自己亮一點，背光那面不會發灰
     })
     g.add(shell)
