@@ -573,7 +573,7 @@ function autoStraightenBill(root) {
 // 2026-12-06 頭身分開的貓頭鷹（tools/rig-owl-split.py：頭是 Blender 新做的旋轉體、坐在身體領口裡）
 export const SPLIT_HEAD = new Set(['woodowl-rig', 'scopsowl-rig', 'mtscops-rig', 'greatgreyowl-rig', 'grassowl-rig', 'burrowowl-rig'])
 // 2026-12-06 使用者：領角鴞頭往後轉時，後腦勺轉到前面凸出胸口 → 轉頭時頭沿「臉現在朝的方向」平移。[最大位移（模型單位）, 開始角度°, 到最大的角度°]
-const SPLIT_FWD = { 'scopsowl-rig': [0.02, 30, 135] }
+const SPLIT_FWD = { 'scopsowl-rig': [0.01, 30, 135, 0.055] }   // 第 4 個＝往上抬（使用者：往後轉要看得到嘴巴）
 export function rigged(name, { straight = {} } = {}) {
   if (!GLB[name]) throw new MissingModel(name)
   const split = SPLIT_HEAD.has(name)
@@ -627,10 +627,11 @@ export function rigged(name, { straight = {} } = {}) {
       if (FW && n === 'head' && axis === AX.y && b.parent?.isBone) {
         yawAcc += angle
         const t = Math.min(1, Math.max(0, (Math.abs(yawAcc) * 180 / Math.PI - FW[1]) / (FW[2] - FW[1]))), d = FW[0] * t * t * (3 - 2 * t)
-        _o.set(-d, 0, 0).applyAxisAngle(AX.y, yawAcc).applyQuaternion(_pq.copy(b.parent.userData.inv))
+        _o.set(-d, 0, 0).applyAxisAngle(AX.y, yawAcc).setY((FW[3] ?? 0) * (d / FW[0])).applyQuaternion(_pq.copy(b.parent.userData.inv))
         b.position.copy(b.userData.restP).add(_o)
       }
     },
+    yawHead(angle) { this.turn('head', AX.y, angle) },   // 測試用（tools/record/owlcut2.js）：照遊戲的轉頭（含 SPLIT_FWD 平移）
   }
 }
 // 減面時翻掉的三角形（頂點順序跟法線相反）：只畫正面時會變成破洞，看到後面深色的翅膀、樹枝——身上一片片碎片。
