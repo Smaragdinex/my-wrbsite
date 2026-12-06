@@ -21,7 +21,10 @@ export const RAMP = { theta0: Math.PI / 2, turns: 2.2, y0: 0, y1: 24, width: 4.2
 export const DECK = { r: 7, x: 0, z: 0, y: 0 }   // 頂端圓形觀景台（2026-11-07 從半徑 4.5 放大到 7）
 // 相機行：溫室入口外面另外一棟店（像美術館門口的商店），遊戲從店裡開始，穿過玻璃通道的門才進溫室。
 // x 從 X0（靠溫室那面牆，中間開口接通道）到 X1（店門口那面），z ±HZ；通道：x 從 X0 到圓頂門口，寬 ±DOOR_W
-export const STORE = { X0: -75.6, X1: -88.6, HZ: 7.5, H: 5.0, DOOR_W: 3.4 }
+// 2026-12-07 使用者：「攝影店變大、用成圓形、像科技感的店」→ 圓形大廳：圓心 (CX, 0)、半徑 R；東邊被 x = X0 切平（接通道的自動門），
+// 北邊被 z = NWZ 切平（櫃台後面那道直的展示牆）。X1／HZ 只是外框（舊程式拿來粗略判斷用），在不在店裡請用 inStoreXZ
+export const STORE = { X0: -75.6, CX: -86.8, R: 12, NWZ: 9.5, X1: -98.8, HZ: 12, H: 6.0, DOOR_W: 3.4 }
+export const inStoreXZ = (x, z, m = 0) => x < STORE.X0 + m && z < STORE.NWZ + m && (x - STORE.CX) ** 2 + z * z < (STORE.R + m) ** 2
 // 高山區（alpine.js）：溫室東半邊、原本花園橢圓外面那一塊。花園的 alpine 步道走到 x≈74 接上山的步道；
 // 入口一小片平地、水池，往東爬升到約 26 公尺的山頂，一條溪從東南高處沿山谷流到水池，步道之字形上山、吊橋過溪谷
 export const ALP = { X0: -380, X1: 620, HZ: 270 }   /* 2026-11-17 再擴：奧卡萬戈三角洲 X1 515→620、HZ 215→270 */   /* 2026-11-16 X1 378→515、HZ 192→215：東北的非洲稀樹草原（LOBES.sav） */
@@ -37,7 +40,7 @@ export const CCORR = { Z0: -53, Z1: -74, W: 3.2, A: -61, B: -67 }
 export const coastShoreZ = (x) => -128 + 5 * Math.sin(x * 0.07) + 2 * Math.sin(x * 0.19 + 1)   // 海岸線（館內，GLSL 也有一份）
 export const BOARDWALK = { x0: 0, z0: -74.2, z1: -106, w: 2.2 }   // 木棧道：從入口筆直穿過沙丘到沙灘
 export const MENU_VIEW = { x: -30, y: 1.7, z: 20, lx: 6, ly: 10, lz: -8 }   // 首頁背景：溫室裡固定一個鏡頭（站在步道上看中央的山和瀑布），不在店裡
-export const SPAWN = { x: -87.6, z: 0.4, yaw: -90, pitch: 2 }   // 店門口往裡看：右邊是陳列櫃、左前方是櫃台，正前方是通往溫室的門
+export const SPAWN = { x: -96.2, z: 0.4, yaw: -90, pitch: 2 }   // 2026-12-07 圓形店：西邊玻璃牆前面往東看（中間是旋轉展示台，後面是通往溫室的門）   // 店門口往裡看：右邊是陳列櫃、左前方是櫃台，正前方是通往溫室的門
 
 export const clamp = (v, a, b) => Math.min(b, Math.max(a, v))
 export const lerp = (a, b, t) => a + (b - a) * t
@@ -284,7 +287,7 @@ function buildHeights() {
       // 東邊（山區那側）不降到 0：下面第二輪把種植坡的高度往外延伸，山區的地形從這個高度接起（2026-11-07：原本兩邊都降到 0，交界是一條 1.5 公尺深的溝，玩家會掉下去）
       if (x <= 20 && rho > 1.02) h = 0
       // 相機行那棟和通道底下攤平成 0（不然溫室牆邊的種植坡會從店的地板冒出來）
-      const sx = smoothstep(STORE.X0 + 3.5, STORE.X0 + 1.5, x) * smoothstep(STORE.HZ + 2, STORE.HZ, Math.abs(z))
+      const sx = smoothstep(STORE.X0 + 3.5, STORE.X0 + 1.5, x) * smoothstep(7.5 + 2, 7.5, Math.abs(z))   /* 2026-12-07 店改圓形後 STORE.HZ 變外框 12：花園這側照舊用原本的 7.5 */
       // 通道（寬 ±4）兩側各留一段平地再慢慢接回種植坡：以前坡從通道玻璃邊直接爬上去，從通道裡往左右看整面都是草牆
       const sp = smoothstep(-64, -68.5, x) * smoothstep(STORE.DOOR_W + 7.5, STORE.DOOR_W + 3.2, Math.abs(z))
       const se = smoothstep(62, 68, x) * smoothstep(5.5, 3.6, Math.abs(z))   // 往山區的步道出口攤平
@@ -825,7 +828,7 @@ export const WEST = {
     [[-155, 58], [-149, 45], [-140, 38], [-131, 37]], [[-140, 61], [-133, 50], [-122, 47]], [[-170, 26], [-165, 13], [-155, 4]], [[-152, 20], [-142, 12], [-130, 9]], [[-170, 90], [-160, 80], [-148, 78], [-136, 84]], [[-126, 69], [-118, 60], [-110, 58]], [[-138, 25], [-130, 18], [-120, 18]]],
   island: { x: -220, z: 70, rx: 18, rz: 7 },
   hide: [-104, 64],
-  path: [[-84, 11], [-91, 22], [-96, 38], [-99, 52], [-99.6, 62.5]],   // 從相機店北邊到賞鳥屋後門（屋子朝西）
+  path: [[-82, 13.5], [-91, 22], [-96, 38], [-99, 52], [-99.6, 62.5]],   // 從相機店北邊到賞鳥屋後門（屋子朝西）
 }
 const westBarX = (z) => { const P = WEST.barPts; for (let i = 0; i < P.length - 1; i++) if (z <= P[i][0] && z >= P[i + 1][0]) return lerp(P[i][1], P[i + 1][1], (P[i][0] - z) / (P[i][0] - P[i + 1][0])); return WEST.SEA_X }
 export { westBarX }
@@ -1535,6 +1538,13 @@ async function buildAlpine() {
     aHeight[k] = Number.isFinite(h) ? h : 0   // 2026-11-11 格子往西擴到 x -62 以後包到花園中心 (0,0)：gardenEdgeH 在原點是 NaN（地形網格的外框變 NaN，整片地形被剔除）
   }
   }
+  // 2026-12-07 圓形相機店底下和四周攤平成 0（地板頂 0.03），外面 2.5 m 慢慢接回原本的地面
+  for (let j = 0; j < AG.nz; j++) for (let i = 0; i < AG.nx; i++) {
+    const x = AG.x0 + i * AG.cell, z = AG.z0 + j * AG.cell
+    if (x > STORE.X0 + 3 || x < STORE.CX - STORE.R - 3 || Math.abs(z) > STORE.R + 3) continue
+    const t = smoothstep(STORE.R + 0.3, STORE.R + 2.5, Math.hypot(x - STORE.CX, z)), k = j * AG.nx + i
+    aHeight[k] = lerp(0, aHeight[k], t)
+  }
   globalThis.__terrainLd?.(1)
 }
 await buildAlpine()
@@ -1891,15 +1901,15 @@ function ceilingHit(x, z, feet) {
 // 2026-12-01 使用者「可以穿牆出去」：以前店的三面牆剛好是園區邊界（domeRho）擋人；西海岸擴建後邊界外移，牆不擋了 →
 // 牆本身一圈 0.45 m 的帶子不能進去（玩家半徑），只有東牆接通道的門口留開
 export const storeWallHit = (x, z) => {
-  const out = x > STORE.X1 - 0.45 && x < STORE.X0 + 0.45 && Math.abs(z) < STORE.HZ + 0.45
-  const inn = x > STORE.X1 + 0.45 && x < STORE.X0 - 0.45 && Math.abs(z) < STORE.HZ - 0.45
+  const out = inStoreXZ(x, z, 0.45)
+  const inn = inStoreXZ(x, z, -0.45)
   return out && !inn && !(x > STORE.X0 - 0.6 && Math.abs(z) < STORE.DOOR_W - 0.45)
 }
 // 2026-12-01 使用者「相機行裡面櫃子、花都需要碰撞」：店裡的家具照實際大小登記成長方形（store.js 擺的時候加），玩家半徑外擴
 export const storeBoxes = []
 export const addStoreBox = (x0, x1, z0, z1, top = 3) => storeBoxes.push({ x0: Math.min(x0, x1), x1: Math.max(x0, x1), z0: Math.min(z0, z1), z1: Math.max(z0, z1), top })
 const storeBoxHit = (x, z, feet) => { for (const b of storeBoxes) if (feet < b.top && x > b.x0 - PLAYER_R && x < b.x1 + PLAYER_R && z > b.z0 - PLAYER_R && z < b.z1 + PLAYER_R) return true; return false }
-const inStore = (x, z) => (x < STORE.X0 + 0.1 && x > STORE.X1 + 0.45 && Math.abs(z) < STORE.HZ - 0.45) || (x >= STORE.X0 && x < -70 && Math.abs(z) < STORE.DOOR_W - 0.45)
+const inStore = (x, z) => (x < STORE.X0 + 0.1 && inStoreXZ(x, z, -0.45)) || (x >= STORE.X0 && x < -70 && Math.abs(z) < STORE.DOOR_W - 0.45)
 export let coastDoors = { a: 1, b: 1 }   // coast.js 每格更新   // alpine.js 每格更新：自動門開了多少（0 關、1 全開）；關著的門擋人
 // ref：拿來判斷「懸崖」的腳底高度。跳起來在空中時傳起跳點（2026-11-09：以前用空中的腳底高度，離地 0.9 公尺以上每一格都算懸崖、
 // 原地也算擋住，player.js 就放行「卡住的人自己走出來」——結果空中完全不擋牆，從小木屋的窗戶、牆都跳得出去）

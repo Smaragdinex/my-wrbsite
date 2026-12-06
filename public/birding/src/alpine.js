@@ -11,7 +11,7 @@ import { canopyGeometry, canopyBump, leafify, barkify, leafCardGeometry, leafCar
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { buildSummit } from './summit.js'
 import { WATER_FX } from './waterfx.js'
-import { ALP_WALKS, AS, CABIN, CAMP, ALP, ALP_S, savK, DELTA, deltaK, LOBES, lobeSweep, ALP_STREAM, ALP_STREAMS, RIVER_BRIDGES, bridgeLanterns, ALP_POND, ALP_TRAIL, ALP_BRIDGE, ALP_GRID, ALP_HEIGHTS, ALP_PEAK, BRIDGE_DIM, alpineHeight, alpineTrailDist, alpineStreamDist, alpineStreamS, streamWater, streamLatOff, inAlpine, domeY, domeRho, outerR, addCollider, gardenRho, pathClearAt, terrainHeight, YOSE, FIG_FORCED, eastZone, EAST, wetSD, inLagoon, grassSD, WEST, westBarX, westH, westWaterSD, westMudSD } from './layout.js'
+import { ALP_WALKS, AS, CABIN, CAMP, ALP, ALP_S, savK, DELTA, deltaK, LOBES, lobeSweep, ALP_STREAM, ALP_STREAMS, RIVER_BRIDGES, bridgeLanterns, ALP_POND, ALP_TRAIL, ALP_BRIDGE, ALP_GRID, ALP_HEIGHTS, ALP_PEAK, BRIDGE_DIM, alpineHeight, alpineTrailDist, alpineStreamDist, alpineStreamS, streamWater, streamLatOff, inAlpine, domeY, domeRho, outerR, addCollider, gardenRho, pathClearAt, terrainHeight, YOSE, FIG_FORCED, eastZone, EAST, wetSD, inLagoon, grassSD, WEST, westBarX, westH, westWaterSD, westMudSD, inStoreXZ } from './layout.js'
 import { scatter, parts } from './plants.js'
 import { lampLit, LAMP_U } from './walkway.js'
 import { nearGiant, forestK } from './giants.js'
@@ -273,7 +273,7 @@ function buildInterior(lib, avoid = []) {
     }
     // 只留山區（花園橢圓外、溫室裡）的格子；花園那邊有自己的地面
     const keep = new Uint8Array(nx * nz)
-    for (let k = 0; k < nx * nz; k++) { const x = pos[k * 3], z = pos[k * 3 + 2]; keep[k] = inAlpine(x, z, -1) && (domeRho(x, z) < 1.0 || Math.hypot(x, z) < outerR(x, z) + 1) && !(x < WEST.X && x < westBarX(z) - 42) ? 1 : 0; if (!keep[k] && x > -91 && x < -75.4 && Math.abs(z) < 10) { keep[k] = 1; pos[k * 3 + 1] = 0.02 } if (x > -88.1 && x < -76.1 && Math.abs(z) < 7.0) pos[k * 3 + 1] = -0.3 }   /* 2026-12-01 使用者「店外面四周破圖」：以前相機行底下整塊挖掉（比店大 0.6 m，從縫看得到底下的花園地面＝亮綠、空的＝淺藍）→ 不挖了，店四周（花園地面在這裡是邊緣、掉到 -0.5）一律由山區地形鋪到牆邊（y 0.02，地板頂 0.03），店裡面（內縮 0.5 m）壓到 -0.3 藏在地板底下 */   /* 2026-12-01 沙洲外 42 m 以外的海底不畫（海面不透明） */   // 2026-11-11 新地塊旁邊的凹口也畫
+    for (let k = 0; k < nx * nz; k++) { const x = pos[k * 3], z = pos[k * 3 + 2]; keep[k] = inAlpine(x, z, -1) && (domeRho(x, z) < 1.0 || Math.hypot(x, z) < outerR(x, z) + 1) && !(x < WEST.X && x < westBarX(z) - 42) ? 1 : 0; if (!keep[k] && inStoreXZ(x, z, 2.5)) { keep[k] = 1; pos[k * 3 + 1] = 0.02 } if (inStoreXZ(x, z, -0.5)) pos[k * 3 + 1] = -0.3 }   /* 2026-12-07 店改圓形：範圍照 inStoreXZ */   /* 2026-12-01 使用者「店外面四周破圖」：以前相機行底下整塊挖掉（比店大 0.6 m，從縫看得到底下的花園地面＝亮綠、空的＝淺藍）→ 不挖了，店四周（花園地面在這裡是邊緣、掉到 -0.5）一律由山區地形鋪到牆邊（y 0.02，地板頂 0.03），店裡面（內縮 0.5 m）壓到 -0.3 藏在地板底下 */   /* 2026-12-01 沙洲外 42 m 以外的海底不畫（海面不透明） */   // 2026-11-11 新地塊旁邊的凹口也畫
     for (let j = 0; j < nz - 1; j++) for (let i = 0; i < nx - 1; i++) { const a = j * nx + i, b = a + 1, c = a + nx, d = c + 1; if (keep[a] | keep[b] | keep[c] | keep[d]) idx.push(a, c, b, b, c, d) }
     const geo = new THREE.BufferGeometry()
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); geo.setIndex(idx)

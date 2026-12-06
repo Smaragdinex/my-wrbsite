@@ -7,7 +7,7 @@
 // 日夜（world.js setTime）每格把燈光設成「晴天的值」，這裡在它後面乘上天氣（包住 setTime，所以不會越乘越暗）。
 import * as THREE from 'three'
 import { weatherU, ripple } from './structures.js'
-import { POOL, poolQ, STORE, CABIN } from './layout.js'
+import { POOL, poolQ, STORE, CABIN, inStoreXZ } from './layout.js'
 import { HIDES } from './east.js'
 
 const { clamp, lerp, smoothstep, randFloat: rnd } = THREE.MathUtils
@@ -133,7 +133,7 @@ export function createWeather({ scene, camera, sun, hemi, renderer, time }) {
   const flashAt = (t) => t < 0.07 ? 1 : t < 0.15 ? 0.15 : t < 0.24 ? 0.85 : t < 0.32 ? 0.3 : t < 0.38 ? 0.6 : Math.max(0, 0.6 * (1 - (t - 0.38) / 0.35))
 
   /* ---------- 每格 ---------- */
-  const inside = (p) => (p.x < STORE.X0 + 0.3 && p.x > STORE.X1 - 0.3 && Math.abs(p.z) < STORE.HZ + 0.3) ||
+  const inside = (p) => inStoreXZ(p.x, p.z, 0.3) ||
     (() => { const dx = p.x - CABIN.x, dz = p.z - CABIN.z, u = dx * Math.cos(CABIN.yaw) - dz * Math.sin(CABIN.yaw), v = dx * Math.sin(CABIN.yaw) + dz * Math.cos(CABIN.yaw); return Math.abs(u) < CABIN.W / 2 && Math.abs(v) < CABIN.D / 2 && p.y < CABIN.y + 4 })()
   let ripAcc = 0
   function tick(t, dt) {

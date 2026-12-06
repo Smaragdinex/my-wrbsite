@@ -86,7 +86,7 @@ export function createHairSpring(root, { stiff = 6, drag = 0.12, grav = 2.2 } = 
   }
 }
 
-export function createShopkeeper({ gltf, parent, colliders, bounds, home, homeYaw, inStore, inPassage, counterZone }) {
+export function createShopkeeper({ gltf, parent, colliders, bounds, home, homeYaw, inStore, inPassage, counterZone, walk = null }) {
   /* ---------- 模型、動作 ---------- */
   const root = gltf.scene
   root.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.frustumCulled = false } })
@@ -212,6 +212,7 @@ export function createShopkeeper({ gltf, parent, colliders, bounds, home, homeYa
   const obs = colliders.filter((c) => c.top > 0.5 && c.x > x0 - 1.5 && c.x < x1 + 1.5 && c.z > z0 - 1.5 && c.z < z1 + 1.5)
   for (let i = 0; i < NX; i++) for (let j = 0; j < NZ; j++) {
     const x = x0 + (i + 0.5) * CELL, z = z0 + (j + 0.5) * CELL
+    if (walk && !walk(x, z)) { solid[i + j * NX] = 1; continue }   // 2026-12-07 圓形店：外框裡、牆外面的格子不能走
     for (const c of obs) if ((x - c.x) ** 2 + (z - c.z) ** 2 < (c.r + NPC_R) ** 2) { solid[i + j * NX] = 1; break }
   }
   let avoid = null   // 重新找路時把玩家也當障礙（繞過去，不要一直等）

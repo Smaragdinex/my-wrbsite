@@ -101,7 +101,7 @@ export function createMapView({ camera, onClose }) {
       ctx.fillStyle = '#fbf6e9'; ctx.fillText(s, X, Y)
     }
     // 相機行
-    { const X = sx((STORE.X0 + STORE.X1) / 2), Y = sy(0)
+    { const X = sx(STORE.CX), Y = sy(0)
       ctx.fillStyle = '#e8b04a'; ctx.strokeStyle = '#2a2a22'; ctx.lineWidth = 2
       ctx.beginPath(); ctx.arc(X, Y, 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke()
       ctx.font = `700 ${Math.max(11, fs - 4)}px "Noto Sans TC", "PingFang TC", system-ui, sans-serif`

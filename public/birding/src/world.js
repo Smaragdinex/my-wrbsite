@@ -25,7 +25,7 @@ import { loadAnimalModels, placeAnimal, REAL_CM, gameLen, ensureModel, modelsFor
 import { BIRDS } from './birdinfo.js'
 import { foliageTime } from './fju-foliage.js'
 import { windUniforms } from './wind.js'
-import { yieldPaint, STORE, SPAWN, MTN, POOL, terrainHeight, poolQ, mtnR, insideGarden, COAST_ON, inAlpine, alpineHeight, ALP_POND, PATHS, alpineTrailDist, addCollider, pathClearAt, FIG_FORCED, EAST, wetSD , walkAt, deckAt, BURROW } from './layout.js'
+import { yieldPaint, STORE, inStoreXZ, SPAWN, MTN, POOL, terrainHeight, poolQ, mtnR, insideGarden, COAST_ON, inAlpine, alpineHeight, ALP_POND, PATHS, alpineTrailDist, addCollider, pathClearAt, FIG_FORCED, EAST, wetSD , walkAt, deckAt, BURROW } from './layout.js'
 const FOG_D0 = 0.0034   // 白天的霧（2026-11-08 拿掉溫室：0.0052→0.0034，看得到遠景）；晚上、清晨照 mistLevel 加濃（setTime）
 import { softDotTex } from './textures.js'
 import { createCloudSea } from './cloudsea.js'
@@ -682,7 +682,7 @@ export async function buildWorld(canvas, { onProgress, extraReserve = [], extraM
   // 兩片都在範圍內：各自每 4 格更新一次、錯開（一半的格完全不畫倒影）；只有一片在範圍內：照舊每 2 格。沒更新的格沿用上一張（投影矩陣跟著那張，位置還是對的）
   { const r0 = water.reflect; let fr = 0
     water.reflect = (renderer, sc, cam, scale, every) => {
-      const p = cam.position; if (p.x < STORE.X0 + 0.5 && p.x > STORE.X1 - 0.5 && Math.abs(p.z) < STORE.HZ + 0.5) return   // 人在相機行裡：牆擋住，水面看不到（出生點就在店裡）
+      const p = cam.position; if (inStoreXZ(p.x, p.z, 0.5)) return   // 人在相機行裡：牆擋住，水面看不到（出生點就在店裡）
       const wm = alpine.wetMirror, poolOn = cam.position.distanceTo(_poolC) <= 90 && cam.position.y > POOL.water + 0.05, wetOn = !!wm?.active(cam)
       if (!(poolOn && wetOn)) { r0(renderer, sc, cam, scale, every); wm?.reflect(renderer, sc, cam, scale, every); return }
       const k = fr++ % (2 * every)

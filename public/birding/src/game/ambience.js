@@ -7,7 +7,7 @@
 //   背景音樂 audio/music-ambient-nature.mp3 =「Ambient Nature」AtlasAudio（pixabay.com/music/ambient-ambient-nature-518687/，轉 128k）
 //   鳥叫環境音 audio/birds-forest.mp3 =「Birds Forest Nature」SoundReality（pixabay.com/sound-effects/…-445379/，頭尾 3 秒交叉淡化成無縫循環）
 // 音檔載到之前（或載入失敗）照舊用合成的音樂和鳥叫。
-import { STORE, distToMtn, YOSE } from '../layout.js'
+import { STORE, inStoreXZ, distToMtn, YOSE } from '../layout.js'
 
 const VOL = { off: 0, low: 0.35, mid: 0.65, high: 1 }
 // 音檔的音量（對到以前合成版的大小：中音量時溫室白天 音樂約 −45 dB、鳥叫約 −48 dB）
@@ -333,7 +333,7 @@ export function createAmbience({ getMusic, getAmb }) {
   // 每格更新：現在幾點、在店裡還是溫室、離瀑布多遠
   function tick(dt, { hour, pos, rain = 0, storm = 0 }) {
     st.hour = hour; st.rain = rain; st.storm = storm
-    const inStore = pos.x < STORE.X0 && pos.x > STORE.X1 && Math.abs(pos.z) < STORE.HZ ? 1 : pos.x < -70 && Math.abs(pos.z) < 5 ? 0.5 : 0
+    const inStore = inStoreXZ(pos.x, pos.z) ? 1 : pos.x < -70 && Math.abs(pos.z) < 5 ? 0.5 : 0
     st.store += (inStore - st.store) * Math.min(1, dt * 2)
     st.water = Math.max(0, 1 - Math.max(0, distToMtn(pos.x, pos.z) - 8) / 30)
     st.yfall = Math.max(0, 1 - Math.max(0, Math.hypot(pos.x - YOSE.fall.x, pos.z - YOSE.fall.z) - 6) / 50) ** 1.6

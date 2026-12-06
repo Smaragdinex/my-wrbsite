@@ -6,7 +6,7 @@
 import * as THREE from 'three'
 import { bladeMesh } from './flora.js'
 import { lodRegisterGrass } from './lod.js'
-import { EAST, EAST_DW, EAST_DG, wetSD, grassSD, inLagoon, walkAt, alpineHeight, alpineTrailDist, domeRho, addCollider, smoothstep as ss, ALP_SPURS, wetBoardY, wetBoardEnd, BURROW, WEST, westBarX, eastZone } from './layout.js'
+import { EAST, EAST_DW, EAST_DG, wetSD, grassSD, inLagoon, walkAt, alpineHeight, alpineTrailDist, domeRho, addCollider, smoothstep as ss, ALP_SPURS, wetBoardY, wetBoardEnd, BURROW, WEST, westBarX, eastZone, inStoreXZ } from './layout.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { fbm2, mulberry32 } from './noise.js'
 import { scatter } from './plants.js'
@@ -213,7 +213,7 @@ export function buildEast({ avoid = [], lib = null, hideKit = null, walkKit = nu
     for (let k = 0; k < 520000 && (nS < 6500 || nSam < 3800 || nD < 3200 || nR < 500); k++) {
       const x = -332 + rnd() * 282, z = -214 + rnd() * 468
       if (eastZone(x, z) !== 'westc' || !ok(x, z) || Math.hypot(x - WEST.hide[0], z - WEST.hide[1]) < 4.5) continue
-      if (x > -91 && x < -72.3 && Math.abs(z) < 9.5) continue   // 相機行裡面、門口石材地板不長草（地板到 x -73，邊緣也空出來）
+      if (inStoreXZ(x, z, 0.6) || (x > -77 && x < -72.3 && Math.abs(z) < 9.5)) continue   /* 2026-12-07 店改圓形 */   // 相機行裡面、門口石材地板不長草（地板到 x -73，邊緣也空出來）
       const y = alpineHeight(x, z), r = y - W, onBar = Math.abs(x - westBarX(z)) < 32
       const patch = fbm2(x * 0.12 + 9, z * 0.12, 3)
       if (onBar) {
