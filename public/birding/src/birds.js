@@ -571,9 +571,14 @@ function autoStraightenBill(root) {
   })
 }
 // 2026-12-06 頭身分開的貓頭鷹（tools/rig-owl-split.py：頭是 Blender 新做的旋轉體、坐在身體領口裡）
-export const SPLIT_HEAD = new Set(['woodowl-rig', 'scopsowl-rig', 'mtscops-rig', 'greatgreyowl-rig', 'grassowl-rig', 'burrowowl-rig'])
+export const SPLIT_HEAD = new Set(['woodowl-rig', 'scopsowl-rig', 'mtscops-rig', 'greatgreyowl-rig'])
+// 2026-12-06 使用者：草鴞、穴鴞切頭轉 135° 怎麼修都不對 →「不用轉頭、用一開始正常的」：原模型（脖子照常彎），頭＋脖子左右轉合計最多 45°
+const HEAD_YAW_MAX = { 'grassowl-rig': Math.PI / 4, 'burrowowl-rig': Math.PI / 4 }
 // 2026-12-06 使用者：領角鴞頭往後轉時，後腦勺轉到前面凸出胸口 → 轉頭時頭沿「臉現在朝的方向」平移。[最大位移（模型單位）, 開始角度°, 到最大的角度°]
 const SPLIT_FWD = {}   // 12-06 使用者：轉頭要跟其他貓頭鷹一樣純旋轉、坐在切口上（領角鴞的前推＋上抬已拿掉）
+// 2026-12-06 使用者在 tools/owlcheck/headtilt.html 調的「往後轉」姿勢（跟那頁同一套算法）：|轉角| 超過 start° 開始漸進、135° 到滿，
+// 頭繞頭骨（＋ph 公尺）往上抬 tilt°、沿臉方向前移 fwd 公尺、上下 lift 公尺；臉朝模型 -x（FACE 180）。有設的鳥 SPLIT_FWD 不用
+const SPLIT_POSE = {}   // 12-06 草鴞改回不切頭（HEAD_YAW_MAX）
 export function rigged(name, { straight = {} } = {}) {
   if (!GLB[name]) throw new MissingModel(name)
   const split = SPLIT_HEAD.has(name)
@@ -613,16 +618,37 @@ export function rigged(name, { straight = {} } = {}) {
     b.userData.inv = mq.clone().multiply(b.getWorldQuaternion(wq)).invert()   // 模型座標 → 骨頭本地
   }
   const _a = V(), _q = new THREE.Quaternion(), FW = SPLIT_FWD[name]; let yawAcc = 0
+  const YM = HEAD_YAW_MAX[name]; let ymAcc = 0
+  const PO = SPLIT_POSE[name], _M = new THREE.Matrix4(), _M2 = new THREE.Matrix4(), _M3 = new THREE.Matrix4(), _s = V()
+  let H0, PRi, PIV
+  if (PO && bones.head?.parent) {   // 頭骨、父骨頭靜止時在模型座標的矩陣
+    const mi = model.matrixWorld.clone().invert()
+    H0 = mi.clone().multiply(bones.head.matrixWorld); PRi = mi.clone().multiply(bones.head.parent.matrixWorld).invert(); PIV = V().setFromMatrixPosition(H0)
+  }
+  const about = (c, m) => _M3.makeTranslation(c.x, c.y, c.z).multiply(m).multiply(_M2.makeTranslation(-c.x, -c.y, -c.z))
   const _o = V(), _pq = new THREE.Quaternion()
   return {
     model, bones,
-    reset() { yawAcc = 0; for (const b of Object.values(bones)) { b.quaternion.copy(b.userData.rest); b.position.copy(b.userData.restP) } },
+    reset() { yawAcc = 0; ymAcc = 0; for (const b of Object.values(bones)) { b.quaternion.copy(b.userData.rest); b.position.copy(b.userData.restP) } },
     // 把骨頭沿著父骨頭的方向推遠（s = 0.5 → 父骨頭拉長 50%），用來伸脖子
     stretch(n, s) { if (split && (n === 'head' || n === 'neck')) return; const b = bones[n]; if (b && s) b.position.copy(b.userData.restP).multiplyScalar(1 + s) },
     turn(n, axis, angle) {
       // 頭身分開的貓頭鷹（SPLIT_HEAD）：頭只能繞垂直軸、以頭骨（在轉軸上）為支點轉；脖子的左右轉改給頭，點頭／抬頭／伸脖子都不做（交界會錯開露縫）
       if (split) { if (n === 'neck' && axis === AX.y) n = 'head'; else if (n === 'neck' || (n === 'head' && axis !== AX.y)) return }
       const b = bones[n]; if (!b || !angle) return
+      if (YM && axis === AX.y && (n === 'head' || n.startsWith('neck'))) {   // 這一幀頭＋脖子左右轉加起來不超過 ±YM
+        const nx = Math.max(-YM, Math.min(YM, ymAcc + angle)); angle = nx - ymAcc; ymAcc = nx; if (!angle) return
+      }
+      if (PO && H0 && n === 'head' && axis === AX.y) {
+        yawAcc += angle
+        const ad = Math.abs(yawAcc) * 180 / Math.PI, t = ad <= PO.start ? 0 : Math.min(1, (ad - PO.start) / (135 - PO.start)), k = Math.pow(t * t * (3 - 2 * t), PO.ease / 1.5)
+        const W = new THREE.Matrix4().copy(about(PIV, _M.makeRotationY(yawAcc)))
+        W.multiply(_M.makeTranslation(-PO.fwd * k, PO.lift * k, 0))
+        const T = V(PIV.x, PIV.y + PO.ph, PIV.z)
+        W.multiply(about(T, _M.makeRotationAxis(V(0, 0, -1), THREE.MathUtils.degToRad(PO.tilt * k)))).multiply(H0)
+        PRi.clone().multiply(W).decompose(b.position, b.quaternion, _s)
+        return
+      }
       b.quaternion.multiply(_q.setFromAxisAngle(_a.copy(axis).applyQuaternion(b.userData.inv).normalize(), angle))
       if (FW && n === 'head' && axis === AX.y && b.parent?.isBone) {
         yawAcc += angle
