@@ -1908,7 +1908,18 @@ export const storeWallHit = (x, z) => {
 // 2026-12-01 使用者「相機行裡面櫃子、花都需要碰撞」：店裡的家具照實際大小登記成長方形（store.js 擺的時候加），玩家半徑外擴
 export const storeBoxes = []
 export const addStoreBox = (x0, x1, z0, z1, top = 3) => storeBoxes.push({ x0: Math.min(x0, x1), x1: Math.max(x0, x1), z0: Math.min(z0, z1), z1: Math.max(z0, z1), top })
-const storeBoxHit = (x, z, feet) => { for (const b of storeBoxes) if (feet < b.top && x > b.x0 - PLAYER_R && x < b.x1 + PLAYER_R && z > b.z0 - PLAYER_R && z < b.z1 + PLAYER_R) return true; return false }
+// 12-07 使用者「中間大桌子那邊很多空氣牆」：轉過角度的家具以前被撐成更大的正方形外框（6×2.9 的展示台轉 35° 變 5.8×5.8）→ 有 poly（外框多邊形）就照真的形狀判斷
+const polyHit = (P, x, z, r) => {
+  let inside = false, d2 = Infinity
+  for (let i = 0, j = P.length - 1; i < P.length; j = i++) {
+    const [ax, az] = P[j], [bx, bz] = P[i]
+    if ((bz > z) !== (az > z) && x < (ax - bx) * (z - bz) / (az - bz) + bx) inside = !inside
+    const ex = bx - ax, ez = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1))), qx = ax + ex * t - x, qz = az + ez * t - z
+    d2 = Math.min(d2, qx * qx + qz * qz)
+  }
+  return inside || d2 < r * r
+}
+const storeBoxHit = (x, z, feet) => { for (const b of storeBoxes) if (feet < b.top && x > b.x0 - PLAYER_R && x < b.x1 + PLAYER_R && z > b.z0 - PLAYER_R && z < b.z1 + PLAYER_R && (!b.poly || polyHit(b.poly, x, z, PLAYER_R))) return true; return false }
 const inStore = (x, z) => (x < STORE.X0 + 0.1 && inStoreXZ(x, z, -0.45)) || (x >= STORE.X0 && x < -70 && Math.abs(z) < STORE.DOOR_W - 0.45)
 export let coastDoors = { a: 1, b: 1 }   // coast.js 每格更新   // alpine.js 每格更新：自動門開了多少（0 關、1 全開）；關著的門擋人
 // ref：拿來判斷「懸崖」的腳底高度。跳起來在空中時傳起跳點（2026-11-09：以前用空中的腳底高度，離地 0.9 公尺以上每一格都算懸崖、

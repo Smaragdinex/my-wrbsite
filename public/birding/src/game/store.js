@@ -176,8 +176,8 @@ export async function buildStore(scene, state, plantLib, { getSound = () => true
     const v = V(0, 0, 0)
     for (let i = mk.cols; i < colliders.length; i++) { const c = colliders[i]; v.set(c.x, 0, c.z).applyMatrix4(M); c.x = v.x; c.z = v.z }
     for (let i = mk.sb; i < storeBoxes.length; i++) {
-      const b = storeBoxes[i], bb = new THREE.Box3()
-      for (const x of [b.x0, b.x1]) for (const z of [b.z0, b.z1]) bb.expandByPoint(V(x, 0, z).applyMatrix4(M))
+      const b = storeBoxes[i], bb = new THREE.Box3()   // 12-07：轉過角度的框留下真的四個角（poly），外框只拿來快速排除
+      b.poly = (b.poly ?? [[b.x0, b.z0], [b.x1, b.z0], [b.x1, b.z1], [b.x0, b.z1]]).map(([x, z]) => { const p = V(x, 0, z).applyMatrix4(M); bb.expandByPoint(p); return [p.x, p.z] })
       b.x0 = bb.min.x; b.x1 = bb.max.x; b.z0 = bb.min.z; b.z1 = bb.max.z
     }
   }
@@ -978,8 +978,9 @@ export async function buildStore(scene, state, plantLib, { getSound = () => true
       const ft = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.05, 0.1), steel); ft.position.set(0, 0.875, -0.05); og.add(ft)
       g.add(og)
     }
-    for (const [x, r] of [[-2.3, 1.0], [-0.8, 1.2], [0.8, 1.2], [2.3, 1.05]]) addCollider(CX + x, 0, r, 1.1)
-    addStoreBox(CX - 3.0, CX + 3.0, -1.45, 1.45, 1.0)
+    // 12-07 空氣牆修正：玩家照檯面真的輪廓擋（poly）；圓形碰撞縮到輪廓裡面，只留給老闆找路用（以前兩端圓形超出台尖 0.3 m）
+    for (const [x, r] of [[-2.0, 0.75], [-0.7, 1.0], [0.7, 1.0], [2.0, 0.75]]) addCollider(CX + x, 0, r, 1.1)
+    addStoreBox(CX - 3.0, CX + 3.0, -1.45, 1.45, 1.0); storeBoxes[storeBoxes.length - 1].poly = base.map((p) => [CX + p.x * 1.005, p.z * 1.005])
     xform(mkI, new THREE.Matrix4().makeTranslation(CX, 0, 0).multiply(new THREE.Matrix4().makeRotationY(rad(35))).multiply(new THREE.Matrix4().makeTranslation(-CX, 0, 0)))
   }
 
