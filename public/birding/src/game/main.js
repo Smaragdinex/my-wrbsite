@@ -26,7 +26,7 @@ import { priceFor } from './scoring.js'
 import { createViewmodel } from './viewmodel.js'
 import { createUiFx } from './ui-fx.js'
 import { controlsSvg } from './controls-help.js'
-import { MENU_VIEW, terrainHeight, supportAt, ALP_TRAIL, ALP_SPURS, ALP_WALKS } from '../layout.js'
+import { MENU_VIEW, terrainHeight, supportAt, ALP_TRAIL, ALP_SPURS, ALP_WALKS, inStoreXZ } from '../layout.js'
 import { t as tr, LANG, LANGS, setLang } from '../i18n.js'
 import { summitRests } from '../summit.js'
 
@@ -364,6 +364,7 @@ function tick(dt, t) {
   world.tick(t, dt)
   store.tick(t, dt, camera, { play: !menuCam, look: !panelOpen() && player.controls.isLocked && !cam.state.raised })
   store.probe(renderer, hour, dt)   // 12-07 地板反射探針（載入後一次、換時段再拍）
+  world.setBloom?.(inStoreXZ(camera.position.x, camera.position.z, 0.5))   // 12-07 店裡燈條光暈（只在店裡）
   appraisal.tick()
   flight.tick(t, dt, { sneak: player.state.sneak })
   const sf = !panelOpen() && player.controls.isLocked && !cam.state.raised ? store.focus(camera) : null

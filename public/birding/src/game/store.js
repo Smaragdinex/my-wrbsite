@@ -222,6 +222,9 @@ export async function buildStore(scene, state, plantLib, { getSound = () => true
   const tiM = new THREE.MeshStandardMaterial({ color: 0xb6bcc1, roughness: 0.3, metalness: 0.75 })
   // 12-07 使用者：「project hall 為啥比較好看，是因為有光條嗎」→ 對：hall 的燈條 emissive 2.6（比白牆亮很多）＋地板倒影。店裡最亮的面只有 0.7，全白沒有明暗
   const ledWM = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffdcae, emissiveIntensity: 3.0, roughness: 1 })
+  // 光暈標記：發光面把 alpha 寫成 0.5，world.js 的 bloom 只抓這些像素（不用亮度門檻，白牆不會糊）
+  const glowMark = (m) => { m.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace(/}\s*$/, '\tgl_FragColor.a = 0.5;\n}') }; m.customProgramCacheKey = () => 'glowMark'; return m }
+  glowMark(ledWM)
   Object.assign(mats, { graph: graphM, graphL: graphLM, ti: tiM, ledw: ledWM })
   const bladeM = archM(0xdce0e2, 0.34, 0.65, 0)     // M14 銀色光圈葉片
   const signM = archM(0x969b9f, 0.32, 0.8, 0)       // M19 招牌立體字
@@ -1486,7 +1489,7 @@ export async function buildStore(scene, state, plantLib, { getSound = () => true
     const NOGI = /^(roof_cone|roof_layers|ext_bands|ceil_cove|portal_cove|m_glow|m_led|m_cyan|m_lav|sign_letters|floor)$/, seen = new Map(), bb = new THREE.Box3(), c = V(0, 0, 0)
     g.updateMatrixWorld(true)
     g.traverse((o) => {
-      if (!o.isMesh || o.userData.noIndoor) return; const m = o.material; if (!(arch.has(m) || m?.userData?.shell || m?.name === 'shell_white' || o.name === 'floor' || /^(tree_|e_station|portal|niche|arch_|g_bench|g_pillow|g_table|i_|f_|b_)/.test(o.name))) return
+      if (!o.isMesh || o.userData.noIndoor || o.material === ledWM) return; const m = o.material; if (!(arch.has(m) || m?.userData?.shell || m?.name === 'shell_white' || o.name === 'floor' || /^(tree_|e_station|portal|niche|arch_|g_bench|g_pillow|g_table|i_|f_|b_)/.test(o.name))) return
       indoor(m)
       if (o.name === 'floor') { m.userData.giFloor = true; return }
       if (!o.visible || o.isSkinnedMesh || Array.isArray(m) || NOGI.test(o.name) || !o.geometry?.attributes.position) return
@@ -1527,7 +1530,7 @@ export async function buildStore(scene, state, plantLib, { getSound = () => true
     const rc = new THREE.Raycaster(); rc.far = 8
     const spots = [], hM = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.0425, 0.0425, 0.02, 24, 1, true), new THREE.MeshStandardMaterial({ color: 0xf0eee9, roughness: 0.45, side: THREE.DoubleSide }), L.length)
     const iM = new THREE.InstancedMesh(new THREE.CircleGeometry(0.037, 24).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x62666a, roughness: 0.45 }), L.length)
-    const lM = new THREE.InstancedMesh(new THREE.CircleGeometry(0.02, 20).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 3.0, 2.7) }), L.length)
+    const lM = new THREE.InstancedMesh(new THREE.CircleGeometry(0.02, 20).rotateX(Math.PI / 2), glowMark(new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 3.0, 2.7) })), L.length)
     const o3 = new THREE.Object3D()
     L.forEach(([x, z, tgt, watt, deg, col], i) => {
       rc.set(V(x, 2.4, z), V(0, 1, 0)); const hit = rc.intersectObjects(cand, false).find((h) => h.point.y > 2.8); const y = hit ? hit.point.y - 0.003 : 5.85

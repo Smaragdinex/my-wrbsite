@@ -719,6 +719,33 @@ export async function buildWorld(canvas, { onProgress, extraReserve = [], extraM
     depthTest: false, depthWrite: false, toneMapped: false,
   })
   { const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), post.mat); q.frustumCulled = false; post.scene.add(q) }
+  // 2026-12-07 相機店燈條光暈（使用者：「project hall 比較好看是因為有光條嗎」→「加 bloom」）：只抓自己標記的發光面（材質把 alpha 寫成 0.5，見 store.js glowMark），
+  // 1/4 解析度取出→橫豎各模糊一次→疊回去。白牆不會糊（不是用亮度門檻）；只在店裡開（bloom.on）
+  const bloom = { on: false, k: 0, a: null, b: null, scene: new THREE.Scene(), q: null }
+  const fsv = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }'
+  bloom.pick = new THREE.ShaderMaterial({ uniforms: { t: { value: null }, px: { value: new THREE.Vector2() } }, vertexShader: fsv, depthTest: false, depthWrite: false, toneMapped: false,
+    fragmentShader: `uniform sampler2D t; uniform vec2 px; varying vec2 vUv;
+      vec3 g(vec2 o) { vec4 c = texture2D(t, vUv + o * px); return c.a < 0.8 ? c.rgb : vec3(0.0); }
+      void main() { gl_FragColor = vec4((g(vec2(-1.0)) + g(vec2(1.0, -1.0)) + g(vec2(-1.0, 1.0)) + g(vec2(1.0))) * 0.25, 1.0); }` })
+  bloom.blur = new THREE.ShaderMaterial({ uniforms: { t: { value: null }, dir: { value: new THREE.Vector2() } }, vertexShader: fsv, depthTest: false, depthWrite: false, toneMapped: false,
+    fragmentShader: `uniform sampler2D t; uniform vec2 dir; varying vec2 vUv;
+      void main() { vec3 c = texture2D(t, vUv).rgb * 0.227; float w[4]; w[0] = 0.194; w[1] = 0.122; w[2] = 0.054; w[3] = 0.016;
+        for (int i = 0; i < 4; i++) { vec2 o = dir * (float(i) + 1.0) * 1.6; c += (texture2D(t, vUv + o).rgb + texture2D(t, vUv - o).rgb) * w[i]; }
+        gl_FragColor = vec4(c, 1.0); }` })
+  bloom.q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), bloom.pick); bloom.q.frustumCulled = false; bloom.scene.add(bloom.q)
+  post.mat.uniforms.tBloom = { value: null }; post.mat.uniforms.bloomK = { value: 0 }
+  post.mat.fragmentShader = post.mat.fragmentShader.replace('uniform sampler2D tColor, tDepth;', 'uniform sampler2D tColor, tDepth, tBloom; uniform float bloomK;')
+    .replace('gl_FragColor = vec4(c0.rgb, 1.0);', 'if (bloomK > 0.0) c0.rgb += texture2D(tBloom, vUv).rgb * bloomK;\n        gl_FragColor = vec4(c0.rgb, 1.0);')
+  const runBloom = () => {
+    const w = Math.max(1, post.size.x >> 2), h = Math.max(1, post.size.y >> 2)
+    if (!bloom.a || bloom.a.width !== w || bloom.a.height !== h) { bloom.a?.dispose(); bloom.b?.dispose(); bloom.a = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType }); bloom.b = bloom.a.clone() }
+    bloom.q.material = bloom.pick; bloom.pick.uniforms.t.value = post.rt.texture; bloom.pick.uniforms.px.value.set(1 / post.size.x, 1 / post.size.y)
+    renderer.setRenderTarget(bloom.a); renderer.render(bloom.scene, post.cam)
+    bloom.q.material = bloom.blur
+    bloom.blur.uniforms.t.value = bloom.a.texture; bloom.blur.uniforms.dir.value.set(1 / w, 0); renderer.setRenderTarget(bloom.b); renderer.render(bloom.scene, post.cam)
+    bloom.blur.uniforms.t.value = bloom.b.texture; bloom.blur.uniforms.dir.value.set(0, 1 / h); renderer.setRenderTarget(bloom.a); renderer.render(bloom.scene, post.cam)
+    renderer.setRenderTarget(null)
+  }
   // 2026-11-14 FPS（CPU 分析）：每次 renderer.render 都會把整個場景（上萬個物件）的世界矩陣重算一次——主畫面、倒影各一次，佔 CPU 約 14%。
   // 改成每格在這裡算一次，renderer 自己不算（scene.matrixWorldAutoUpdate = false）；別的地方單獨畫場景（拍照、陰影）用的是這一格剛算好的
   scene.matrixWorldAutoUpdate = false
@@ -744,13 +771,15 @@ export async function buildWorld(canvas, { onProgress, extraReserve = [], extraM
     renderer.setRenderTarget(null)
     const U = post.mat.uniforms, zoom = Math.max(1, Math.tan(THREE.MathUtils.degToRad(31)) / Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)))
     U.tColor.value = post.rt.texture; U.tDepth.value = post.rt.depthTexture; U.cn.value = cam.near; U.cf.value = cam.far
+    bloom.k += ((bloom.on ? 1 : 0) - bloom.k) * 0.1; if (bloom.k < 0.01 && !bloom.on) bloom.k = 0
+    if (bloom.k > 0) { runBloom(); U.tBloom.value = bloom.a.texture } U.bloomK.value = bloom.k * 1.25
     U.f0.value = 110 * zoom; U.f1.value = 320 * zoom; U.maxR.value = 1.3 * post.size.y / 1080;   /* ChatGPT：1080p 下最多 1.0～1.5 像素 */ U.res.value.copy(post.size)
     renderer.render(post.scene, post.cam)
   }
   const groundAt = (x, z) => inAlpine(x, z) ? alpineHeight(x, z) : terrainHeight(x, z)   // 相機對焦用（camera.js aim）
   // lodSync：截圖／錄影工具（tools/record/helpers.js still）直接把鏡頭擺到某處就畫，沒跑 tick → LOD、遠處小東西剔除還停在玩家的位置（石橋的石塊會被當成太遠不畫）。畫之前先照這台鏡頭更新一次
   const lodSync = (cam = camera) => { cam.getWorldPosition(_occP); occUpdate(_occP); occObjects(scene); lodUpdate(cam, true); tinyCull(scene, cam, 0); alpine.terrainLod?.(cam) }
-  return { occ, lodStats, shadows, cumulus, get climate() { return climateNow }, groundAt, memStat, streamBirds, streamState, renderer, scene, camera, sun, hemi, birds, flora, water, clouds, tick, render, time, weather, quality, plantLib, halls, alpine, shadows, lodSync }   // plantLib：相機行的植物牆、花槽也用同一批寫實植物
+  return { setBloom: (v) => { bloom.on = !!v }, occ, lodStats, shadows, cumulus, get climate() { return climateNow }, groundAt, memStat, streamBirds, streamState, renderer, scene, camera, sun, hemi, birds, flora, water, clouds, tick, render, time, weather, quality, plantLib, halls, alpine, shadows, lodSync }   // plantLib：相機行的植物牆、花槽也用同一批寫實植物
 }
 
 /* ---------- 日夜 ---------- */
