@@ -1260,7 +1260,7 @@ export async function buildStore(scene, state, plantLib, { getSound = () => true
     bench(302); bench(326)
     const tp = PA(314, 8.5)
     if (!GAL) { const tb = new THREE.Mesh(new THREE.CylinderGeometry(0.325, 0.2, 0.48, 40), furnM); tb.position.set(tp.x, 0.24, tp.z); tb.castShadow = tb.receiveShadow = true; g.add(tb) }
-    addCollider(tp.x, tp.z, 0.35, 0.5)
+    addCollider(tp.x, tp.z, GAL ? 0.18 : 0.35, 0.5)   // 12-07 使用者「把桌子碰撞修好」：glb 沙漏邊桌桌面半徑 0.18（舊 0.35 讓桌邊外 0.55 m 就撞空氣牆）
     // 植物槽（334°、r10.7、1.5×0.65）：白色圓角槽＋溫室那批寫實植物
     const mk = mark()
     geos.panel.push(new THREE.ExtrudeGeometry(rrShape(1.5, 0.65, 0.3, 0.3, -0.75, -0.325), { depth: 0.5, bevelEnabled: false, curveSegments: 10 }).rotateX(-Math.PI / 2))
