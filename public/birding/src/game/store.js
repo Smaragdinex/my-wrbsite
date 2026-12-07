@@ -151,7 +151,7 @@ export async function buildStore(scene, state, plantLib, { getSound = () => true
   cyan.userData.lamp = [1.4, 2.4]
   const lavM = new THREE.MeshStandardMaterial({ color: 0xdfd9e9, emissive: 0xdfd9e9, emissiveIntensity: 0.7, roughness: 0.4 })   // 霧紫柔光   // 淡紫 LED
   lavM.userData.lamp = [1.4, 2.4]
-  const wallM = new THREE.MeshStandardMaterial({ color: 0xebe9e4, roughness: 0.55, metalness: 0, emissive: 0xf0eee9, emissiveIntensity: 0.05 })   // M01（外面看 M18 差不多，共用）   // 下半圈實牆
+  const wallM = new THREE.MeshStandardMaterial({ color: 0xf2efea, roughness: 0.78, metalness: 0, emissive: 0xf2efea, emissiveIntensity: 0.05 })   // v1.4 P1-03-A 主牆較粉霧   // M01（外面看 M18 差不多，共用）   // 下半圈實牆
   const champ = new THREE.MeshStandardMaterial({ color: 0xd9cbb8, roughness: 0.36, metalness: 0.8 })   // 香檳金點綴（2%）
   const geos = { champ: [], white: [], panel: [], dark: [], led: [], oak: [], walnut: [], charcoal: [], steel: [], glow: [], black: [], cyan: [], lav: [], wall: [], graph: [], graphL: [], ti: [], ledw: [] }
   const box = (k, w, h, d, x, y, z) => geos[k].push(new THREE.BoxGeometry(w, h, d).translate(x, y, z))
@@ -202,21 +202,25 @@ export async function buildStore(scene, state, plantLib, { getSound = () => true
   // Phase 3 材質（ChatGPT 給的 M01～M20：顏色／粗糙度／金屬度／自發光），相近的共用
   const ceilM = archM(0xf0eee9, 0.48, 0, 0.09)       // M03 天花板環（Phase 3.1：.09／.48；頂點色＝燈槽旁的烘焙漸層）
   ceilM.vertexColors = true; ceilM.userData.glowGrad = true
-  const furnM = archM(0xf5f3ef, 0.48, 0, 0.04)      // M02 曲面展示龕、拱門、長椅框
+  const furnM = archM(0xf6f3ee, 0.56, 0, 0.04)   // v1.4 P1-03-B 龕口框 satin white      // M02 曲面展示龕、拱門、長椅框
   const recM = archM(0xe5e3df, 0.65, 0, 0.02)       // M10 背板、凹槽
   // Phase 3.1 台面貼圖：中間一圈暖白光暈（emissiveMap）＋器材底下的接觸陰影（map），不另外放透明片
   const topTex = (gx, gy, cs) => [canvasTex(512, 512, (x, w, h) => { x.fillStyle = '#ffffff'; x.fillRect(0, 0, w, h); x.filter = `blur(${cs[2]}px)`; x.fillStyle = 'rgba(70,64,56,0.3)'; x.beginPath(); x.ellipse(w / 2, h / 2, cs[0], cs[1], 0, 0, 7); x.fill(); x.filter = 'none' }),
     canvasTex(512, 512, (x, w, h) => { x.fillStyle = '#6e6e6e'; x.fillRect(0, 0, w, h); const gr = x.createRadialGradient(0, 0, 0, 0, 0, 1); gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.55, '#c8c8c8'); gr.addColorStop(1, '#6e6e6e'); x.save(); x.translate(w / 2, h / 2); x.scale(gx, gy); x.fillStyle = gr; x.beginPath(); x.arc(0, 0, 1, 0, 7); x.fill(); x.restore() })]
   const [stMap, stEm] = topTex(119, 196, [60, 70, 15]), [hrMap, hrEm] = topTex(230, 240, [90, 150, 12])
-  const stopM = new THREE.MeshStandardMaterial({ color: 0xefede8, map: stMap, roughness: 0.26, emissive: 0xfff4e4, emissiveMap: stEm, emissiveIntensity: 0.25 })   // 一般展示台（光暈直徑 0.65）
+  const stopM = new THREE.MeshStandardMaterial({ color: 0xf6f2ec, map: stMap, roughness: 0.32, emissive: 0xfff4e4, emissiveMap: stEm, emissiveIntensity: 0.25 })   // 一般展示台（光暈直徑 0.65）
   const heroTopM = new THREE.MeshStandardMaterial({ color: 0xfaf9f6, map: hrMap, roughness: 0.26, emissive: 0xfff1da, emissiveMap: hrEm, emissiveIntensity: 0.35 })   // 主角台（1.35×0.80）
-  const islandM = archM(0xedeae5, 0.32, 0, 0.03)    // M04 中央島主體
-  const topM = archM(0xfaf9f6, 0.26, 0, 0.04)       // M05 展示桌面
-  const counterM = archM(0xf0eee9, 0.38, 0, 0.04)   // M09 接待櫃台
+  const islandM = archM(0xf0ece5, 0.48, 0, 0.03)    // M04 中央島主體（v1.4 P1-03-C：上表面／側板／下帶分三階）
+  const islandLowM = archM(0xe6e0d7, 0.56, 0, 0.03)   // 中央島珍珠帶以下
+  const topM = archM(0xf7f4ee, 0.34, 0, 0.04)       // M05 展示桌面
+  const counterM = archM(0xf1ece5, 0.46, 0, 0.04)   // M09 接待櫃台
   const benchM = archM(0xe6e1da, 0.88, 0, 0.02)     // M16 座椅布料
   // v1.3（12-07 使用者「我感覺少了什麼」→ ChatGPT：全店同一種白、沒有材質對比）：暖灰礦物石材（龕背板）、光學石墨（商品墊）、緞面鈦（飾條）
   const grainT = (base, amp, px) => { const t = canvasTex(512, 512, (x, w, h) => { const im = x.createImageData(w, h), d = im.data, [r0, g0, b0] = [1, 3, 5].map((i) => parseInt(base.slice(i, i + 2), 16)); for (let i = 0; i < w * h; i++) { const j = i % w, k = (i / w) | 0, lo = Math.sin(j * 0.019 + Math.sin(k * 0.011) * 3) * Math.cos(k * 0.017) * 0.5, n = (Math.random() - 0.5) * 2 * (px ? 1 : 0.4) + lo; const f = 1 + amp * n; d[i * 4] = r0 * f; d[i * 4 + 1] = g0 * f; d[i * 4 + 2] = b0 * f; d[i * 4 + 3] = 255 } x.putImageData(im, 0, 0) }); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t }
   const stoneM = archM(0xffffff, 0.68, 0, 0.02); stoneM.map = grainT('#d9d3ca', 0.03, true); stoneM.emissive.setHex(0xd9d3ca)
+  // v1.4 P1-02 展示主次：中央島主角區石材 inlay、N1／N2 hero 背板（比龕背深半階）
+  const inlayM = archM(0xffffff, 0.44, 0, 0.02); inlayM.map = grainT('#cfc7bc', 0.035, true); inlayM.emissive.setHex(0xcfc7bc)
+  const heroBackM = archM(0xffffff, 0.46, 0, 0.02); heroBackM.map = grainT('#cdc6bc', 0.035, true); heroBackM.emissive.setHex(0xcdc6bc)
   const graphM = new THREE.MeshStandardMaterial({ color: 0x555b61, roughness: 0.42, metalness: 0.15 })   // 鏡頭墊
   const graphLM = new THREE.MeshStandardMaterial({ color: 0xc5c9cd, roughness: 0.42, metalness: 0.15 })  // 黑機身用淺墊（不然黑機身融進深色底座）
   const tiM = new THREE.MeshStandardMaterial({ color: 0xb6bcc1, roughness: 0.3, metalness: 0.75 })
@@ -962,9 +966,14 @@ export async function buildStore(scene, state, plantLib, { getSound = () => true
     loft([() => [0.022, 0.81, 0.06], () => [0.036, 0.81, 0.06]], ledWM, 'led_island')   // v1.3：凹槽裡一圈暖光燈條，島像浮在地上
     const K = 6, lower = [], upper = []
     for (let k = 0; k <= K; k++) { lower.push((i) => { const y = 0.06 + (yb(i) - 0.06) * k / K; return [y, sAt(y), 0] }); upper.push((i) => { const y = yt(i) + (TOP - yt(i)) * k / K; return [y, sAt(y), 0] }) }
-    loft(lower, islandM, 'i_body'); loft(upper, islandM, 'i_body')
+    loft(lower, islandLowM, 'i_body'); loft(upper, islandM, 'i_body')
     loft([(i) => [yb(i), sAt(yb(i)), 0], (i) => [yb(i), sAt(yb(i)), bd(i)], (i) => [bc(i), sAt(bc(i)), bd(i) + 0.004], (i) => [yt(i), sAt(yt(i)), bd(i)], (i) => [yt(i), sAt(yt(i)), 0]], pearlM, 'i_band')
     loft([() => [TOP, 1.0, 0.012], () => [TOP + 0.006, 1.0, 0], () => [0.845, 1.0, 0], () => [0.85, 1.0, 0.008]], topM, 'i_top', true)   // 45 mm 檯面
+    {   // v1.4 P1-02-A 主角區 inlay：2.20×1.12、圓角 0.12 暖灰石材，平貼檯面（主角台坐在上面）
+      const ig = new THREE.ShapeGeometry(rrShape(2.2, 1.12, 0.12, 0.12, -1.1, -0.56), 12).rotateX(-Math.PI / 2)
+      const uv = ig.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 0.6, uv.getY(i) * 0.6)
+      const ms = solid(ig.translate(CX, 0.8515, 0), inlayM, 'i_inlay'); ms.castShadow = false
+    }
     // 主角台 1.5×0.85、頂 1.08；上面再一個 0.1 的小座，600mm 放大 2 倍
     const plat = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.71, 0.23, 72).scale(1, 1, 0.85 / 1.5), [topM, heroTopM, topM]); plat.position.set(CX, 0.965, 0); plat.castShadow = plat.receiveShadow = true; g.add(plat)
     {   // v1.3 ChatGPT P0-02C：旗艦台＝上層緞面鈦（#BFC5CA）＋4 mm 鈦分隔環＋近鏡頭刻字 OPTICAL SERIES / 600
@@ -1241,13 +1250,29 @@ export async function buildStore(scene, state, plantLib, { getSound = () => true
   const shelves = (w, d, rows) => rows.forEach((row, j) => {
     const y = [0.65, 1.2, 1.75][j]
     geos.oak.push(new THREE.BoxGeometry(w - 0.1, 0.045, 0.34).translate(0, y - 0.0225, -d + 0.18))
-    row.forEach(([id, kind], i) => { const xx = (i - (row.length - 1) / 2) * (w - 0.5) / Math.max(1, row.length - 1)
+    row.forEach(([id, kind, hero], i) => { const xx = (i - (row.length - 1) / 2) * (w - 0.5) / Math.max(1, row.length - 1)
+      if (hero) heroBay(kind, xx, y, d)
       if (kind === 'box') { pack(0.16, 0.13, 0.12, xx - 0.06, y, -d + 0.2, 0.25); pack(0.12, 0.09, 0.1, xx + 0.11, y, -d + 0.22, -0.2); pack(0.14, 0.06, 0.11, xx - 0.05, y + 0.13, -d + 0.2, 0.5); return }   // 高級包裝盒一疊
       const m = showModel(id)
-      if (kind === 'lens') { m.rotation.x = Math.PI / 2; m.position.set(xx, y + 0.025, -d + 0.2) } else { m.rotation.y = 0.35; m.position.set(xx, y + 0.1, -d + 0.2) } g.add(m) })
+      const up = hero ? 0.022 : 0
+      if (kind === 'lens') { m.rotation.x = Math.PI / 2; m.position.set(xx, y + 0.025 + up, -d + 0.2) } else { m.rotation.y = 0.35; m.position.set(xx, y + 0.1 + up, -d + 0.2) } g.add(m) })
   })
-  niche(156, 3.0, 0.42, 2.65, 0.2, () => shelves(3.0, 0.42, [[['b1', 'body'], ['b2', 'body'], ['b3', 'body'], ['b1', 'body']], [['b2', 'body'], ['b3', 'body'], ['b1', 'body']], [['b3', 'body'], ['box', 'box'], ['b2', 'body']]]))   // v1.3：9～12 件   // N1 西北：機身
-  niche(204, 3.2, 0.45, 2.65, 0.2, () => shelves(3.2, 0.45, [[['l1', 'lens'], ['l2', 'lens'], ['l3', 'lens'], ['l4', 'lens']], [['l4', 'lens'], ['box', 'box'], ['l2', 'lens'], ['l3', 'lens']], [['l5', 'lens'], ['l1', 'lens']]]))   // v1.3：8～10 件   // N2 西南：鏡頭
+  // v1.4 P1-02-E/F（ChatGPT）：N1／N2 中層中央 hero 位＝深半階石材背板＋商品墊（鈦邊）＋上層板底 42 cm 短燈帶＋55° 小標示牌
+  const heroBay = (kind, x, y, d) => {
+    const lens = kind === 'lens', bw = lens ? 0.72 : 0.62, bh = lens ? 0.5 : 0.46
+    const bk = new THREE.Mesh(new THREE.ExtrudeGeometry(rrShape(bw, bh, 0.028, 0.028, x - bw / 2, y), { depth: 0.012, bevelEnabled: false, curveSegments: 6 }), heroBackM); bk.name = 'niche_hero'; bk.userData.keepVis = true; bk.position.z = -d + 0.018; bk.receiveShadow = true;   // keepVis：不算遠距離小物（被藏起來就匯不出去烘 GI）
+    g.add(bk)
+    const [pw, pd] = lens ? [0.3, 0.18] : [0.24, 0.24], pz = -d + 0.2
+    const flat = (w2, d2, r, h, y0) => new THREE.ExtrudeGeometry(rrShape(w2, d2, r, r, -w2 / 2, -d2 / 2), { depth: h, bevelEnabled: false, curveSegments: 6 }).rotateX(-Math.PI / 2).translate(x, y0, pz)
+    geos.ti.push(flat(pw + 0.004, pd + 0.004, 0.018, 0.006, y)); geos[lens ? 'graphL' : 'graph'].push(flat(pw, pd, 0.016, 0.016, y + 0.006))
+    geos.ledw.push(new THREE.BoxGeometry(0.42, 0.008, 0.008).translate(x, 1.75 - 0.045 - 0.004, -d + 0.33))
+    const t = canvasTex(256, 96, (c, w, h) => { c.fillStyle = '#f4f1ea'; c.fillRect(0, 0, w, h); c.fillStyle = '#5e6469'; c.font = '600 26px "Helvetica Neue", Arial, sans-serif'; c.letterSpacing = '3px'; c.fillText(lens ? 'HERO OPTIC' : 'FLAGSHIP BODY', 18, 42); c.fillStyle = '#8a8f94'; c.font = '18px "Helvetica Neue", Arial, sans-serif'; c.letterSpacing = '2px'; c.fillText(lens ? 'PRECISION SERIES' : 'EDITOR\u2019S PICK', 18, 74) })
+    const cg = new THREE.Group(); cg.position.set(x + (lens ? -0.36 : 0.3), y, -d + 0.3); cg.rotation.x = -rad(35); g.add(cg)
+    const fr = new THREE.Mesh(new THREE.BoxGeometry(0.188, 0.076, 0.006), tiM); fr.position.y = 0.04; cg.add(fr)
+    const cf = new THREE.Mesh(new THREE.PlaneGeometry(0.18, 0.068), new THREE.MeshStandardMaterial({ map: t, roughness: 0.62 })); cf.name = 'sign_hero'; cf.position.set(0, 0.04, 0.0035); cg.add(cf)
+  }
+  niche(156, 3.0, 0.42, 2.65, 0.2, () => shelves(3.0, 0.42, [[['b1', 'body'], ['b2', 'body'], ['b3', 'body'], ['b1', 'body']], [['b2', 'body'], ['b3', 'body', 1], ['b1', 'body']], [['b3', 'body'], ['box', 'box'], ['b2', 'body']]]))   // v1.3：9～12 件   // N1 西北：機身
+  niche(204, 3.2, 0.45, 2.65, 0.2, () => shelves(3.2, 0.45, [[['l1', 'lens'], ['l2', 'lens'], ['l3', 'lens'], ['l4', 'lens']], [['l4', 'lens'], ['l2', 'lens', 1], ['l3', 'lens']], [['l5', 'lens'], ['box', 'box'], ['l1', 'lens']]]))   // v1.3：8～10 件   // N2 西南：鏡頭
   niche(38, 3.6, 0.28, 2.6, 0.45)   // N4 東北：大螢幕（螢幕本身在上面）
   niche(314, 3.8, 0.25, 2.55, 0.35, () => {   // N5 東南：攝影藝廊（Phase 3.1：三幅 1.05×0.75、中心 1.65、間距 0.15、15 mm 銀灰框）
     const frM = new THREE.MeshStandardMaterial({ color: 0xc8cccf, roughness: 0.4, metalness: 0.5 })
@@ -1408,7 +1433,7 @@ export async function buildStore(scene, state, plantLib, { getSound = () => true
     const set = (m, hex) => { m.color.setHex(hex); if (m.emissive) { m.emissive.setHex(0); m.emissiveIntensity = 0 } m.roughness = 0.65; m.metalness = 0; m.map = null; m.needsUpdate = true }
     ;[panel, wallM, roofM].forEach((m) => set(m, 0xeeece7)); [ceilM, featherM].forEach((m) => set(m, 0xdedcd7))
     featherM.vertexColors = false
-    ;[oak, walnut, charcoal, furnM, white, steel, islandM, topM, counterM, benchM, champ, stopM, heroTopM].forEach((m) => set(m, 0xf7f6f2)); stopM.emissiveMap = heroTopM.emissiveMap = null; [recM, cyan, lavM, glow, lineM, pearlM, bladeM, signM, dark].forEach((m) => set(m, 0xbfc0c1))
+    ;[oak, walnut, charcoal, furnM, white, steel, islandM, islandLowM, inlayM, heroBackM, topM, counterM, benchM, champ, stopM, heroTopM].forEach((m) => set(m, 0xf7f6f2)); stopM.emissiveMap = heroTopM.emissiveMap = null; [recM, cyan, lavM, glow, lineM, pearlM, bladeM, signM, dark].forEach((m) => set(m, 0xbfc0c1))
     g.traverse((o) => { if (o.isMesh && o.material?.name === 'shell_white') set(o.material, 0xeeece7) })
   }
   /* ---------- 合併、燈 ---------- */
@@ -1484,7 +1509,7 @@ export async function buildStore(scene, state, plantLib, { getSound = () => true
   }
   const _pw = V(0, 0, 0)
   {   // 建築材質（不含器材模型，那些跟手上的相機共用）換掉草綠半球光
-    const arch = new Set([...Object.values(mats), roofM, heroTopM, ceilM, furnM, recM, islandM, topM, counterM, benchM, bladeM, featherM, lineM, pearlM])
+    const arch = new Set([...Object.values(mats), islandLowM, inlayM, heroBackM, roofM, heroTopM, ceilM, furnM, recM, islandM, topM, counterM, benchM, bladeM, featherM, lineM, pearlM])
     await giP
     const NOGI = /^(roof_cone|roof_layers|ext_bands|ceil_cove|portal_cove|m_glow|m_led|m_cyan|m_lav|sign_letters|floor)$/, seen = new Map(), bb = new THREE.Box3(), c = V(0, 0, 0)
     g.updateMatrixWorld(true)
@@ -1505,7 +1530,7 @@ export async function buildStore(scene, state, plantLib, { getSound = () => true
         const n = o.geometry.attributes.position.count, d = o.userData.giKey && GI.meshes.get(o.userData.giKey), b = new Uint8Array(n * 3), sArr = new Uint8Array(n * 3)
         if (d && d.b.length === n * 3) {
           b.set(d.b); sArr.set(d.s); const p = o.geometry.attributes.position
-          const isl = o.material === islandM || o.material === recM || o.material === pearlM
+          const isl = o.material === islandM || o.material === islandLowM || o.material === recM || o.material === pearlM
           for (let i = 0; i < n; i++) { w.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld)
             if (isl && w.y < 0.35 && Math.hypot(w.x - CX, w.z) < 4) { const f = 0.04 * (1 - w.y / 0.35); for (let j = 0; j < 3; j++) { const v = (b[i * 3 + j] / 255) ** 2 * GI.sb + f; b[i * 3 + j] = Math.round(Math.sqrt(Math.min(1, v / GI.sb)) * 255) } }   // 12-07 P1-03 夜間島底補光
             if (Math.hypot(w.x - CX, w.z) > R - 0.03 || w.x > X0 - 0.02 || w.z > NWZ - 0.02 || w.y > 7.0) for (let j = 0; j < 3; j++) b[i * 3 + j] = sArr[i * 3 + j] = 0 }
@@ -1523,6 +1548,9 @@ export async function buildStore(scene, state, plantLib, { getSound = () => true
     for (const it of items.filter((q) => q.kind)) { const p = it.pos, k = 0.55 / Math.hypot(p.x - CX, p.z); L.push([p.x - (p.x - CX) * k, p.z - p.z * k, V(p.x, 0.96, p.z), 100, 18, W]) }
     for (const dx of [-3, -1.5, 0, 1.5, 3]) L.push([CX + dx, 7.8, V(CX + dx * 1.05, 1.35, 9.4), 90, 24, W])
     for (const a of [314 - 5.8, 314, 314 + 5.8]) { const p = PA(a, 11.55, 1.65); L.push([CX + 9.2 * Math.cos(rad(a)), 9.2 * Math.sin(rad(a)), p, 32, 30, W]) }
+    const HW = [1, 0.878, 0.737]   // v1.4 P1-02-C 主角台兩盞 #FFE0BC 32°（θ 20°／50°、r 2.8）；P1-02-E/F N1／N2 hero 位各一盞 #FFE1BE 26°
+    for (const a of [20, 50]) L.push([CX + 2.8 * Math.cos(rad(a)), 2.8 * Math.sin(rad(a)), V(CX, 1.08, 0), 45, 32, HW])
+    for (const a of [156, 204]) { const p = PA(a, 10.9); L.push([p.x, p.z, PA(a, 11.66, 1.32), 70, 26, [1, 0.882, 0.745]]) }
     for (const [a, r] of [[299, 9.3], [309, 10.0]]) L.push([CX + r * Math.cos(rad(a)), r * Math.sin(rad(a)), PA(304, 10.6, 2.6), 50, 35, WW])
     // 天花板高度：往上打射線找店的天花板（不算櫻花、透明玻璃、花葉卡）
     g.updateMatrixWorld(true)
@@ -1696,7 +1724,7 @@ export async function buildStore(scene, state, plantLib, { getSound = () => true
   // 店的直接子物件裡，外框小於 0.8 m 的（相機、鏡頭、價格條、小盒子…）離店 40 m 以外不畫；建築本身照舊 150 m
   const detail = []
   { const bb = new THREE.Box3(), sp = new THREE.Sphere(); g.updateMatrixWorld(true)
-    for (const c of g.children) { if (c === keeper.model) continue; bb.setFromObject(c); if (bb.isEmpty()) continue; bb.getBoundingSphere(sp); if (sp.radius < 0.8) { detail.push(c); c.userData.noMerge = true } } }   // noMerge：batch.js 不合（照距離切換顯示）
+    for (const c of g.children) { if (c === keeper.model || c.userData.keepVis) continue; bb.setFromObject(c); if (bb.isEmpty()) continue; bb.getBoundingSphere(sp); if (sp.radius < 0.8) { detail.push(c); c.userData.noMerge = true } } }   // noMerge：batch.js 不合（照距離切換顯示）
   let detailOn = true
   const tick0 = tick
   function tickD(t, dt, cam, opt) {
