@@ -593,7 +593,7 @@ export async function buildStore(scene, state, plantLib, { getSound = () => true
     const POT = [['calathea_a', 1.3], ['anthurium_a', 1.25], ['brom', 1.35], ['fern2_b', 1.0], ['calathea_b', 1.6], ['anthurium_b', 1.45]]
     const lists = POT.map(() => [])
     const soil = new THREE.MeshStandardMaterial({ color: 0x2e241b, roughness: 1 })
-    for (const [x0, x1] of WALL2 ? [[X0 - 0.6, -79.2]] : [[X0 - 0.6, -79.2], [-84.4, X1 + 0.6]]) {   // v2.1：西段花槽（238～260°）讓給鏡頭牆櫃
+    for (const [x0, x1] of WALL2 ? [] : [[X0 - 0.6, -79.2], [-84.4, X1 + 0.6]]) {   // v2.1：西段花槽（238～260°）讓給鏡頭牆櫃
       box('panel', x0 - x1, 0.55, 0.7, (x0 + x1) / 2, 0.275, -HZ + 0.5)
       addStoreBox(x1, x0, -HZ + 0.15, -HZ + 0.85)   // 花槽（植物往外長一點）
       const sm = new THREE.Mesh(new THREE.BoxGeometry(x0 - x1 - 0.08, 0.02, 0.62), soil); sm.position.set((x0 + x1) / 2, 0.545, -HZ + 0.5); sm.receiveShadow = true; g.add(sm)
@@ -1536,13 +1536,19 @@ export async function buildStore(scene, state, plantLib, { getSound = () => true
   const GAL = (await galP)?.scene ?? null
   if (GAL) {
     GAL.position.set(CX, 0, 0)
-    let blosM = null
+    let blosM = null, leatherM = null
+    const mkLeather = () => {   // 奶油色皮革：細皮紋 bump＋低光澤清漆（參考圖那種米白皮沙發）
+      const bt = canvasTex(512, 512, (x, w, h) => { const im = x.createImageData(w, h), d = im.data; for (let i = 0; i < w * h; i++) { const j = i % w, k = (i / w) | 0, v = 128 + 70 * (Math.random() - 0.5) * 0.6 + 40 * Math.sin(j * 0.35 + Math.sin(k * 0.21) * 2.5) * Math.cos(k * 0.29 + Math.sin(j * 0.17) * 2) * 0.5; d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = v; d[i * 4 + 3] = 255 } x.putImageData(im, 0, 0) })
+      bt.colorSpace = THREE.NoColorSpace; bt.wrapS = bt.wrapT = THREE.RepeatWrapping; bt.repeat.set(3, 3)
+      return new THREE.MeshPhysicalMaterial({ color: 0xe2d4c0, roughness: 0.42, metalness: 0, bumpMap: bt, bumpScale: 0.35, clearcoat: 0.35, clearcoatRoughness: 0.4, envMapIntensity: 0.5, sheen: 0 })
+    }
     GAL.traverse((o) => {
       if (!o.isMesh) return
       o.castShadow = !/^(tree_soil|tree_leaves)$/.test(o.name); o.receiveShadow = true
       const m = o.material
       if (/^tree_(blossom|cards|leaves)$/.test(o.name)) { blosM ??= new THREE.MeshStandardMaterial({ map: m.map, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.55, envMapIntensity: 0.5, color: 0xfff2f5, emissive: 0xffffff, emissiveMap: m.map, emissiveIntensity: 0.1 })   /* 花瓣薄、透光：emissive 補背光那面 */; o.material = blosM; o.userData.noIndoor = true }   // 花葉不走室內 GI shader（共用 GI 材質時花瓣會整片變暗）
       if (HYB && /^g_bench_base/.test(o.name)) { o.material = new THREE.MeshStandardMaterial({ color: 0xc8b89e, roughness: 0.3, metalness: 0.85, side: THREE.DoubleSide }); o.userData.noIndoor = true }   // v2.0 P0-07：沙發底座改香檳金
+      if (WALL2 && /^sofa_fabric/.test(m.name)) { leatherM ??= mkLeather(); o.material = leatherM; return }   // 12-08 使用者參考圖：沙發改皮革
       if (/^sofa_fabric/.test(m.name) || /^sofa_pillow/.test(m.name)) { m.sheenColor?.setHex(0xe6ded4); m.envMapIntensity = 0.3; m.color.setScalar(0.8) }   // v1.4 Mushroom Greige：沙發在店裡受光比牆多，不壓的話顏色一樣白（量過：坐墊比牆亮 25%）
     })
     g.add(GAL)
@@ -1583,7 +1589,8 @@ export async function buildStore(scene, state, plantLib, { getSound = () => true
     const tp = PA(314, 8.5)
     if (!GAL) { const tb = new THREE.Mesh(new THREE.CylinderGeometry(0.325, 0.2, 0.48, 40), furnM); tb.position.set(tp.x, 0.24, tp.z); tb.castShadow = tb.receiveShadow = true; g.add(tb) }
     addCollider(tp.x, tp.z, GAL ? 0.18 : 0.35, 0.5)   // 12-07 使用者「把桌子碰撞修好」：glb 沙漏邊桌桌面半徑 0.18（舊 0.35 讓桌邊外 0.55 m 就撞空氣牆）
-    // 植物槽（334°、r10.7、1.5×0.65）：白色圓角槽＋溫室那批寫實植物
+    // 植物槽（334°、r10.7、1.5×0.65）：白色圓角槽＋溫室那批寫實植物（12-08 使用者「沙發區移除盆栽」→ WALL2 不建）
+    if (!WALL2) {
     const mk = mark()
     geos.panel.push(new THREE.ExtrudeGeometry(rrShape(1.5, 0.65, 0.3, 0.3, -0.75, -0.325), { depth: 0.5, bevelEnabled: false, curveSegments: 10 }).rotateX(-Math.PI / 2))
     const soil2 = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.02, 0.48), new THREE.MeshStandardMaterial({ color: 0x2e241b, roughness: 1 })); soil2.position.y = 0.5; g.add(soil2)
@@ -1593,6 +1600,7 @@ export async function buildStore(scene, state, plantLib, { getSound = () => true
     const pl = [['anthurium_a', 1.2], ['fern2_b', 1.0], ['calathea_b', 1.4]].map(([n, sc], i) => { const o = V((i - 1) * 0.45, 0, (i % 2 ? 0.1 : -0.1)).applyMatrix4(tgt); return [n, [{ p: V(pp.x + o.x, 0.5, pp.z + o.z), q: rq(0, i * 2.1), s: V(sc, sc, sc), c: tint(1.05) }]] })
     pl.forEach(([n, l]) => real(n, l))
     addCollider(pp.x, pp.z, 0.75, 1)
+    }
   }
   /* ---------- Phase 2.1 Zone E：兩座互動站（32°／47°、r 8.1）：焦段比較、快門比較 ---------- */
   {
