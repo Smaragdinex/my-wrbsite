@@ -274,6 +274,7 @@ export async function buildStore(scene, state, plantLib, { getSound = () => true
   })()
   const HEMI_SRC = 'irradiance += getHemisphereLightIrradiance( hemisphereLights[ i ], geometryNormal );'
   const HEMI_NEU = 'irradiance += vec3( dot( mix( hemisphereLights[ i ].groundColor, hemisphereLights[ i ].skyColor, 0.5 * dot( geometryNormal, hemisphereLights[ i ].direction ) + 0.5 ), vec3( 0.299, 0.587, 0.114 ) ) ) * vec3( 1.02, 1.0, 0.95 );'
+  const SCULPT_FILL = +(new URLSearchParams(location.search).get('sfill') ?? 0.5)   // 雕塑夜間補光（室內燈取代太陽／天光；實測對齊白天亮度）
   const indoor = (m) => {
     if (!m || m.userData.indoor || !(m.isMeshStandardMaterial)) return
     m.userData.indoor = true
@@ -282,9 +283,10 @@ export async function buildStore(scene, state, plantLib, { getSound = () => true
       sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace(HEMI_SRC, HEMI_NEU))
       // Phase 3.2 Blender 烘焙的間接光（store-gi.bin）：底層＝燈槽／發光面全部＋店內燈的間接光；日光層＝11:00 天光＋太陽的間接光，乘上現在天空亮度
       const day = `float giDay = 0.0;\n#if NUM_HEMI_LIGHTS > 0\ngiDay = clamp( dot( hemisphereLights[ 0 ].skyColor, vec3( 0.299, 0.587, 0.114 ) ) / ${GI.sky.toFixed(4)}, 0.0, 1.3 );\n#endif\n`
+      const day2 = m.userData.giConst ? `${day}float giNight = 1.0 - clamp( giDay, 0.0, 1.0 ); giDay = 1.0;\nirradiance += vec3( 1.0, 0.93, 0.84 ) * giNight * ${SCULPT_FILL.toFixed(3)};\n` : day   // 雕塑：室內燈整晚都開著，間接光不跟日光變暗
       if (m.userData.gi && GI.ok) {
         sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 giB;\nattribute vec3 giS;\nvarying vec3 vGIB;\nvarying vec3 vGIS;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGIB = giB; vGIS = giS;')
-        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vGIB;\nvarying vec3 vGIS;').replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>\n${day}irradiance += ( vGIB * vGIB * ${GI.sb.toFixed(5)} + vGIS * vGIS * ${GI.ss.toFixed(5)} * giDay ) * ${(Math.PI * GI.k).toFixed(4)};`)
+        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vGIB;\nvarying vec3 vGIS;').replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>\n${day2}irradiance += ( vGIB * vGIB * ${GI.sb.toFixed(5)} + vGIS * vGIS * ${GI.ss.toFixed(5)} * giDay ) * ${(Math.PI * GI.k).toFixed(4)};`)
       }
       if (m.userData.giFloor && GI.ok) {
         sh.uniforms.giTB = { value: GI.floorB }; sh.uniforms.giTS = { value: GI.floorS }
@@ -292,7 +294,7 @@ export async function buildStore(scene, state, plantLib, { getSound = () => true
       }
       if (gg) sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n#ifdef USE_COLOR\ntotalEmissiveRadiance *= mix( 0.6, 2.6, clamp( ( vColor.r - 0.86 ) / 0.14, 0.0, 1.0 ) );\n#endif')   // 燈槽旁 0.2～0.35 m 自己亮一點（假的反射光）
     }
-    m.customProgramCacheKey = () => 'store-indoor' + (gg ? '-gg' : '') + (m.userData.gi && GI.ok ? '-gi' : '') + (m.userData.giFloor && GI.ok ? '-gf' : '')
+    m.customProgramCacheKey = () => 'store-indoor' + (m.userData.giConst ? '-gc' : '') + (gg ? '-gg' : '') + (m.userData.gi && GI.ok ? '-gi' : '') + (m.userData.giFloor && GI.ok ? '-gf' : '')
     if (m.envMapIntensity === 1 && m.metalness < 0.5) m.envMapIntensity = 0.45   // 建築白 0.35～0.55
   }
   const rad = THREE.MathUtils.degToRad
@@ -1130,7 +1132,7 @@ export async function buildStore(scene, state, plantLib, { getSound = () => true
     }
     // 雕塑本體（Tripo → Blender 整理，models/store-hybrid.glb，以店圓心為原點、已經縮放轉好）
     const H = (await hybP)?.scene
-    if (H) { H.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.userData.probeHide = true; o.name = 'h_sculpt' } }); H.position.x += CX   /* 名字 h_sculpt → 走室內 GI（烘焙），不然夜裡全黑 */; H.name = 'h_sculpt'; H.userData.noGrid = false; g.add(H) }
+    if (H) { H.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.userData.probeHide = true; o.name = 'h_sculpt'; o.material.userData.giConst = true } }); H.position.x += CX   /* 名字 h_sculpt → 走室內 GI（烘焙），不然夜裡全黑 */; H.name = 'h_sculpt'; H.userData.noGrid = false; g.add(H) }
     addCollider(CX, 0, 2.75, 1.0)
   }
 
