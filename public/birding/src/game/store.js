@@ -1289,7 +1289,7 @@ export async function buildStore(scene, state, plantLib, { getSound = () => true
       o.castShadow = !/^(tree_soil|tree_leaves)$/.test(o.name); o.receiveShadow = true
       const m = o.material
       if (/^tree_(blossom|cards|leaves)$/.test(o.name)) { blosM ??= new THREE.MeshStandardMaterial({ map: m.map, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.55, envMapIntensity: 0.5, color: 0xfff2f5, emissive: 0xffffff, emissiveMap: m.map, emissiveIntensity: 0.1 })   /* 花瓣薄、透光：emissive 補背光那面 */; o.material = blosM; o.userData.noIndoor = true }   // 花葉不走室內 GI shader（共用 GI 材質時花瓣會整片變暗）
-      if (m.name === 'sofa_fabric' || /^sofa_pillow/.test(m.name)) { m.sheenColor?.setHex(0xffffff); m.envMapIntensity = 0.3 }
+      if (/^sofa_fabric/.test(m.name) || /^sofa_pillow/.test(m.name)) { m.sheenColor?.setHex(0xe6ded4); m.envMapIntensity = 0.3; m.color.setScalar(0.8) }   // v1.4 Mushroom Greige：沙發在店裡受光比牆多，不壓的話顏色一樣白（量過：坐墊比牆亮 25%）
     })
     g.add(GAL)
     {   // v1.3 P1-05B 邊桌上一本精裝攝影書 0.24×0.29×0.028、偏 12°
