@@ -1139,6 +1139,7 @@ export async function buildStore(scene, state, plantLib, { getSound = () => true
     addCollider(CX, 0, 2.75, 1.0)
   }
 
+  if (!WALL2) {   // 12-08 使用者「配件那個移除，也放那個桌子」→ v2.1 換成第四座牆櫃（BAYS 256～285°）
   const mkS1 = mark()
   /* ---------- 南牆中段：配件牆（洞洞板掛記憶卡、電池、濾鏡…，下面抽屜櫃） ---------- */
   const AX0 = -79.45, AX1 = -84.15, AW = AX0 - AX1, AXM = (AX0 + AX1) / 2, AZ = -HZ + 0.3
@@ -1209,6 +1210,7 @@ export async function buildStore(scene, state, plantLib, { getSound = () => true
   addStoreBox(AX1 - 0.05, AX0 + 0.05, AZ, AZ + 0.55)   // 配件牆＋檯面
 
   xform(mkS1, T(SDX, SDZ))   // 配件牆搬到圓的南邊
+  }
 
   /* ---------- 門口附近：直立數位看板，輪播鳥照（每 6 秒換一張） ---------- */
   const SIGN = { x: X0 - 1.1, z: -3.3 }
@@ -1328,10 +1330,11 @@ export async function buildStore(scene, state, plantLib, { getSound = () => true
      牆面浮雕：上下兩塊往室內凸 0.32 的曲面，中間留一道波浪形凹槽（兩端收攏、跟牆面順接），凹槽上下緣各一條暖金燈線，裡面浮板層架擺器材；
      前面一長條展示大桌（底部金色燈線），可逛的器材全部搬上來。中間那圈膠囊小桌拿掉。?wall=0 看舊的（展示龕＋小桌） */
   const RW = R - 0.11   // 牆內面
-  const BAYS = [   // [起始角°, 結束角°, 凹槽中心高, 傾斜, 器材 [id, kind, 位置 0~1]…, 層架擺設]
-    [131, 171, 1.95, 0.42, [['b1', 'body', 0.2], ['b2', 'body', 0.5], ['b3', 'body', 0.8]], [['b2', 'b3', 'b1', 'b3', 'b2'], ['b1', 'vase', 'b3', 'b2']]],
-    [189, 218, 1.95, -0.36, [['l1', 'lens', 0.3], ['l2', 'lens', 0.72]], [['l3', 'l1', 'l4', 'l2'], ['vase', 'l2', 'l3']]],
-    [222, 250, 1.95, 0.3, [['l3', 'lens', 0.22], ['l4', 'lens', 0.52], ['l5', 'lens', 0.82]], [['l4', 'l5', 'l1', 'l3'], ['l1', 'l2', 'vase']]],
+  const BAYS = [   // [起始角°, 結束角°, 凹槽中心高, 傾斜, 器材 [id, kind, 位置 0~1]…, 層架擺設（12-08 使用者：層架上的相機鏡頭拿掉，只留花瓶）]
+    [131, 171, 1.95, 0.42, [['b1', 'body', 0.2], ['b2', 'body', 0.5], ['b3', 'body', 0.8]], [[], ['vase']]],
+    [189, 218, 1.95, -0.36, [['l1', 'lens', 0.3], ['l2', 'lens', 0.72]], [['vase'], []]],
+    [222, 250, 1.95, 0.3, [['l3', 'lens', 0.3], ['l4', 'lens', 0.72]], [[], ['vase']]],
+    [256, 285, 1.95, -0.32, [['l5', 'lens', 0.5]], [['vase'], []]],   // 原配件牆
   ]
   if (WALL2) {
     const goldLM = glowMark(new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffa94a, emissiveIntensity: 2.0, roughness: 1, side: THREE.DoubleSide }))   // 暖金燈線（參考圖那種黃）
@@ -1402,17 +1405,19 @@ export async function buildStore(scene, state, plantLib, { getSound = () => true
           m.applyMatrix4(M); g.add(m)
         })
       })
-      // 展示大桌：深 0.72、檯面 0.91（跟以前膠囊台一樣高，器材、價格卡位置照舊），底下 0.1 踢腳內縮 0.07，前緣底部一條金色燈線
-      const cs0 = L * 0.07, cL = L * 0.86, ca = a0 + cs0 / RW, q0 = Dm + 0.02, q1 = q0 + 0.72
-      wallLoft(ca, cL, () => [[0, q1 - 0.07], [0.1, q1 - 0.07], [0.1, q1], [0.86, q1], [0.86, q0], [0, q0], [0, q1 - 0.07]], ctrM, 'w_counter', true)
-      wallLoft(ca, cL, () => [[0.86, q0], [0.86, q1 + 0.025], [0.9, q1 + 0.025], [0.91, q1 + 0.015], [0.91, q0], [0.86, q0]], ctopM, 'w_ctop', true)
-      { const ms = wallLoft(ca + 0.004 / RW, cL - 0.008, () => [[0.1, q1 + 0.002], [0.122, q1 + 0.002]], goldLM, 'w_led'); ms.castShadow = false; ms.userData.noIndoor = true }
-      { const sg = []; for (let s2 = 0.9; s2 < cL - 0.4; s2 += 0.9) sg.push(new THREE.BoxGeometry(0.006, 0.7, 0.006).translate(0, 0.49, 0).applyMatrix4(faceIn(THREE.MathUtils.radToDeg(ca + s2 / RW), RW - q1 - 0.002)))   // 櫃門分割線（參考圖一格一格的櫃子）
+      // 展示大桌（12-08 使用者「桌子做成 S 線條」）：正面在平面上走一個 S（深 0.58～0.98），兩端收圓；檯面 0.91，底下 0.1 踢腳內縮 0.07，前緣底部金色燈線
+      const cs0 = L * 0.07, cL = L * 0.86, ca = a0 + cs0 / RW, q0 = Dm + 0.02, ph = tilt > 0 ? 0 : Math.PI
+      const q1 = (s2) => { const u = s2 / cL; return q0 + (0.78 + 0.2 * Math.sin(2 * Math.PI * u + ph)) * (0.5 + 0.5 * Math.sqrt(sm(0, 0.07, u) * sm(0, 0.07, 1 - u))) }
+      wallLoft(ca, cL, (s2) => [[0, q1(s2) - 0.07], [0.1, q1(s2) - 0.07], [0.1, q1(s2)], [0.86, q1(s2)], [0.86, q0], [0, q0], [0, q1(s2) - 0.07]], ctrM, 'w_counter', true)
+      wallLoft(ca, cL, (s2) => [[0.86, q0], [0.86, q1(s2) + 0.025], [0.9, q1(s2) + 0.025], [0.91, q1(s2) + 0.015], [0.91, q0], [0.86, q0]], ctopM, 'w_ctop', true)
+      { const ms = wallLoft(ca + 0.004 / RW, cL - 0.008, (s2) => [[0.1, q1(s2 + 0.004) + 0.002], [0.122, q1(s2 + 0.004) + 0.002]], goldLM, 'w_led'); ms.castShadow = false; ms.userData.noIndoor = true }
+      { const sg = []; for (let s2 = 0.9; s2 < cL - 0.4; s2 += 0.9) sg.push(new THREE.BoxGeometry(0.006, 0.7, 0.006).translate(0, 0.49, 0).applyMatrix4(faceIn(THREE.MathUtils.radToDeg(ca + s2 / RW), RW - q1(s2) - 0.002)))   // 櫃門分割線
         if (sg.length) solid(mergeGeometries(sg), seamM, 'w_seam').castShadow = false }
+      if (!its.some(([, k]) => k === 'body')) for (const u of [0.18, 0.3, 0.7, 0.82]) { const s2 = cL * u, M = faceIn(THREE.MathUtils.radToDeg(ca + s2 / RW), RW - q1(s2) + 0.4); const mk = mark(); for (let k = 0; k < 3; k++) pack(0.12, 0.03 + (k % 2) * 0.02, 0.12, (k - 1) * 0.17, 0.91, 0, (k - 1) * 0.15); xform(mk, M) }   // 鏡頭桌空的地方：濾鏡盒、鏡頭蓋小盒子
       for (const [id, kind, u] of its) {
         const it = [...BODIES, ...LENSES].find((q) => q.id === id); if (!it) continue
         const a = ca + cL * u / RW, mk = mark(); place(it, kind, 0, 0, true)
-        const M = faceIn(THREE.MathUtils.radToDeg(a), RW - q0 - 0.34)
+        const M = faceIn(THREE.MathUtils.radToDeg(a), RW - q1(cL * u) + 0.42)   // 價格卡貼著 S 形前緣
         xform(mk, M); items[items.length - 1].pos.applyMatrix4(M)
       }
     }
@@ -1514,7 +1519,7 @@ export async function buildStore(scene, state, plantLib, { getSound = () => true
     zoneSign('WINGS OF THE WORLD', 0.10, 0, 2.36, -0.25 + 0.02)   // P1-04B 策展標題（店的定位是世界的鳥，不寫台灣）
     zoneSign('A collection of moments in the wild.', 0.04, 0, 2.22, -0.25 + 0.02)
   })
-  {   // N3 南：配件牆外面套一個曲面框（配件牆本身不動，寬 4.7 → 框開 5.0）
+  if (!WALL2) {   // N3 南：配件牆外面套一個曲面框（配件牆本身不動，寬 4.7 → 框開 5.0）
     const mk = mark(), w = 4.9, h = 3.0, d = 0.48, F = 0.15
     solid(frameGeo(w + 2 * F, h + F + 0.15, w, h, 0.7, 0.62, 0.2, 0.18, d, 0.15), furnM, 'niche_frame')
     xform(mk, faceIn(271.8, 9.6))   // 配件牆中心在店圓心東邊 0.3
