@@ -12,7 +12,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import { STORE, inStoreXZ, addCollider, colliders, addStoreBox, storeBoxes } from '../layout.js'
+import { STORE, inStoreXZ, addCollider, colliders, addStoreBox, storeBoxes, setStoreGrid, storeGridAt, PLAYER_R } from '../layout.js'
 import { BODIES, LENSES } from './camera.js'
 import { createShopkeeper } from './shopkeeper.js'
 
@@ -128,6 +128,7 @@ export async function buildStore(scene, state, plantLib, { getSound = () => true
   }
 
   const g = new THREE.Group()
+  const col0 = colliders.length, sb0 = storeBoxes.length   // 12-07 碰撞格子：這之後登記的店內碰撞改由格子取代
   const white = new THREE.MeshStandardMaterial({ color: 0xf2f4f5, roughness: 0.45, metalness: 0.5 })
   const panel = new THREE.MeshStandardMaterial({ color: 0xf0eee9, roughness: 0.62, emissive: 0xf0eee9, emissiveIntensity: 0.05 })   // 2026-12-07 Cloud Dancer（PANTONE 11-4201）建築主色   // 2026-12-07 參考圖：白＋一點點淡紫   // 白牆、天花板自己亮一點（不然天花板會反射地面的綠，變成橄欖綠）
   const dark = new THREE.MeshStandardMaterial({ color: 0xbfc5c9, roughness: 0.4, metalness: 0.55 })   // M20 窗框（以前深灰）
@@ -1412,6 +1413,72 @@ export async function buildStore(scene, state, plantLib, { getSound = () => true
   const l2 = new THREE.PointLight(0xfff2e0, 6, 7, 1.6); l2.position.set(-82.6 + NDX, 3.0, HZ - 1.4 + NDZ); g.add(l2)
   scene.add(g)
 
+  /* ---------- 12-07 家具碰撞格子：店裡每個模型照真的形狀投影到地上（5 cm 一格），玩家跟老闆都照它擋 ---------- */
+  // 使用者「中間大桌子那邊很多空氣牆」「不能用 mesh 碰撞嗎，根據他是什麼圖形」：以前手擺圓形／方框，形狀對不上就變空氣牆
+  // 算障礙：人身高度（0.12～1.8 m）內、看得到、不透明的模型。不算：地板貼皮、天花板、半透明花葉／全息面板（alphaTest）、門口（自動門另外擋）
+  {
+    const t0 = performance.now(), C = 0.05, Y0 = 0.12, Y1 = 1.8
+    const gx0 = CX - R - 0.3, gz0 = -R - 0.3, gx1 = X0 - 0.3, NX = Math.ceil((gx1 - gx0) / C), NZ = Math.ceil((NWZ + 0.3 - gz0) / C)
+    const top = new Float32Array(NX * NZ)
+    const put = (x, z, y) => { const i = Math.floor((x - gx0) / C), j = Math.floor((z - gz0) / C); if (i < 0 || j < 0 || i >= NX || j >= NZ) return; const k = i + j * NX; if (y > top[k]) top[k] = y }
+    const rect = (xa, xb, za, zb, y) => { for (let x = xa; x <= xb + C; x += C) for (let z = za; z <= zb + C; z += C) put(Math.min(x, xb), Math.min(z, zb), y) }
+    const A = V(), B = V(), Cc = V(), bb = new THREE.Box3(), M = new THREE.Matrix4(), IM = new THREE.Matrix4()
+    const edge = (p, q, h) => {   // 邊：只取落在人身高度內的那段（直立的面投影到地上只剩一條線，靠邊才描得到）
+      let t0e = 0, t1e = 1; const dy = q.y - p.y
+      if (Math.abs(dy) > 1e-6) { const ta = (Y0 - p.y) / dy, tb = (Y1 - p.y) / dy; t0e = Math.max(0, Math.min(ta, tb)); t1e = Math.min(1, Math.max(ta, tb)) } else if (p.y < Y0 || p.y > Y1) return
+      if (t1e < t0e) return
+      const L = Math.hypot(q.x - p.x, q.z - p.z) * (t1e - t0e), n = Math.max(1, Math.ceil(L / (C * 0.5)))
+      for (let k = 0; k <= n; k++) { const t = t0e + (t1e - t0e) * k / n; put(p.x + (q.x - p.x) * t, p.z + (q.z - p.z) * t, h) }
+    }
+    const tri = (a, b, c) => {
+      const lo = Math.min(a.y, b.y, c.y), hi = Math.max(a.y, b.y, c.y); if (hi < Y0 || lo > Y1) return
+      const h = Math.min(hi, Y1); edge(a, b, h); edge(b, c, h); edge(c, a, h)
+      const d = (b.x - a.x) * (c.z - a.z) - (c.x - a.x) * (b.z - a.z); if (Math.abs(d) < 1e-4) return
+      const i0 = Math.max(0, Math.floor((Math.min(a.x, b.x, c.x) - gx0) / C)), i1 = Math.min(NX - 1, Math.floor((Math.max(a.x, b.x, c.x) - gx0) / C))
+      const j0 = Math.max(0, Math.floor((Math.min(a.z, b.z, c.z) - gz0) / C)), j1 = Math.min(NZ - 1, Math.floor((Math.max(a.z, b.z, c.z) - gz0) / C))
+      for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+        const x = gx0 + (i + 0.5) * C, z = gz0 + (j + 0.5) * C
+        const u = ((b.x - x) * (c.z - z) - (c.x - x) * (b.z - z)) / d, v = ((c.x - x) * (a.z - z) - (a.x - x) * (c.z - z)) / d
+        if (u >= 0 && v >= 0 && u + v <= 1) { const k = i + j * NX; if (h > top[k]) top[k] = h }
+      }
+    }
+    const shown = (o) => { for (let p = o; p; p = p.parent) if (!p.visible) return false; return true }
+    g.updateMatrixWorld(true); let nTri = 0, nBox = 0
+    g.traverse((o) => {
+      if (!o.isMesh || o.isSkinnedMesh || o.userData.noGrid || !shown(o)) return
+      const m = Array.isArray(o.material) ? o.material[0] : o.material
+      if (!m || m.alphaTest > 0 || m.transparent || m.visible === false) return
+      const geo = o.geometry, pos = geo.attributes.position, idx = geo.index; if (!geo.boundingBox) geo.computeBoundingBox()
+      const n = o.isInstancedMesh ? o.count : 1
+      for (let s = 0; s < n; s++) {
+        M.copy(o.matrixWorld); if (o.isInstancedMesh) { o.getMatrixAt(s, IM); M.multiply(IM) }
+        bb.copy(geo.boundingBox).applyMatrix4(M)
+        if (bb.max.y < Y0 || bb.min.y > Y1 || bb.max.x < gx0 || bb.min.x > gx1 || bb.max.z < gz0 || bb.min.z > NWZ) continue
+        const nt = idx ? idx.count / 3 : pos.count / 3
+        if (nt > 3000 && bb.max.x - bb.min.x < 0.6 && bb.max.z - bb.min.z < 0.6) { rect(bb.min.x, bb.max.x, bb.min.z, bb.max.z, Math.min(bb.max.y, Y1)); nBox++; continue }   // 面數很多的小東西（架上的鏡頭、相機）用底面框就好
+        nTri += nt
+        for (let t = 0; t < nt; t++) {
+          const ia = idx ? idx.getX(t * 3) : t * 3, ib = idx ? idx.getX(t * 3 + 1) : t * 3 + 1, ic = idx ? idx.getX(t * 3 + 2) : t * 3 + 2
+          A.fromBufferAttribute(pos, ia).applyMatrix4(M); B.fromBufferAttribute(pos, ib).applyMatrix4(M); Cc.fromBufferAttribute(pos, ic).applyMatrix4(M)
+          tri(A, B, Cc)
+        }
+      }
+    })
+    // 玩家半徑外擴：每格記「PLAYER_R 內最高的家具」
+    const topP = new Float32Array(NX * NZ), RR = Math.ceil(PLAYER_R / C), offs = []
+    for (let di = -RR; di <= RR; di++) for (let dj = -RR; dj <= RR; dj++) if (Math.hypot(Math.max(0, Math.abs(di) - 0.5), Math.max(0, Math.abs(dj) - 0.5)) * C < PLAYER_R) offs.push(di, dj)
+    for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
+      const h = top[i + j * NX]; if (!h) continue
+      for (let q = 0; q < offs.length; q += 2) { const ii = i + offs[q], jj = j + offs[q + 1]; if (ii < 0 || jj < 0 || ii >= NX || jj >= NZ) continue; const k = ii + jj * NX; if (h > topP[k]) topP[k] = h }
+    }
+    setStoreGrid({ x0: gx0, z0: gz0, C, NX, NZ, top, topP, nTri, nBox, ms: performance.now() - t0 })
+    // 店裡手擺的碰撞交給格子（自動門、門口、店外的保留）
+    for (let i = col0; i < colliders.length; i++) { const c = colliders[i]; if (!doorCol.includes(c) && c.x < gx1 && inStoreXZ(c.x, c.z)) c.sg = true }
+    for (let i = sb0; i < storeBoxes.length; i++) { const b = storeBoxes[i]; if ((b.x0 + b.x1) / 2 < gx1 && inStoreXZ((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2)) b.sg = true }
+    console.log(`[store] 碰撞格子 ${NX}×${NZ}、三角形 ${nTri}、小物框 ${nBox}、${(performance.now() - t0).toFixed(0)} ms`)
+  }
+  const npcFree = (x, z, r = 0.22) => { for (let dx = -r; dx <= r + 1e-6; dx += 0.05) for (let dz = -r; dz <= r + 1e-6; dz += 0.05) if (dx * dx + dz * dz <= r * r && storeGridAt(x + dx, z + dz, 'top') > 0) return false; return true }
+
   /* ---------- 老闆（會走動的店員，shopkeeper.js） ---------- */
   const qx0 = cx0 + NDX, qx1 = cx1 + NDX, qz = cz + NDZ   // 櫃台搬到北邊以後的位置
   const counterZone = (x, z) => x < qx0 + 0.6 && x > qx1 - 0.6 && z > qz - 2.4 && z < qz
@@ -1420,7 +1487,7 @@ export async function buildStore(scene, state, plantLib, { getSound = () => true
     gltf: await ownerP, parent: g, colliders, home: HOME, homeYaw: Math.PI,
     bounds: { x0: CX - R + 0.6, x1: X0 - 0.35, z0: -R + 0.6, z1: NWZ - 0.4 },
     inStore: (x, z) => inStoreXZ(x, z),
-    walk: (x, z) => inStoreXZ(x, z, -0.6),
+    walk: (x, z) => inStoreXZ(x, z, -0.6) && npcFree(x, z),   // 12-07 家具照碰撞格子
     inPassage: (x, z) => x >= X0 && x < -66 && Math.abs(z) < 4,
     counterZone,
   })

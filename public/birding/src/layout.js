@@ -1855,7 +1855,7 @@ function railHit(x, z, feet) {
   return false
 }
 
-const PLAYER_R = 0.38
+export const PLAYER_R = 0.38
 export function supportAt(x, z, feet) {
   if (inAlpine(x, z)) {
     let y = alpineHeight(x, z), owner = 0
@@ -1919,7 +1919,13 @@ const polyHit = (P, x, z, r) => {
   }
   return inside || d2 < r * r
 }
-const storeBoxHit = (x, z, feet) => { for (const b of storeBoxes) if (feet < b.top && x > b.x0 - PLAYER_R && x < b.x1 + PLAYER_R && z > b.z0 - PLAYER_R && z < b.z1 + PLAYER_R && (!b.poly || polyHit(b.poly, x, z, PLAYER_R))) return true; return false }
+// 12-07 使用者「不能用 mesh 碰撞嗎，根據他是什麼圖形」→「好，全部改」：店裡家具照模型投影成 5 cm 格子（store.js buildFootGrid），
+// SG.topP＝玩家半徑外擴後、每格最高的家具高度；有格子以後，店裡手擺的圓形／方框碰撞（c.sg／b.sg）都不再擋玩家
+let SG = null
+export const setStoreGrid = (g) => { SG = g }
+export const storeGrid = () => SG
+export const storeGridAt = (x, z, arr = 'topP') => { if (!SG) return 0; const i = Math.floor((x - SG.x0) / SG.C), j = Math.floor((z - SG.z0) / SG.C); return i < 0 || j < 0 || i >= SG.NX || j >= SG.NZ ? 0 : SG[arr][i + j * SG.NX] }
+const storeBoxHit = (x, z, feet) => { if (SG) { const t = storeGridAt(x, z); if (t > 0 && feet < t - 0.1) return true } for (const b of storeBoxes) if (!(SG && b.sg) && feet < b.top && x > b.x0 - PLAYER_R && x < b.x1 + PLAYER_R && z > b.z0 - PLAYER_R && z < b.z1 + PLAYER_R && (!b.poly || polyHit(b.poly, x, z, PLAYER_R))) return true; return false }
 const inStore = (x, z) => (x < STORE.X0 + 0.1 && inStoreXZ(x, z, -0.45)) || (x >= STORE.X0 && x < -70 && Math.abs(z) < STORE.DOOR_W - 0.45)
 export let coastDoors = { a: 1, b: 1 }   // coast.js 每格更新   // alpine.js 每格更新：自動門開了多少（0 關、1 全開）；關著的門擋人
 // ref：拿來判斷「懸崖」的腳底高度。跳起來在空中時傳起跳點（2026-11-09：以前用空中的腳底高度，離地 0.9 公尺以上每一格都算懸崖、
@@ -1936,7 +1942,7 @@ export function blocked(x, z, feet, ref = feet) {
     // 山區：太陡（一步高過 0.6 公尺）就走不上去；吊橋上不算
     if (bridgeAt(x, z) != null && Math.abs(bridgeAt(x, z) - feet) < 0.6) return false
     const rbq = riverBridgeAt(x, z)
-    if (rbq != null && Math.abs(rbq - feet) < 0.6) { for (const c of colliders) { if (feet > c.top || feet < c.bottom - 0.3) continue; const ddx = x - c.x, ddz = z - c.z, rr = c.r + PLAYER_R; if (ddx * ddx + ddz * ddz < rr * rr) return true } return false }
+    if (rbq != null && Math.abs(rbq - feet) < 0.6) { for (const c of colliders) { if (feet > c.top || feet < c.bottom - 0.3 || (SG && c.sg)) continue; const ddx = x - c.x, ddz = z - c.z, rr = c.r + PLAYER_R; if (ddx * ddx + ddz * ddz < rr * rr) return true } return false }
     // 玩家一小步 0.15 公尺：往上超過 0.13（約 41 度）爬不上去；往下只有懸崖（掉超過 2.5 公尺）才擋，跳起來在空中不會被擋住
     // 2026-11-11 地面＝supportAt（石階、岩壁頂也算）；以前只看地形，石階上每一步都當成懸崖，走不上去
     const sup = supportAt(x, z, feet), h = sup.y
@@ -1945,7 +1951,7 @@ export function blocked(x, z, feet, ref = feet) {
     if (h < ALP_POND.water + 0.05 && Math.hypot(x - ALP_POND.x, z - ALP_POND.z) < ALP_POND.r + 1) return true   // 水池不能走進去
     if (sup.owner !== 5 && sup.owner !== 3 && alpineStreamDist(x, z) < 3.5) for (const st of ALP_STREAMS) { const sq = st.sAt(x, z); if (st.dist(x, z) < (st.wide ? st.halfAt(sq) + 0.4 : 3.5) && st.water(sq) - h > 0.3) return true }   // 河只看水道裡（河靠步道很近，岸上不算）
     if (sup.owner !== 5 && YOSE.inLake(x, z, 0.3) && YOSE.lake.water - h > 0.05) return true   // 瀑布湖不能走進去   // 溪裡的潭（水深超過 0.3）不能走進去：潭壁陡，走進去爬不出來
-    for (const c of colliders) { if (feet > c.top || feet < c.bottom - 0.3) continue; const ddx = x - c.x, ddz = z - c.z, rr = c.r + PLAYER_R; if (ddx * ddx + ddz * ddz < rr * rr) return true }
+    for (const c of colliders) { if (feet > c.top || feet < c.bottom - 0.3 || (SG && c.sg)) continue; const ddx = x - c.x, ddz = z - c.z, rr = c.r + PLAYER_R; if (ddx * ddx + ddz * ddz < rr * rr) return true }
     return false
   }
   if (COAST_ON && inCoast(x, z, 0.45)) {
@@ -1955,7 +1961,7 @@ export function blocked(x, z, feet, ref = feet) {
     const h = coastHeight(x, z)
     if (h < CST.SEA - 0.3) return true
     if (h > feet + 0.16 || h < ref - 2.5) return true
-    for (const c of colliders) { if (feet > c.top || feet < c.bottom - 0.3) continue; const ddx = x - c.x, ddz = z - c.z, rr = c.r + PLAYER_R; if (ddx * ddx + ddz * ddz < rr * rr) return true }
+    for (const c of colliders) { if (feet > c.top || feet < c.bottom - 0.3 || (SG && c.sg)) continue; const ddx = x - c.x, ddz = z - c.z, rr = c.r + PLAYER_R; if (ddx * ddx + ddz * ddz < rr * rr) return true }
     return false
   }
   if (COAST_ON && z < -50 && z >= CST.Z0 - 0.5 && Math.abs(x) < CCORR.W - 0.45) {
@@ -1969,7 +1975,7 @@ export function blocked(x, z, feet, ref = feet) {
   const r = Math.hypot(dx, dz)
   if (r < 17 && r < mtnR(Math.atan2(dz, dx), feet + 0.9) + PLAYER_R) return true
   for (const c of colliders) {
-    if (feet > c.top || feet < c.bottom - 0.3) continue
+    if (feet > c.top || feet < c.bottom - 0.3 || (SG && c.sg)) continue
     const ddx = x - c.x, ddz = z - c.z, rr = c.r + PLAYER_R
     if (ddx * ddx + ddz * ddz < rr * rr) return true
   }

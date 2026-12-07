@@ -209,7 +209,7 @@ export function createShopkeeper({ gltf, parent, colliders, bounds, home, homeYa
   const { x0, x1, z0, z1 } = bounds   // x0 < x1, z0 < z1
   const NX = Math.ceil((x1 - x0) / CELL), NZ = Math.ceil((z1 - z0) / CELL)
   const solid = new Uint8Array(NX * NZ)
-  const obs = colliders.filter((c) => c.top > 0.5 && c.x > x0 - 1.5 && c.x < x1 + 1.5 && c.z > z0 - 1.5 && c.z < z1 + 1.5)
+  const obs = colliders.filter((c) => !c.sg && c.top > 0.5 && c.x > x0 - 1.5 && c.x < x1 + 1.5 && c.z > z0 - 1.5 && c.z < z1 + 1.5)
   for (let i = 0; i < NX; i++) for (let j = 0; j < NZ; j++) {
     const x = x0 + (i + 0.5) * CELL, z = z0 + (j + 0.5) * CELL
     if (walk && !walk(x, z)) { solid[i + j * NX] = 1; continue }   // 2026-12-07 圓形店：外框裡、牆外面的格子不能走
