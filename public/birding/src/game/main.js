@@ -363,6 +363,7 @@ function tick(dt, t) {
   cam.state.vfReady = vm.st.raise > 0.85
   world.tick(t, dt)
   store.tick(t, dt, camera, { play: !menuCam, look: !panelOpen() && player.controls.isLocked && !cam.state.raised })
+  store.probe(renderer, hour, dt)   // 12-07 地板反射探針（載入後一次、換時段再拍）
   appraisal.tick()
   flight.tick(t, dt, { sneak: player.state.sneak })
   const sf = !panelOpen() && player.controls.isLocked && !cam.state.raised ? store.focus(camera) : null
