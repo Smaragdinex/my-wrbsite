@@ -1598,7 +1598,7 @@ export async function buildStore(scene, state, plantLib, { getSound = () => true
      店中央 1.9 m 拍一張 cube 環境圖（PMREM 依粗糙度模糊），只給地板用；反射方向照圓形房間（半徑 R、高 H）做視差校正，
      地上才映得出沙發、展示台、窗戶的位置（不是無限遠的天空）。載入後拍一次，時間差半小時以上（白天↔夜晚）重拍 */
   let probeOut = null
-  const IENV = +(new URLSearchParams(location.search).get('ienv') ?? 0.6), ISPEC = +(new URLSearchParams(location.search).get('ispec') ?? 0.3)
+  const IENV = +(new URLSearchParams(location.search).get('ienv') ?? 0.6), ISPEC = +(new URLSearchParams(location.search).get('ispec') ?? 0.3), LEGB = +(new URLSearchParams(location.search).get('legb') ?? 2.2)
   if (floorMesh && !GREY) {
     const PP = V(CX, 1.9, 0), fm = floorMesh.material
     const install = () => {
@@ -1636,7 +1636,13 @@ export async function buildStore(scene, state, plantLib, { getSound = () => true
       //   改用同一張店內探針當她的環境光：被店裡的燈照亮，白天晚上都一樣。?ienv= 調強度、?ienv=0 看原本
       if (IENV > 0) keeper.model.traverse((o) => { if (!o.isMesh) return; for (const m of [o.material].flat()) { const f = m.envMap !== pm.texture && !m.userData.ienv; m.envMap = pm.texture; m.envMapIntensity = IENV; if (f) {
         m.userData.ienv = true; const ob = m.onBeforeCompile, k0 = m.customProgramCacheKey
-        m.onBeforeCompile = (sh, r) => { ob?.call(m, sh, r); sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', `#if defined( RE_IndirectSpecular )\nradiance *= ${ISPEC.toFixed(3)};\n#endif\n#include <lights_fragment_end>`) }   // 探針只拿來當漫射：鏡面反射壓低，不然牛仔褲會反成銀灰色
+        m.onBeforeCompile = (sh, r) => {
+          ob?.call(m, sh, r)
+          sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', `#if defined( RE_IndirectSpecular )\nradiance *= ${ISPEC.toFixed(3)};\n#endif\n#include <lights_fragment_end>`)
+          // 12-08 使用者「腿還是太暗，可以跟臉一樣亮嗎」：臉有跟著她的補光燈、腿沒有 → 胸口以下的間接光加亮（世界高度 1.35 m 以上不變、0.95 m 以下全加）
+          sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vIY;').replace('#include <skinning_vertex>', '#include <skinning_vertex>\nvIY = ( modelMatrix * vec4( transformed, 1.0 ) ).y;')
+          sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vIY;').replace('#include <aomap_fragment>', `reflectedLight.indirectDiffuse *= 1.0 + ${(/Skin/.test(m.name) ? LEGB : 0).toFixed(3)} * ( 1.0 - smoothstep( 0.95, 1.35, vIY ) );\n#include <aomap_fragment>`)   // 只加皮膚（量過：2.2 倍時小腿≈臉的亮度；短褲、鞋子不加，不然泛白）
+        }   // 探針只拿來當漫射：鏡面反射壓低，不然牛仔褲會反成銀灰色
         m.customProgramCacheKey = () => (k0 ? k0() : '') + '-ienv'; m.needsUpdate = true } } })
     }
   }
