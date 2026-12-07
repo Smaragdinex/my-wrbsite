@@ -1111,7 +1111,8 @@ export async function buildStore(scene, state, plantLib, { getSound = () => true
     const coreM = glowMark(new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffd29a, emissiveIntensity: 1.7, roughness: 0.38 })); hybM.coreM = coreM
     const cm = new THREE.Mesh(mergeGeometries(cores), coreM); cm.name = 'h_ribcore'; cm.userData.noGrid = true; g.add(cm)
     // 說明牌：θ0°、r 2.20、下緣 .58、0.95×0.42、55°，朝東入口
-    {
+    // 12-08 使用者「移除 Hybrid Wing 那個牌子」→ 不建（程式留著，?hsign=1 看得到）
+    if (new URLSearchParams(location.search).get('hsign') === '1') {
       const t = canvasTex(1024, 452, (c, w, h) => {
         c.fillStyle = '#f5f1e9'; c.fillRect(0, 0, w, h); c.textBaseline = 'alphabetic'
         c.fillStyle = '#867354'; c.font = '600 22px "Helvetica Neue", Arial, sans-serif'; c.letterSpacing = '5px'; c.fillText('BIRDWATCHING  ·  INSTALLATION 01', 56, 74); c.fillRect(56, 92, 48, 3)
