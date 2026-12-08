@@ -282,6 +282,7 @@ export async function buildStore(scene, state, plantLib, { getSound = () => true
   // 用法：m.userData.nightK = k（走 indoor() 的材質）；店裡夜間主光是琥珀色點光，奶白皮革／地毯會整片變焦糖色
   // 12-08 使用者「店內顏色、小桌子也跟白天一樣，再加一點點黃，全部都這樣做一次」：夜間色溫全店統一＝白天（1, .93, .82）再微黃
   const NIGHT_TINT = (new URLSearchParams(location.search).get('ntint') ?? '1.0,0.86,0.62').split(',').map((x) => (+x).toFixed(3)).join(', ')
+  const NIGHT_FILL = +(new URLSearchParams(location.search).get('nfill') ?? 0.12)
   const NIGHT_K = +(new URLSearchParams(location.search).get('nk') ?? 1.35)   // 有烘焙 GI 的材質晚上亮度本來就接近白天，只換色溫
   const NIGHT_FIX = (k, sky, d = 1) => `\nfloat lvDay = 1.0;
 #if NUM_HEMI_LIGHTS > 0
@@ -300,6 +301,7 @@ clearcoatSpecularDirect = mix( clearcoatSpecularDirect, dot( clearcoatSpecularDi
 sheenSpecularDirect = mix( sheenSpecularDirect, dot( sheenSpecularDirect, lvW ) * lvT, lvN ); sheenSpecularIndirect = mix( sheenSpecularIndirect, dot( sheenSpecularIndirect, lvW ) * lvT, lvN );
 #endif
 reflectedLight.directDiffuse *= lvG; reflectedLight.indirectDiffuse *= lvG;
+reflectedLight.indirectDiffuse += lvA * vec3( ${NIGHT_TINT} ) / dot( vec3( ${NIGHT_TINT} ), lvW ) * ${NIGHT_FILL.toFixed(3)} * lvN;   // 12-08 使用者「晚上牆壁不應該暗，店內燈光充足」：夜間全店均勻補光（暗的牆面提最多，亮的地板／天花板本來就接近白，看起來變化小）
 totalEmissiveRadiance = mix( totalEmissiveRadiance, totalEmissiveRadiance * vec3( ${NIGHT_TINT} ) / dot( vec3( ${NIGHT_TINT} ), lvW ), lvN );   // 天花板／燈槽旁自己發的光也跟著換色溫（亮度不變）
 `
   const indoor = (m) => {
