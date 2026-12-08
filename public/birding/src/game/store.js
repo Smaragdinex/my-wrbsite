@@ -1553,7 +1553,32 @@ export async function buildStore(scene, state, plantLib, { getSound = () => true
       const nT = canvasTex(S, S, (x, w, h) => { const im = x.createImageData(w, h), d = im.data; for (let y = 0; y < h; y++) for (let i = 0; i < w; i++) { const H = (xx, yy) => hgt[((yy + h) % h) * w + ((xx + w) % w)], dx = (H(i + 1, y) - H(i - 1, y)) * 1.6, dy = (H(i, y + 1) - H(i, y - 1)) * 1.6, l = Math.hypot(dx, dy, 1), o = (y * w + i) * 4; d[o] = 128 + 127 * -dx / l; d[o + 1] = 128 + 127 * dy / l; d[o + 2] = 128 + 127 / l; d[o + 3] = 255 } x.putImageData(im, 0, 0) }, false)
       const rT = canvasTex(S / 2, S / 2, (x, w, h) => { const im = x.createImageData(w, h), d = im.data; for (let y = 0; y < h; y++) for (let i = 0; i < w; i++) { const v = 150 + 60 * (1 - hgt[(y * 2) * S + i * 2]), o = (y * w + i) * 4; d[o] = d[o + 1] = d[o + 2] = v; d[o + 3] = 255 } x.putImageData(im, 0, 0) }, false)   // 凹縫比顆粒頂粗（頂端被磨亮）
       for (const t of [nT, rT]) { t.wrapS = t.wrapT = THREE.RepeatWrapping }
-      return new THREE.MeshPhysicalMaterial({ color: 0xf2e8da, roughness: 0.62, roughnessMap: rT, normalMap: nT, normalScale: new THREE.Vector2(0.55, 0.55), metalness: 0, clearcoat: 0.18, clearcoatRoughness: 0.45, sheen: 0.25, sheenColor: new THREE.Color(0xfff4e6), sheenRoughness: 0.6, envMapIntensity: 0.55 })
+      const lm = new THREE.MeshPhysicalMaterial({ color: 0xf2e8da, roughness: 0.62, roughnessMap: rT, normalMap: nT, normalScale: new THREE.Vector2(0.55, 0.55), metalness: 0, clearcoat: 0.18, clearcoatRoughness: 0.45, sheen: 0.25, sheenColor: new THREE.Color(0xfff4e6), sheenRoughness: 0.6, envMapIntensity: 0.55 })
+      // 12-08 使用者「晚上光澤太偏黃，光線修跟白天差不多」：晚上主光是店裡琥珀色點光（0xffdcab），奶白皮革整張變焦糖色。
+      // 天光越暗（hemisphere 天色亮度 ÷ 11:00 的值），越把皮革收到的光（漫射＋高光＋clearcoat＋sheen）換成同亮度的中性白光，再乘 LNK 對齊白天亮度（量過：11:00 坐墊 sRGB 186,173,156；21:00 原本 120,112,104 偏琥珀→LNK 2.5、色溫照白天微暖）
+      const LNK = +(new URLSearchParams(location.search).get('sofan') ?? 2.5), SKY = (GI.sky ?? 1.2033).toFixed(4)
+      lm.userData.indoor = true   // 自己處理室內半球光（HEMI_NEU）；不給 indoor() 再包一次，不然這段會被蓋掉
+      lm.onBeforeCompile = (sh) => {
+        sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace(HEMI_SRC, HEMI_NEU)).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+float lvDay = 1.0;
+#if NUM_HEMI_LIGHTS > 0
+lvDay = clamp( dot( hemisphereLights[ 0 ].skyColor, vec3( 0.299, 0.587, 0.114 ) ) / ${SKY}, 0.0, 1.0 );
+#endif
+float lvN = 1.0 - lvDay; vec3 lvW = vec3( 0.2126, 0.7152, 0.0722 ); vec3 lvT = mix( vec3( 1.0 ), vec3( 1.0, 0.93, 0.82 ), lvN ) * mix( 1.0, ${LNK.toFixed(3)}, lvN );
+vec3 lvA = max( material.diffuseColor, vec3( 0.02 ) );   // 漫射已經乘過皮革底色：先除掉、只把「光」換成白，再乘回去
+reflectedLight.directDiffuse = mix( reflectedLight.directDiffuse, dot( reflectedLight.directDiffuse / lvA, lvW ) * lvT * lvA, lvN );
+reflectedLight.indirectDiffuse = mix( reflectedLight.indirectDiffuse, dot( reflectedLight.indirectDiffuse / lvA, lvW ) * lvT * lvA, lvN );
+reflectedLight.directSpecular = mix( reflectedLight.directSpecular, dot( reflectedLight.directSpecular, lvW ) * lvT, lvN );
+reflectedLight.indirectSpecular = mix( reflectedLight.indirectSpecular, dot( reflectedLight.indirectSpecular, lvW ) * lvT, lvN );
+#ifdef USE_CLEARCOAT
+clearcoatSpecularDirect = mix( clearcoatSpecularDirect, dot( clearcoatSpecularDirect, lvW ) * lvT, lvN ); clearcoatSpecularIndirect = mix( clearcoatSpecularIndirect, dot( clearcoatSpecularIndirect, lvW ) * lvT, lvN );
+#endif
+#ifdef USE_SHEEN
+sheenSpecularDirect = mix( sheenSpecularDirect, dot( sheenSpecularDirect, lvW ) * lvT, lvN ); sheenSpecularIndirect = mix( sheenSpecularIndirect, dot( sheenSpecularIndirect, lvW ) * lvT, lvN );
+#endif`)
+      }
+      lm.customProgramCacheKey = () => 'sofa-leather-night'
+      return lm
     }
     GAL.traverse((o) => {
       if (!o.isMesh) return
