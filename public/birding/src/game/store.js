@@ -1164,7 +1164,7 @@ totalEmissiveRadiance = mix( totalEmissiveRadiance, totalEmissiveRadiance * vec3
     }
     // 雕塑本體（Tripo → Blender 整理，models/store-hybrid.glb，以店圓心為原點、已經縮放轉好）
     const H = (await hybP)?.scene
-    if (H) { H.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.userData.probeHide = true; o.name = 'h_sculpt'; o.material.userData.giConst = true } }); H.position.x += CX   /* 名字 h_sculpt → 走室內 GI（烘焙），不然夜裡全黑 */; H.name = 'h_sculpt'; H.userData.noGrid = false; g.add(H) }
+    if (H) { H.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.userData.probeHide = true; o.name = 'h_sculpt'; o.material.userData.giConst = true; o.material.userData.dayK = +(new URLSearchParams(location.search).get('sculd') ?? 2.6) }   /* 12-08 使用者「給鳥也補光、白天偏暗」：白天漫射 ×dayK（NIGHT_FIX lvG） */ }); H.position.x += CX   /* 名字 h_sculpt → 走室內 GI（烘焙），不然夜裡全黑 */; H.name = 'h_sculpt'; H.userData.noGrid = false; g.add(H) }
     addCollider(CX, 0, 2.75, 1.0)
   }
 
