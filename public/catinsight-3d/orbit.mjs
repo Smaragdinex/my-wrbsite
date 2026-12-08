@@ -385,7 +385,7 @@ export function createOrbit({ host, slides, cta, sfx, mountWidget, onExit }) {
     panels.forEach((q, k) => q.el.classList.toggle('front', k === i)); dots.forEach((d, k) => d.classList.toggle('on', k === i));
   }
   // 滾輪:旅程中 = 往前 / 往後飛;到了地球 = 轉面板(停下來 160ms 後對齊最近一塊)
-  let snapTimer = 0, satAcc = 0, satAccT = 0, satLast = 0;
+  let snapTimer = 0, satAcc = 0, satAccT = 0, satLast = 0, satLock = false;
   root.addEventListener('wheel', (e) => {
     e.preventDefault(); e.stopPropagation();
     // 進來時那一下滾動(含觸控板放開後的慣性)不算:放大到全螢幕之後才開始算 → 不會一進來就被慣性甩進去、顆粒亂噴
@@ -396,9 +396,12 @@ export function createOrbit({ host, slides, cta, sfx, mountWidget, onExit }) {
     lastWheel = nowW;
     const d = Math.max(-90, Math.min(90, Math.abs(e.deltaY) > Math.abs(e.deltaX) ? e.deltaY : e.deltaX));
     if (atEarth() && SAT) {   // 衛星版:滾一格 = 轉盤轉到下一顆 / 上一顆(滑很快也最多約 0.4 秒轉一格)
+      // 一次手勢只換一張:換過之後要等滾輪完全停 0.22 秒(滑鼠 / 觸控板的慣性也算同一次)才會再換
+      const now = nowW;
+      if (satLock) { if (now - satLast < 220) { satLast = now; return; } satLock = false; satAcc = 0; }
       satAcc += d; clearTimeout(satAccT); satAccT = setTimeout(() => { satAcc = 0; }, 260);
-      const now = performance.now();
-      if (Math.abs(satAcc) > 50 && now - satLast > 420) { const dir = Math.sign(satAcc); satAcc = 0; satLast = now; if (!sat.step(dir) && dir < 0) pT = 0.995 + d / 2200; }
+      satLast = now;
+      if (Math.abs(satAcc) > 50) { const dir = Math.sign(satAcc); satAcc = 0; satLock = true; if (!sat.step(dir) && dir < 0) pT = 0.995 + d / 2200; }
       return;
     }
     if (atEarth()) {
