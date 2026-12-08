@@ -89,6 +89,7 @@ export async function buildStore(scene, state, plantLib, { getSound = () => true
   const load = (p) => loader.loadAsync(`${p}?v=${VER}`).then((r) => r.scene)
   const shellP = new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/')).loadAsync(`models/store-shell.glb?v=${VER}`)
   const galP = new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/')).loadAsync(`models/store-gallery.glb?v=${VER}`).catch((e) => (console.warn('store gallery', e), null))   // 12-07 v1.1 櫻花樹＋沙發（tools/store-gallery.py）
+  const sofaP = new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/')).loadAsync(`models/store-sofa-leather.glb?v=${VER}`).catch((e) => (console.warn('store sofa', e), null))   // 12-08 官網大廳那張弧形皮沙發（tools/store-sofa-leather.py）
   const hybP = new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/')).loadAsync(`models/store-hybrid.glb?v=${VER}`).catch((e) => (console.warn('store hybrid', e), null))   // v2.0 The Hybrid Wing 麻雀雕塑
   const ownerP = new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/')).loadAsync(`${OWNER_URL}?v=${VER}`)
   const gear = await Promise.all([...BODIES.map((b) => `models/camera/body-${b.id}.glb`), ...LENSES.map((l) => `models/camera/lens-${l.id}.glb`)].map(load))
@@ -1537,10 +1538,22 @@ export async function buildStore(scene, state, plantLib, { getSound = () => true
   if (GAL) {
     GAL.position.set(CX, 0, 0)
     let blosM = null, leatherM = null
-    const mkLeather = () => {   // 奶油色皮革：細皮紋 bump＋低光澤清漆（參考圖那種米白皮沙發）
-      const bt = canvasTex(512, 512, (x, w, h) => { const im = x.createImageData(w, h), d = im.data; for (let i = 0; i < w * h; i++) { const j = i % w, k = (i / w) | 0, v = 128 + 70 * (Math.random() - 0.5) * 0.6 + 40 * Math.sin(j * 0.35 + Math.sin(k * 0.21) * 2.5) * Math.cos(k * 0.29 + Math.sin(j * 0.17) * 2) * 0.5; d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = v; d[i * 4 + 3] = 255 } x.putImageData(im, 0, 0) })
-      bt.colorSpace = THREE.NoColorSpace; bt.wrapS = bt.wrapT = THREE.RepeatWrapping; bt.repeat.set(3, 3)
-      return new THREE.MeshPhysicalMaterial({ color: 0xe2d4c0, roughness: 0.42, metalness: 0, bumpMap: bt, bumpScale: 0.35, clearcoat: 0.35, clearcoatRoughness: 0.4, envMapIntensity: 0.5, sheen: 0 })
+    const mkLeather = () => {   // 12-08 皮革：Voronoi 荔枝紋（約 3 mm 一顆，紋路邊緣是細凹痕）→ 法線貼圖＋粗糙度貼圖；UV 0.3 m 一張（store-sofa-leather.py cube_project）
+      const S = 1024, NC = 96, cs = S / NC, hgt = new Float32Array(S * S), rnd = new Float32Array(NC * NC * 3)
+      for (let i = 0; i < rnd.length; i++) rnd[i] = Math.random()
+      for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+        const gx = Math.floor(x / cs), gy = Math.floor(y / cs); let f1 = 9, f2 = 9, id = 0
+        for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+          const cx = (gx + i + NC) % NC, cy = (gy + j + NC) % NC, k = (cy * NC + cx) * 3
+          const px = (gx + i + 0.15 + 0.7 * rnd[k]) * cs, py = (gy + j + 0.15 + 0.7 * rnd[k + 1]) * cs, d = Math.hypot(px - x, py - y) / cs
+          if (d < f1) { f2 = f1; f1 = d; id = k } else if (d < f2) f2 = d
+        }
+        hgt[y * S + x] = Math.min(1, (f2 - f1) * 2.2) ** 0.6 * (0.8 + 0.2 * rnd[id + 2])   // 顆粒圓頂、邊緣凹
+      }
+      const nT = canvasTex(S, S, (x, w, h) => { const im = x.createImageData(w, h), d = im.data; for (let y = 0; y < h; y++) for (let i = 0; i < w; i++) { const H = (xx, yy) => hgt[((yy + h) % h) * w + ((xx + w) % w)], dx = (H(i + 1, y) - H(i - 1, y)) * 1.6, dy = (H(i, y + 1) - H(i, y - 1)) * 1.6, l = Math.hypot(dx, dy, 1), o = (y * w + i) * 4; d[o] = 128 + 127 * -dx / l; d[o + 1] = 128 + 127 * dy / l; d[o + 2] = 128 + 127 / l; d[o + 3] = 255 } x.putImageData(im, 0, 0) }, false)
+      const rT = canvasTex(S / 2, S / 2, (x, w, h) => { const im = x.createImageData(w, h), d = im.data; for (let y = 0; y < h; y++) for (let i = 0; i < w; i++) { const v = 150 + 60 * (1 - hgt[(y * 2) * S + i * 2]), o = (y * w + i) * 4; d[o] = d[o + 1] = d[o + 2] = v; d[o + 3] = 255 } x.putImageData(im, 0, 0) }, false)   // 凹縫比顆粒頂粗（頂端被磨亮）
+      for (const t of [nT, rT]) { t.wrapS = t.wrapT = THREE.RepeatWrapping }
+      return new THREE.MeshPhysicalMaterial({ color: 0xf2e8da, roughness: 0.62, roughnessMap: rT, normalMap: nT, normalScale: new THREE.Vector2(0.55, 0.55), metalness: 0, clearcoat: 0.18, clearcoatRoughness: 0.45, sheen: 0.25, sheenColor: new THREE.Color(0xfff4e6), sheenRoughness: 0.6, envMapIntensity: 0.55 })
     }
     GAL.traverse((o) => {
       if (!o.isMesh) return
@@ -1552,6 +1565,18 @@ export async function buildStore(scene, state, plantLib, { getSound = () => true
       if (/^sofa_fabric/.test(m.name) || /^sofa_pillow/.test(m.name)) { m.sheenColor?.setHex(0xe6ded4); m.envMapIntensity = 0.3; m.color.setScalar(0.8) }   // v1.4 Mushroom Greige：沙發在店裡受光比牆多，不壓的話顏色一樣白（量過：坐墊比牆亮 25%）
     })
     g.add(GAL)
+    const SOFA = WALL2 ? (await sofaP)?.scene ?? null : null
+    if (SOFA) {   // 12-08 使用者「沙發 more quality／用 xarts 大廳的沙發」：換成大廳那張弧形皮沙發，舊的 SDF 沙發藏起來
+      GAL.traverse((o) => { if (o.isMesh && /^g_bench/.test(o.name)) o.visible = false })
+      SOFA.position.set(CX, 0, 0)
+      const kickM = new THREE.MeshStandardMaterial({ color: 0xc8b89e, roughness: 0.3, metalness: 0.85 })
+      SOFA.traverse((o) => {
+        if (!o.isMesh) return
+        o.castShadow = o.receiveShadow = true
+        if (o.material.name === 'sofa_kick') { o.material = kickM; o.userData.noIndoor = true } else if (o.material.name === 'sofa_bronze') { o.material = new THREE.MeshStandardMaterial({ color: 0xc9a878, roughness: 0.3, metalness: 0.6 }); o.userData.noIndoor = true } else { leatherM ??= mkLeather(); o.material = leatherM }
+      })
+      g.add(SOFA)
+    }
     {   // v1.3 P1-05B 邊桌上一本精裝攝影書 0.24×0.29×0.028、偏 12°
       let tb = null; GAL.updateMatrixWorld(true); GAL.traverse((o) => { if (o.isMesh && /^g_table/.test(o.name)) tb = new THREE.Box3().setFromObject(o) })
       if (tb) {
