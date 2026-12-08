@@ -89,6 +89,7 @@ export async function buildStore(scene, state, plantLib, { getSound = () => true
   const load = (p) => loader.loadAsync(`${p}?v=${VER}`).then((r) => r.scene)
   const shellP = new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/')).loadAsync(`models/store-shell.glb?v=${VER}`)
   const galP = new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/')).loadAsync(`models/store-gallery.glb?v=${VER}`).catch((e) => (console.warn('store gallery', e), null))   // 12-07 v1.1 櫻花樹＋沙發（tools/store-gallery.py）
+  const sakuraP = new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/')).loadAsync(`models/store-sakura.glb?v=${VER}`).catch((e) => (console.warn('store sakura', e), null))   // 12-08 Tripo 櫻花樹（tools/store-sakura.py），不用土、不用樹池
   const sofaP = new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/')).loadAsync(`models/store-sofa-leather.glb?v=${VER}`).catch((e) => (console.warn('store sofa', e), null))   // 12-08 官網大廳那張弧形皮沙發（tools/store-sofa-leather.py）
   const hybP = new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/')).loadAsync(`models/store-hybrid.glb?v=${VER}`).catch((e) => (console.warn('store hybrid', e), null))   // v2.0 The Hybrid Wing 麻雀雕塑
   const ownerP = new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/')).loadAsync(`${OWNER_URL}?v=${VER}`)
@@ -1556,6 +1557,7 @@ reflectedLight.directDiffuse *= lvG; reflectedLight.indirectDiffuse *= lvG;
   }
   /* ---------- v1.1（12-07 使用者：櫻花樹、沙發用 Blender 做到寫實）：models/store-gallery.glb，以店圓心為原點 ---------- */
   const GAL = (await galP)?.scene ?? null
+  const SAKURA = GAL ? (await sakuraP)?.scene ?? null : null
   if (GAL) {
     GAL.position.set(CX, 0, 0)
     let blosM = null, leatherM = null
@@ -1596,6 +1598,18 @@ ${NIGHT_FIX(LNK, SKY, +(new URLSearchParams(location.search).get('sofad') ?? 1.2
       if (/^sofa_fabric/.test(m.name) || /^sofa_pillow/.test(m.name)) { m.sheenColor?.setHex(0xe6ded4); m.envMapIntensity = 0.3; m.color.setScalar(0.8) }   // v1.4 Mushroom Greige：沙發在店裡受光比牆多，不壓的話顏色一樣白（量過：坐墊比牆亮 25%）
     })
     g.add(GAL)
+    if (SAKURA) {   // 12-08 使用者「跟 ChatGPT 要一個櫻花樹 用 Tripo 生成 replace 舊的、不用土」＋樹池也拿掉：舊樹（幹／花／卡片／葉）、樹池、土全部藏起來
+      GAL.traverse((o) => { if (o.isMesh && /^tree_/.test(o.name)) o.visible = false })
+      SAKURA.position.set(CX, 0, 0)
+      const qs = new URLSearchParams(location.search)
+      SAKURA.traverse((o) => {
+        if (!o.isMesh) return; o.name = 'tree_sakura'; o.castShadow = true; o.receiveShadow = qs.has('sakrs')   // 樹冠自己遮自己會整片變暗 → 不收陰影
+        const m = o.material; m.envMapIntensity = 0.5; m.roughness = 0.7; m.metalness = 0
+        m.emissive.setHex(0xffffff); m.emissiveMap = m.map; m.emissiveIntensity = +(qs.get('sake') ?? 0.15)   // 花瓣薄、透光：補背光那面（跟舊樹 blosM 一樣做法）
+        m.userData.nightK = +(qs.get('sakn') ?? 1.8); m.userData.dayK = +(qs.get('sakd') ?? 1.2)   // 晚上琥珀光換回白天色溫（NIGHT_FIX）
+      })
+      g.add(SAKURA)
+    }
     const SOFA = WALL2 ? (await sofaP)?.scene ?? null : null
     if (SOFA) {   // 12-08 使用者「沙發 more quality／用 xarts 大廳的沙發」：換成大廳那張弧形皮沙發，舊的 SDF 沙發藏起來
       GAL.traverse((o) => { if (o.isMesh && /^g_bench/.test(o.name)) o.visible = false })
@@ -1691,7 +1705,8 @@ ${NIGHT_FIX(LNK, SKY, +(new URLSearchParams(location.search).get('sofad') ?? 1.2
     station(32, 'focal'); station(47, 'shutter')
   }
   /* ---------- Phase 3.1 主題樹：白玉蘭（304°、r 10.2）：幹徑 0.12、6 主枝、花 #F5F0E9 杯形、少量葉片卡（alphaTest）；不用球形樹冠 ---------- */
-  if (GAL) { const tp = PA(304, 10.2); addCollider(tp.x, tp.z, 0.72, 3.5); addStoreBox(tp.x - 0.7, tp.x + 0.7, tp.z - 0.7, tp.z + 0.7, 0.5) }   // v1.1 換成 glb 的櫻花樹
+  if (GAL && SAKURA) { const tp = PA(304, 10.2); addCollider(tp.x, tp.z, 0.3, 3.5) }   // 12-08 Tripo 櫻花樹沒有樹池：只擋樹幹
+  else if (GAL) { const tp = PA(304, 10.2); addCollider(tp.x, tp.z, 0.72, 3.5); addStoreBox(tp.x - 0.7, tp.x + 0.7, tp.z - 0.7, tp.z + 0.7, 0.5) }   // v1.1 換成 glb 的櫻花樹
   else {
     const tp = PA(304, 10.2), rnd = (() => { let a = 11; return () => (a = (a * 16807) % 2147483647) / 2147483647 })(), bark = [], fl = [], lv = []
     const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.6, 0.4, 48), furnM); pot.position.set(tp.x, 0.2, tp.z); pot.castShadow = pot.receiveShadow = true; g.add(pot)
@@ -1819,7 +1834,7 @@ ${NIGHT_FIX(LNK, SKY, +(new URLSearchParams(location.search).get('sofad') ?? 1.2
   {   // 建築材質（不含器材模型，那些跟手上的相機共用）換掉草綠半球光
     const arch = new Set([...Object.values(mats), islandLowM, inlayM, heroBackM, roofM, heroTopM, ceilM, furnM, recM, islandM, topM, counterM, benchM, bladeM, featherM, lineM, pearlM])
     await giP
-    const NOGI = /^(roof_cone|roof_layers|ext_bands|ceil_cove|portal_cove|m_glow|m_led|m_cyan|m_lav|sign_letters|floor)$/, seen = new Map(), bb = new THREE.Box3(), c = V(0, 0, 0)
+    const NOGI = /^(tree_sakura|roof_cone|roof_layers|ext_bands|ceil_cove|portal_cove|m_glow|m_led|m_cyan|m_lav|sign_letters|floor)$/, seen = new Map(), bb = new THREE.Box3(), c = V(0, 0, 0)
     g.updateMatrixWorld(true)
     g.traverse((o) => {
       if (!o.isMesh || o.userData.noIndoor || o.material === ledWM || o.material === ledCM || o.material === ledIslM) return; const m = o.material; if (!(arch.has(m) || m?.userData?.shell || m?.name === 'shell_white' || o.name === 'floor' || /^(tree_|e_station|portal|niche|arch_|g_bench|g_pillow|g_table|i_|f_|b_|h_sculpt|w_)/.test(o.name))) return
