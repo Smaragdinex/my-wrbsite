@@ -52,6 +52,13 @@ export async function createViewmodel(camera) {
   // 手和相機用自己的鏡頭畫（視角固定 62 度、近平面 1 公分）：玩家的鏡頭會跟著焦段變焦，手如果用同一個鏡頭畫，
   // 舉起／放下相機時會被放大成一大片。畫完世界之後清掉深度、再用這個鏡頭只畫 layer 3（也不會插進牆壁裡）
   camera.layers.disable(VM_LAYER)
+  // 12-08 使用者「晚上在店裡，手跟相機也要補光」：只有 layer 3（手和相機）照得到的補光（環境光＋從頭頂前方的平行光），白天＝0
+  const qs = new URLSearchParams(location.search), FILL_TINT = new THREE.Color(1.0, 0.9, 0.74)
+  const fillA = new THREE.AmbientLight(FILL_TINT, 0), fillD = new THREE.DirectionalLight(FILL_TINT, 0)
+  fillD.position.set(0.3, 1.2, 0.6); fillD.target.position.set(0, -0.2, -0.6); camera.add(fillA, fillD, fillD.target)
+  for (const l of [fillA, fillD]) l.layers.set(VM_LAYER)
+  const FILL_A = +(qs.get('vmfa') ?? 0.9), FILL_D = +(qs.get('vmfd') ?? 1.2)
+  const setFill = (k) => { fillA.intensity = FILL_A * k; fillD.intensity = FILL_D * k }
   const vmCam = new THREE.PerspectiveCamera(62, camera.aspect, 0.01, 10)
   vmCam.layers.set(VM_LAYER)
   let litN = -1
@@ -127,7 +134,7 @@ export async function createViewmodel(camera) {
   }
   // 鏡頭被程式直接搬走（首頁 ↔ 遊戲）時呼叫：不要把這一跳當成甩頭、跑步，手才不會一進遊戲就晃
   function snap() { st.lastYaw = camera.rotation.y; st.lastPitch = camera.rotation.x; st.sway.set(0, 0, 0); st.bob = 0 }
-  const vm = { root, camRig, hand, fit, handModel, bodies, lenses, screens, tune, setGear, update, render, st, POSES, setScreenTexture, snap, get screen() { return screens[st.body] } }
+  const vm = { root, camRig, hand, fit, handModel, bodies, lenses, screens, tune, setGear, update, render, setFill, st, POSES, setScreenTexture, snap, get screen() { return screens[st.body] } }
   window.__vm = vm
   return vm
 }

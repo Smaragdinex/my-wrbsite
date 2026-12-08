@@ -74,6 +74,7 @@ await world.halls.prebuild()
 const player = createPlayer(camera, renderer.domElement)
 scene.add(camera)   // 第一人稱的手和相機掛在鏡頭底下，鏡頭要在場景裡才會畫出來
 const vm = await createViewmodel(camera)
+let vmFillK = 0
 // 鳥怕人：靠太近會飛走／跑掉／游開，玩家走開後再回來
 const flight = createFlight(world, player)
 world.shotOf = flight.shotOf
@@ -365,6 +366,11 @@ function tick(dt, t) {
   store.tick(t, dt, camera, { play: !menuCam, look: !panelOpen() && player.controls.isLocked && !cam.state.raised })
   store.probe(renderer, hour, dt)   // 12-07 地板反射探針（載入後一次、換時段再拍）
   world.setBloom?.(inStoreXZ(camera.position.x, camera.position.z, 0.5))   // 12-07 店裡燈條光暈（只在店裡）
+  {   // 12-08 晚上在店裡：手和相機補光（店裡是燈光充足的地方；外面晚上照樣暗）
+    const hh = ((hour % 24) + 24) % 24, night = hh >= 19 || hh < 5 ? 1 : hh >= 18 ? hh - 18 : hh < 6 ? 6 - hh : 0
+    const inS = inStoreXZ(camera.position.x, camera.position.z, 0.5) ? 1 : 0
+    vmFillK += (inS * night - vmFillK) * Math.min(1, dt * 3); vm.setFill?.(vmFillK)
+  }
   appraisal.tick()
   flight.tick(t, dt, { sneak: player.state.sneak })
   const sf = !panelOpen() && player.controls.isLocked && !cam.state.raised ? store.focus(camera) : null
