@@ -57,6 +57,14 @@ export function graniteMaterial({ fog = true, scale = 0.3 } = {}) {
 }
 // 2026-11-14 使用者「跟 ChatGPT 要高品質的 natural rock texture」：ChatGPT 生的層狀砂岩貼圖（tools/make-rock-tex.py 做成無縫 1024）。
 // 一張 ＝ 4 m × 4 m 的岩壁；岩壁、步道大岩塊、東頭陡山脊都照世界座標貼（只用兩個側面投影）
+// 2026-12-09 Poly Haven「Aerial Grass Rock」（CC0，Rob Tuytel；原檔 models/raw/polyhaven/aerial_grass_rock，壓成 1024 JPG）：空拍的草坡夾碎石，一張＝15 m。山頂山體的草地、北邊遠景山稜用
+let _grassTex = null
+export function grassTex() {
+  if (_grassTex) return _grassTex
+  _grassTex = new THREE.TextureLoader().load(`models/props/aerial_grass_rock_col.jpg?v=${new URL(import.meta.url).searchParams.get('v') ?? ''}`)
+  _grassTex.colorSpace = THREE.SRGBColorSpace; _grassTex.wrapS = _grassTex.wrapT = THREE.RepeatWrapping; _grassTex.anisotropy = 8
+  return _grassTex
+}
 let _rockTex = null
 export function rockTex() {
   if (_rockTex) return _rockTex

@@ -42,7 +42,7 @@ import { fbm3, mulberry32 } from './noise.js'
 import { dayLight, duskLight, weatherU, wetify } from './structures.js'
 import { canopyGeometry, canopyBump, leafify, barkify, leafCardGeometry, leafCardMaterial } from './fju-foliage.js'
 import { coniferGeo, needleMaterial , coniferLoGeo } from './alpine.js'
-import { graniteMaterial } from './yosemite.js'
+import { graniteMaterial, rockTex, grassTex, GLSL_ROCK } from './yosemite.js'
 import { lodRegister } from './lod.js'
 import * as T from './textures.js'
 
@@ -521,7 +521,20 @@ for (let k = 0; k < NR - 1; k++) { const a = i * NR + k, b = j * NR + k; idx.pus
     // 花崗岩貼圖本身會再壓暗一半（岩壁的頂點色都在 1 左右）→ 頂點色 ×2（第四版整座山變黑灰）；再混一點點天色當空氣透視
     { const C2 = dg.attributes.color.array; for (let k = 0; k < C2.length; k += 3) { C2[k] = Math.min(1, C2[k] * 2.0) * 0.86 + 0.62 * 0.14; C2[k + 1] = Math.min(1, C2[k + 1] * 2.0) * 0.86 + 0.7 * 0.14; C2[k + 2] = Math.min(1, C2[k + 2] * 2.0) * 0.86 + 0.8 * 0.14 } }
     dg.attributes.color.needsUpdate = true
-    const domeM = new THREE.Mesh(dg, graniteMaterial({ fog: false, scale: 0.08 }))   // 跟瀑布岩壁同一套花崗岩貼圖（第三版沒貼圖，像塑膠）
+    const domeMat = graniteMaterial({ fog: false, scale: 0.08 })   // 跟瀑布岩壁同一套花崗岩貼圖（第三版沒貼圖，像塑膠）
+    // 2026-12-09 使用者（花園往瀑布山看，右邊那座光滑的綠山）「綠色山可以上網找漂亮的嗎」→ Poly Haven Aerial Grass Rock：
+    // 林子／草的部分改貼空拍草坡（15 m、53 m 兩個尺度），露岩改跟瀑布山同一張砂岩；空氣透視照舊（頂點色裡混的 14% 天色）。?grasst=0 還原
+    if (new URLSearchParams(location.search).get('grasst') !== '0') { const ob = domeMat.onBeforeCompile, DK = (+(new URLSearchParams(location.search).get('domek') ?? 0.44)).toFixed(3)
+      domeMat.onBeforeCompile = (sh, r) => { ob(sh, r); sh.uniforms.uGrassD = { value: grassTex() }; sh.uniforms.uRockD = { value: rockTex() }
+        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uGrassD; uniform sampler2D uRockD;' + GLSL_ROCK).replace('#include <color_fragment>', `#include <color_fragment>
+          { vec3 vc = vColor.rgb, sky = vec3(0.62, 0.7, 0.8) * 0.14; vec3 base = max((vc - sky) / 0.86, vec3(0.0)) * 0.5;   /* 頂點色還原成原本的林／岩色（×2、混天色之前） */
+            float rk = smoothstep(0.18, 0.32, dot(base, vec3(0.333)));
+            vec3 g1 = texture2D(uGrassD, vTpW.xz / 60.0).rgb, g2 = texture2D(uGrassD, mat2(0.8, -0.6, 0.6, 0.8) * vTpW.xz / 190.0 + 0.31).rgb;   /* 300 m 外看：一張 60 m（15 m 會糊成一片） */
+            vec3 gr = g1 * (0.6 + 0.8 * dot(g2, vec3(0.33)) / max(dot(g1, vec3(0.33)), 0.05)) * ${DK} * vec3(0.7, 1.0, 0.6);
+            vec3 rc = rockSample(uRockD, vTpW, normalize(vTpN)) * vec3(1.62, 1.4, 1.22) * 0.9;
+            diffuseColor.rgb = mix(gr, rc, rk) * 0.86 + sky; }`) }
+      const ok = domeMat.customProgramCacheKey.bind(domeMat); domeMat.customProgramCacheKey = () => ok() + '|grassD' + DK }
+    const domeM = new THREE.Mesh(dg, domeMat)
     domeM.name = 'graniteDomes'; domeM.receiveShadow = false; domeM.castShadow = false
     g.add(domeM)
   }

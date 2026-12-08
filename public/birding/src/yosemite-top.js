@@ -13,7 +13,7 @@ import { coniferGeo, needleMaterial } from './alpine.js'
 import { scatter } from './plants.js'
 import { bladeMesh } from './flora.js'
 import { waterNormalTex } from './textures.js'
-import { graniteMaterial, rockTex, GLSL_ROCK } from './yosemite.js'
+import { graniteMaterial, rockTex, grassTex, GLSL_ROCK } from './yosemite.js'
 
 const VER = new URL(import.meta.url).searchParams.get('v') ?? ''
 const TAU = Math.PI * 2, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
@@ -145,10 +145,11 @@ export function buildSummit(scene, kit, lib) {
   }
   mg.setAttribute('color', new THREE.BufferAttribute(C, 3)); mg.setAttribute('aRock', new THREE.BufferAttribute(R, 1))
   const mm = graniteMaterial({ scale: 0.12 })
-  const SAND_KIT = new URLSearchParams(location.search).get('cliffcol') !== '0'   // ?cliffcol=0 還原程式畫的岩層
+  const SAND_KIT = new URLSearchParams(location.search).get('cliffcol') !== '0'
+  const GRASS_T = new URLSearchParams(location.search).get('grasst') !== '0', GRASS_K = (+(new URLSearchParams(location.search).get('grassk') ?? 0.9)).toFixed(3)   // ?grasst=0 還原平綠色   // ?cliffcol=0 還原程式畫的岩層
   { const ob = mm.onBeforeCompile
     mm.onBeforeCompile = (sh) => {
-      ob(sh); if (SAND_KIT) sh.uniforms.uRockK = { value: rockTex() }
+      ob(sh); if (SAND_KIT) sh.uniforms.uRockK = { value: rockTex() }; if (GRASS_T) sh.uniforms.uGrassT = { value: grassTex() }
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aRock; varying float vRock;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRock = aRock;')
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
         varying float vRock;
@@ -157,6 +158,9 @@ export function buildSummit(scene, kit, lib) {
         float vfbm(vec2 p) { return vn(p) * 0.55 + vn(p * 2.3 + 7.1) * 0.3 + vn(p * 5.1 + 3.7) * 0.15; }
         #ifdef SAND_KIT
         uniform sampler2D uRockK;${GLSL_ROCK}
+        #endif
+        #ifdef GRASS_T
+        uniform sampler2D uGrassT;
         #endif`).replace('#include <color_fragment>', `
         { /* 2026-11-12 使用者「前後山都改一樣材質，不然後面是灰色的山」：灰花崗岩 → 跟瀑布岩壁一樣的砂岩（暖米褐、一層層水平的岩層） */
           vec3 rockC = diffuseColor.rgb * vec3(0.58, 0.43, 0.255) * (0.75 + 0.5 * dot(tpL.rgb, vec3(0.33)));
@@ -181,11 +185,20 @@ export function buildSummit(scene, kit, lib) {
           { vec3 rk = rockSample(uRockK, vTpW, normalize(vTpN)); rockC = rk * vec3(1.62, 1.4, 1.22) * (0.88 + 0.24 * vfbm(vTpW.xz * 0.05)); }
           #endif
           vec3 gnd = vColor.rgb * (0.8 + 0.45 * dot(tpL.rgb, vec3(0.33)));
+          #ifdef GRASS_T
+          /* 2026-12-09 使用者「綠色山可以上網找漂亮的嗎」→ 選 Poly Haven Aerial Grass Rock（CC0，Rob Tuytel，一張 15 m）：山體北側平平的綠色草坡改貼真的空拍草地＋碎石。
+             兩個尺度（15 m、53 m 轉一個角度）混，遠看不會一格格重複；頂點色（林地／草地／乾草）只留一點當深淺 */
+          { vec3 g1 = texture2D(uGrassT, vTpW.xz / 15.0).rgb, g2 = texture2D(uGrassT, mat2(0.8, -0.6, 0.6, 0.8) * vTpW.xz / 53.0 + 0.31).rgb;
+            vec3 gt = mix(g1, g1 * (0.6 + 0.8 * dot(g2, vec3(0.33)) / max(dot(g1, vec3(0.33)), 0.05)), 0.5);
+            vec3 tintV = vColor.rgb / vec3(0.15, 0.19, 0.065);
+            gnd = gt * ${GRASS_K} * mix(vec3(1.0), clamp(tintV, vec3(0.4), vec3(1.6)), 0.35); }
+          #endif
           float rk = smoothstep(0.35, 0.65, vRock + (dot(tpL.rgb, vec3(0.33)) - 0.45) * 0.5);
           diffuseColor.rgb = mix(gnd, rockC, rk); }`)
     }
     if (SAND_KIT) mm.defines = { ...(mm.defines || {}), SAND_KIT: 1 }
-    mm.customProgramCacheKey = () => 'summitMassifSand3' + (SAND_KIT ? 'k' : '') }
+    if (GRASS_T) mm.defines = { ...(mm.defines || {}), GRASS_T: 1 }
+    mm.customProgramCacheKey = () => 'summitMassifSand3' + (SAND_KIT ? 'k' : '') + (GRASS_T ? 'g' + GRASS_K : '') }
   const massif = new THREE.Mesh(mg, mm); massif.name = 'summitMassif'; massif.receiveShadow = true; massif.castShadow = true; g.add(massif)
 
   // 山上的針葉林：冷杉卡片樹冠（輕量版）＋深色芯＋樹幹；林線 130 m，露岩、太陡的地方不長；有一塊塊林間空地
