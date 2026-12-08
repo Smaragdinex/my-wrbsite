@@ -279,11 +279,11 @@ export async function buildStore(scene, state, plantLib, { getSound = () => true
   const SCULPT_FILL = +(new URLSearchParams(location.search).get('sfill') ?? 0.5)   // 雕塑夜間補光（室內燈取代太陽／天光；實測對齊白天亮度）
   // 12-08 夜間光改成白天色溫：天光越暗（hemisphere 天色亮度 ÷ 11:00 的值），越把物體收到的光（漫射先除底色＋高光＋clearcoat＋sheen）換成白天色溫，再乘 k 對齊白天亮度
   // 用法：m.userData.nightK = k（走 indoor() 的材質）；店裡夜間主光是琥珀色點光，奶白皮革／地毯會整片變焦糖色
-  const NIGHT_FIX = (k, sky) => `\nfloat lvDay = 1.0;
+  const NIGHT_FIX = (k, sky, d = 1) => `\nfloat lvDay = 1.0;
 #if NUM_HEMI_LIGHTS > 0
 lvDay = clamp( dot( hemisphereLights[ 0 ].skyColor, vec3( 0.299, 0.587, 0.114 ) ) / ${sky}, 0.0, 1.0 );
 #endif
-float lvN = 1.0 - lvDay; vec3 lvW = vec3( 0.2126, 0.7152, 0.0722 ); vec3 lvT = mix( vec3( 1.0 ), vec3( 1.0, 0.93, 0.82 ), lvN ) * mix( 1.0, ${k.toFixed(3)}, lvN );
+float lvN = 1.0 - lvDay; vec3 lvW = vec3( 0.2126, 0.7152, 0.0722 ); vec3 lvT = mix( vec3( 1.0 ), vec3( 1.0, 0.93, 0.82 ), lvN ) * mix( 1.0, ${k.toFixed(3)}, lvN ); float lvG = mix( ${d.toFixed(3)}, 1.0, lvN );   // lvG：白天補光（沙發／地毯沒吃到烘焙的反射光，白天比周圍牆地暗）
 vec3 lvA = max( material.diffuseColor, vec3( 0.02 ) );   // 漫射已經乘過皮革底色：先除掉、只把「光」換成白，再乘回去
 reflectedLight.directDiffuse = mix( reflectedLight.directDiffuse, dot( reflectedLight.directDiffuse / lvA, lvW ) * lvT * lvA, lvN );
 reflectedLight.indirectDiffuse = mix( reflectedLight.indirectDiffuse, dot( reflectedLight.indirectDiffuse / lvA, lvW ) * lvT * lvA, lvN );
@@ -294,7 +294,9 @@ clearcoatSpecularDirect = mix( clearcoatSpecularDirect, dot( clearcoatSpecularDi
 #endif
 #ifdef USE_SHEEN
 sheenSpecularDirect = mix( sheenSpecularDirect, dot( sheenSpecularDirect, lvW ) * lvT, lvN ); sheenSpecularIndirect = mix( sheenSpecularIndirect, dot( sheenSpecularIndirect, lvW ) * lvT, lvN );
-#endif`
+#endif
+reflectedLight.directDiffuse *= lvG; reflectedLight.indirectDiffuse *= lvG;
+`
   const indoor = (m) => {
     if (!m || m.userData.indoor || !(m.isMeshStandardMaterial)) return
     m.userData.indoor = true
@@ -312,10 +314,10 @@ sheenSpecularDirect = mix( sheenSpecularDirect, dot( sheenSpecularDirect, lvW ) 
         sh.uniforms.giTB = { value: GI.floorB }; sh.uniforms.giTS = { value: GI.floorS }
         sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D giTB;\nuniform sampler2D giTS;').replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>\n${day}irradiance += ( texture2D( giTB, vMapUv ).rgb * ${GI.fb.toFixed(5)} + texture2D( giTS, vMapUv ).rgb * ${GI.fs.toFixed(5)} * giDay ) * ${(Math.PI * GI.k).toFixed(4)};`)
       }
-      if (m.userData.nightK && GI.ok) sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>' + NIGHT_FIX(m.userData.nightK, GI.sky.toFixed(4)))
+      if (m.userData.nightK && GI.ok) sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>' + NIGHT_FIX(m.userData.nightK, GI.sky.toFixed(4), m.userData.dayK ?? 1))
       if (gg) sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n#ifdef USE_COLOR\ntotalEmissiveRadiance *= mix( 0.6, 2.6, clamp( ( vColor.r - 0.86 ) / 0.14, 0.0, 1.0 ) );\n#endif')   // 燈槽旁 0.2～0.35 m 自己亮一點（假的反射光）
     }
-    m.customProgramCacheKey = () => 'store-indoor' + (m.userData.giConst ? '-gc' : '') + (gg ? '-gg' : '') + (m.userData.gi && GI.ok ? '-gi' : '') + (m.userData.giFloor && GI.ok ? '-gf' : '') + (m.userData.nightK && GI.ok ? '-nf' + m.userData.nightK : '')
+    m.customProgramCacheKey = () => 'store-indoor' + (m.userData.giConst ? '-gc' : '') + (gg ? '-gg' : '') + (m.userData.gi && GI.ok ? '-gi' : '') + (m.userData.giFloor && GI.ok ? '-gf' : '') + (m.userData.nightK && GI.ok ? '-nf' + m.userData.nightK + '-' + (m.userData.dayK ?? 1) : '')
     if (m.envMapIntensity === 1 && m.metalness < 0.5) m.envMapIntensity = 0.45   // 建築白 0.35～0.55
   }
   const rad = THREE.MathUtils.degToRad
@@ -1579,7 +1581,7 @@ sheenSpecularDirect = mix( sheenSpecularDirect, dot( sheenSpecularDirect, lvW ) 
       lm.userData.indoor = true   // 自己處理室內半球光（HEMI_NEU）；不給 indoor() 再包一次，不然這段會被蓋掉
       lm.onBeforeCompile = (sh) => {
         sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace(HEMI_SRC, HEMI_NEU)).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
-${NIGHT_FIX(LNK, SKY)}`)
+${NIGHT_FIX(LNK, SKY, +(new URLSearchParams(location.search).get('sofad') ?? 1.25))}`)
       }
       lm.customProgramCacheKey = () => 'sofa-leather-night'
       return lm
@@ -1625,6 +1627,7 @@ ${NIGHT_FIX(LNK, SKY)}`)
     }
     const rt = grainT('#dfdcd5', 0.035, true); rt.repeat.set(1.6, 1.6)
     const rug = solid(new THREE.ExtrudeGeometry(sh, { depth: 0.009, bevelEnabled: true, bevelSize: 0.003, bevelThickness: 0.003, bevelSegments: 1, curveSegments: 8 }).rotateX(-Math.PI / 2).translate(CX, 0.031, 0), new THREE.MeshStandardMaterial({ color: 0xffffff, map: rt, roughness: 0.95 }), 'f_rug'); rug.castShadow = false
+    rug.material.userData.dayK = +(new URLSearchParams(location.search).get('rugd') ?? 1.15)   // 12-08 使用者「白天沙發比晚上還黑，地毯也是」
     rug.material.userData.nightK = +(new URLSearchParams(location.search).get('rugn') ?? 1.8)   // 12-08 使用者：地毯晚上也要跟白天一樣（NIGHT_FIX；量過：白天 206,196,182／原本夜間 175,145,100 → k 1.8）
   }
   /* ---------- Cloud Dancer Zone G：攝影藝廊休息區（弧形長椅、小桌、低矮植物槽） ---------- */
