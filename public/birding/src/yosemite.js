@@ -58,6 +58,9 @@ export function graniteMaterial({ fog = true, scale = 0.3 } = {}) {
 // 2026-11-14 使用者「跟 ChatGPT 要高品質的 natural rock texture」：ChatGPT 生的層狀砂岩貼圖（tools/make-rock-tex.py 做成無縫 1024）。
 // 一張 ＝ 4 m × 4 m 的岩壁；岩壁、步道大岩塊、東頭陡山脊都照世界座標貼（只用兩個側面投影）
 // 2026-12-09 Poly Haven「Aerial Grass Rock」（CC0，Rob Tuytel；原檔 models/raw/polyhaven/aerial_grass_rock，壓成 1024 JPG）：空拍的草坡夾碎石，一張＝15 m。山頂山體的草地、北邊遠景山稜用
+// 2026-12-09 砂岩塊套件（sw_a～d＋wallM）載好後給別的檔案用
+let _sandKit = null; const _sandKitWait = []
+export const whenSandKit = (f) => { if (_sandKit) f(_sandKit); else _sandKitWait.push(f) }
 let _grassTex = null
 export function grassTex() {
   if (_grassTex) return _grassTex
@@ -1601,6 +1604,9 @@ export function buildYosemite(scene, { lib } = {}) {
             diffuseColor.rgb *= 1.0 - 0.32 * drip * (1.0 - up); }`) }
       lampLit(wetM)   // 2026-11-17 clone 後 onBeforeCompile 換掉了，要再包一次
       wallM.customProgramCacheKey = () => 'sandWallRock2'; wallM.color.setRGB(1.0, 0.92, 0.85); addBounce(wallM, 0.3); lampLit(wallM)   // 崖壁的暖砂岩色（石階那份偏冷灰）
+      // 2026-12-09 山頂山體（yosemite-top.js summitMassif）也要貼同一套砂岩塊：把套件、材質、已經擺的位置交出去
+      { const pos = []; for (const nm of ['sw_a', 'sw_b', 'sw_c', 'sw_d']) for (const mm of L[nm] || []) pos.push(V().setFromMatrixPosition(mm))
+        _sandKit = { K, wallM, pos }; for (const f of _sandKitWait.splice(0)) try { f(_sandKit) } catch (e) { console.error('sandKit', e) } }
       const mats = { post: logM, rail: logM, curb: stepM, floor: wetM, step: stepM, wall: wallM }
       for (const [name, list] of Object.entries(L)) {
         if (!K[name] || !list.length) continue

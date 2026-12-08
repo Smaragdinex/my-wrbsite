@@ -10,10 +10,10 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { YOSE, alpineHeight, alpineStreamDist, addCollider } from './layout.js'
 import { mulberry32, fbm2 } from './noise.js'
 import { coniferGeo, needleMaterial } from './alpine.js'
-import { scatter } from './plants.js'
+import { scatter, lowGeo } from './plants.js'
 import { bladeMesh } from './flora.js'
 import { waterNormalTex } from './textures.js'
-import { graniteMaterial, rockTex, grassTex, GLSL_ROCK } from './yosemite.js'
+import { graniteMaterial, rockTex, grassTex, GLSL_ROCK, whenSandKit } from './yosemite.js'
 
 const VER = new URL(import.meta.url).searchParams.get('v') ?? ''
 const TAU = Math.PI * 2, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
@@ -200,6 +200,46 @@ export function buildSummit(scene, kit, lib) {
     if (GRASS_T) mm.defines = { ...(mm.defines || {}), GRASS_T: 1 }
     mm.customProgramCacheKey = () => 'summitMassifSand3' + (SAND_KIT ? 'k' : '') + (GRASS_T ? 'g' + GRASS_K : '') }
   const massif = new THREE.Mesh(mg, mm); massif.name = 'summitMassif'; massif.receiveShadow = true; massif.castShadow = true; g.add(massif)
+  // 2026-12-09 使用者「這山前後岩石是不同材質嗎」→「後面也貼真的砂岩塊」：瀑布正面是一塊塊 3D 砂岩（sw_a～d），山體只是平面印貼圖、遠看一片平平的棕色。
+  // 從山外一圈往山中心水平打射線，打到露岩（aRock）、夠陡的面就照面的方向（站直）貼同一套砂岩塊；離已經貼過的 2.6 m 內不貼。?massifkit=0 關掉
+  if (new URLSearchParams(location.search).get('massifkit') !== '0') whenSandKit(({ K, wallM, pos: old }) => {
+    const names = ['sw_a', 'sw_b', 'sw_c', 'sw_d'].filter((n) => K[n]); if (!names.length) return
+    const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), hs = (n) => { const v = Math.sin(n * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v) }
+    massif.updateMatrixWorld(true); const mk0 = massif.layers.mask; massif.layers.mask |= 1
+    mg.computeBoundingBox(); const bb = mg.boundingBox, cx = (bb.min.x + bb.max.x) / 2, cz = (bb.min.z + bb.max.z) / 2
+    const Rf = Math.hypot(bb.max.x - cx, bb.max.z - cz) + 20, Rm = Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z) / 2
+    const CELL = 2.6, grid = new Map(), gk = (x, y, z) => Math.floor(x / CELL) + ',' + Math.floor(y / CELL) + ',' + Math.floor(z / CELL)
+    for (const p of old) { const k = gk(p.x, p.y, p.z); (grid.get(k) ?? grid.set(k, []).get(k)).push(p) }
+    const near = (p) => { for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) for (const o of grid.get(gk(p.x + a * CELL, p.y + b * CELL, p.z + c * CELL)) || []) if (o.distanceToSquared(p) < CELL * CELL) return true; return false }
+    const AR = mg.attributes.aRock, rc = new THREE.Raycaster(), up = V3(0, 1, 0), mq = new THREE.Matrix4(), qq = new THREE.Quaternion(), M = new THREE.Matrix4(), L = {}
+    const NA = Math.ceil(2 * Math.PI * Rm / 3.3); let n = 0
+    for (let ai = 0; ai < NA; ai++) { const th = ai / NA * Math.PI * 2, dx = Math.cos(th), dz = Math.sin(th)
+      for (let y = bb.min.y + 2; y <= bb.max.y; y += 2.9) {
+        rc.set(V3(cx + dx * Rf, y, cz + dz * Rf), V3(-dx, 0, -dz)); rc.far = Rf * 2
+        const h = rc.intersectObject(massif, false)[0]; if (!h || !h.face) continue
+        const rk = (AR.getX(h.face.a) + AR.getX(h.face.b) + AR.getX(h.face.c)) / 3; if (rk < 0.5) continue   // 只貼露岩（草地、林地、湖底不貼）
+        const nW = h.face.normal.clone().transformDirection(massif.matrixWorld).normalize(); if (nW.x * dx + nW.z * dz < 0) nW.negate()
+        if (nW.y > 0.72) continue   // 太緩的坡不貼（站直的岩塊會像一片片板子立在坡上）
+        if (near(h.point)) continue
+        nW.y = 0; if (nW.lengthSq() < 0.05) continue; nW.normalize()
+        const xA = V3().crossVectors(up, nW).normalize(), yA = V3().crossVectors(nW, xA)
+        mq.makeBasis(xA, yA, nW); qq.setFromRotationMatrix(mq).multiply(new THREE.Quaternion().setFromAxisAngle(V3(0, 0, 1), (hs(n * 2.7) - 0.5) * 0.12))
+        const sc = 0.82 + 0.1 * hs(n * 5.1)
+        const pp = h.point.clone().addScaledVector(nW, -0.25).addScaledVector(yA, -0.7 * sc * 1.2)
+        ;(L[names[n % names.length]] ||= []).push(M.compose(pp, qq, V3(sc, sc * 1.15, 0.7)).clone()); n++
+        const k = gk(h.point.x, h.point.y, h.point.z); (grid.get(k) ?? grid.set(k, []).get(k)).push(h.point.clone())
+      } }
+    massif.layers.mask = mk0
+    const warm = new THREE.Color()
+    for (const [name, list] of Object.entries(L)) {
+      // 山體上的岩塊幾乎都在 40 m 外（山體走不上去）：一塊 2,600 面太多（4,000 多塊＝1,100 萬面，螺旋步道每格慢 22 ms）→ 用 meshoptimizer 減兩次（約 6%）的版本
+      const lo1 = lowGeo(K[name]), lo2 = lo1 ? lowGeo(lo1) : null, geo = new URLSearchParams(location.search).get('massiflo') === '0' ? K[name] : (lo2 ?? lo1 ?? K[name])
+      const im = new THREE.InstancedMesh(geo, wallM, list.length); im.userData.noLod = true
+      list.forEach((mm, k) => { im.setMatrixAt(k, mm); im.setColorAt(k, warm.setRGB(0.92 + 0.12 * hs(k * 1.7), 0.92 + 0.08 * hs(k * 2.9), 0.92)) })
+      im.castShadow = true; im.receiveShadow = true; im.computeBoundingSphere(); im.name = 'massifKit_' + name; g.add(im)
+    }
+    console.debug('[summit] 山體貼砂岩塊', n); window.__massifKitN = n; window.__massifKitTris = Object.keys(L).map((nm) => { const lo1 = lowGeo(K[nm]), lo2 = lo1 ? lowGeo(lo1) : null; return [nm, K[nm].index.count / 3, lo1 && lo1.index.count / 3, lo2 && lo2.index.count / 3] })
+  })
 
   // 山上的針葉林：冷杉卡片樹冠（輕量版）＋深色芯＋樹幹；林線 130 m，露岩、太陡的地方不長；有一塊塊林間空地
   {
