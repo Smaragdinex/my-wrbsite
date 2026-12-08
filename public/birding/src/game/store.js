@@ -91,6 +91,7 @@ export async function buildStore(scene, state, plantLib, { getSound = () => true
   const galP = new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/')).loadAsync(`models/store-gallery.glb?v=${VER}`).catch((e) => (console.warn('store gallery', e), null))   // 12-07 v1.1 櫻花樹＋沙發（tools/store-gallery.py）
   const sakuraP = new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/')).loadAsync(`models/store-sakura.glb?v=${VER}`).catch((e) => (console.warn('store sakura', e), null))   // 12-08 Tripo 櫻花樹（tools/store-sakura.py），不用土、不用樹池
   const sofaP = new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/')).loadAsync(`models/store-sofa-leather.glb?v=${VER}`).catch((e) => (console.warn('store sofa', e), null))   // 12-08 官網大廳那張弧形皮沙發（tools/store-sofa-leather.py）
+  const plinthP = new URLSearchParams(location.search).get('plinth') === '0' ? Promise.resolve(null) : new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/')).loadAsync(`models/store-plinth.glb?v=${VER}`).catch((e) => (console.warn('store plinth', e), null))   // 12-08 草岩圓台（?plinth=0 看米白兩層圓台）
   const hybP = new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/')).loadAsync(`models/store-hybrid.glb?v=${VER}`).catch((e) => (console.warn('store hybrid', e), null))   // v2.0 The Hybrid Wing 麻雀雕塑
   const ownerP = new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/')).loadAsync(`${OWNER_URL}?v=${VER}`)
   const gear = await Promise.all([...BODIES.map((b) => `models/camera/body-${b.id}.glb`), ...LENSES.map((l) => `models/camera/lens-${l.id}.glb`)].map(load))
@@ -1165,6 +1166,14 @@ totalEmissiveRadiance = mix( totalEmissiveRadiance, totalEmissiveRadiance * vec3
     // 雕塑本體（Tripo → Blender 整理，models/store-hybrid.glb，以店圓心為原點、已經縮放轉好）
     const H = (await hybP)?.scene
     if (H) { H.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.userData.probeHide = true; o.name = 'h_sculpt'; o.material.userData.giConst = true; o.material.userData.dayK = +(new URLSearchParams(location.search).get('sculd') ?? 2.6) }   /* 12-08 使用者「給鳥也補光、白天偏暗」：白天漫射 ×dayK（NIGHT_FIX lvG） */ }); H.position.x += CX   /* 名字 h_sculpt → 走室內 GI（烘焙），不然夜裡全黑 */; H.name = 'h_sculpt'; H.userData.noGrid = false; g.add(H) }
+    // 12-08 使用者「平台應該是一整個綠色草皮裝置，跟他下面岩石同樣設計風格，只是一整個圓形」→ ChatGPT 出圖 → Tripo → tools/store-plinth.py（外徑 2.70、中央頂 0.58）
+    // 有載到就把米白兩層圓台（含兩圈燈帶、金邊）藏起來；地上那圈金色嵌條留著
+    const PL = (await plinthP)?.scene
+    if (PL) {
+      g.traverse((o) => { if (/^(h_low|h_side|h_top|h_trim|led_hyb)$/.test(o.name)) o.visible = false })
+      PL.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.userData.probeHide = true; o.name = 'h_sculpt'; o.material.userData.giConst = true; o.material.userData.dayK = +(new URLSearchParams(location.search).get('pld') ?? 1.6) } })
+      PL.position.x += CX; g.add(PL)
+    }
     addCollider(CX, 0, 2.75, 1.0)
   }
 
