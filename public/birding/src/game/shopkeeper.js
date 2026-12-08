@@ -13,7 +13,7 @@
 //       起步加速、快到時減速。打招呼、點頭這種一次性的動作疊在上面淡入淡出。
 // 走路：店裡切 0.2 公尺的格子，用店裡既有的碰撞點（展示島、櫃台、角落的架子…）當障礙，A* 找路再拉直；玩家擋在前面就停下來等。
 import * as THREE from 'three'
-import { t as tr, FONT_SANS } from '../i18n.js'
+import { t as tr, FONT_SANS, LANG } from '../i18n.js'
 
 const CELL = 0.2, TURN = 5.5, NPC_R = 0.22
 let SPEED = 1.15
@@ -182,10 +182,11 @@ export function createShopkeeper({ gltf, parent, colliders, bounds, home, homeYa
   // 2026-12-01 使用者：店裡講的話也要有聲音 → 中文台詞用 ElevenLabs Lucy 錄好（跟電話同一套 audio/irene/seg/，畫面上的字整句對到一個檔）；
   // 對不到的句子（商品介紹之類）照舊只冒字
   let VOICE = null, voiceEl = null
-  fetch('audio/irene/seg/index.json').then((r) => r.ok ? r.json() : null).then((j) => { VOICE = j }).catch(() => {})
+  const VDIR = LANG === 'en' ? 'audio/irene/en' : 'audio/irene/seg'   // 2026-12-08 英文版也用 Lucy（念英文）
+  if (LANG === 'zh' || LANG === 'en') fetch(`${VDIR}/index.json`).then((r) => r.ok ? r.json() : null).then((j) => { VOICE = j }).catch(() => {})
   function voice(text) {
     const k = VOICE?.[text]; if (k == null) return
-    voiceEl?.pause(); voiceEl = new Audio(`audio/irene/seg/${String(k).padStart(4, '0')}.mp3`); voiceEl.volume = 0.9
+    voiceEl?.pause(); voiceEl = new Audio(`${VDIR}/${String(k).padStart(4, '0')}.mp3`); voiceEl.volume = 0.9
     voiceEl.play().catch(() => {})
   }
   function say(text, sec = 3.5) {

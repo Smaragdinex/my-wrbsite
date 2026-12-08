@@ -153,6 +153,10 @@ function birdFact(b, q) {
   return { text: best.t, topic: true }
 }
 // 沒有指定哪種鳥的常識題（寫好的，Irene 不自己編）
+// 2026-12-08 英文版口頭語（Lucy 念英文，audio/irene/en/；tools/irene-en-lines.mjs 會抓這三組去錄）
+const FILL_EN_LOOK = ['Hmm, let me check.', 'Hang on, let me look it up.', 'OK, let me see.']
+const FILL_EN_FACT = ['Oh, I know this one!', 'Let me think...']
+const FILL_EN_END = ['Anything else you want to know?', 'Let me know if you need anything else.', 'Go get some shots, good luck!']
 const GENERAL = [
   { key: 'lens', q: /鏡頭|焦段|相機|器材|lens|focal|camera|gear|렌즈|카메라|レンズ|カメラ/i,
     a: { zh: '拍鳥最重要是焦段夠長，鳥很怕人，靠太近就飛走了。至少 300 公釐起跳，小鳥最好 600。店裡的鏡頭你可以來看看，拍到好照片賣給我，就有錢換更長的。', en: "For birds, focal length is everything. They spook easily, so you want at least 300mm, and 600mm for the small ones. Come check the lenses at the shop. Sell me good shots and you can afford a longer one.", ko: '새를 찍을 땐 초점거리가 제일 중요해요. 새는 겁이 많아서 최소 300mm, 작은 새는 600mm가 좋아요. 가게에 와서 렌즈 구경해 보세요.', ja: '鳥を撮るなら焦点距離が一番大事。鳥は人を怖がるから、最低でも300ミリ、小鳥なら600ミリ欲しいね。店のレンズを見においで。' } },
@@ -222,7 +226,9 @@ export function createPhone({ world, camera, hud, state, presence, getHour, play
   // （audio/irene/seg/：index.json 是「畫面上的字 → 檔號」，tools/irene-phrases.py 列句子、irene-split.py 切段＋whisper 核對）。
   // 播的時候把整句話用錄好的段落拼起來（tile）；拼不完整（例如鳥跑到別區、地點沒錄到）就整句改用系統聲音，不混兩種聲音
   let SEG = null
-  const segReady = LANG === 'zh' ? fetch('audio/irene/seg/index.json').then((r) => r.ok ? r.json() : null).then((j) => { SEG = j }).catch(() => {}) : Promise.resolve()
+  // 2026-12-08 英文版：Lucy 念英文的固定台詞在 audio/irene/en/（tools/irene-en-lines.mjs 列句子；報鳥位置、圖鑑知識沒錄，整句改系統聲）
+  const SEG_DIR = LANG === 'en' ? 'audio/irene/en' : 'audio/irene/seg'
+  const segReady = LANG === 'zh' || LANG === 'en' ? fetch(`${SEG_DIR}/index.json`).then((r) => r.ok ? r.json() : null).then((j) => { SEG = j }).catch(() => {}) : Promise.resolve()
   function tile(text) {
     if (!SEG) return null
     const n = text.length, best = new Array(n + 1).fill(null); best[0] = []
@@ -236,7 +242,7 @@ export function createPhone({ world, camera, hud, state, presence, getHour, play
     return best[n]
   }
   async function playSegs(ids) {
-    const els = ids.map((k) => { const a = new Audio(`audio/irene/seg/${String(k).padStart(4, '0')}.mp3`); a.preload = 'auto'; return a })
+    const els = ids.map((k) => { const a = new Audio(`${SEG_DIR}/${String(k).padStart(4, '0')}.mp3`); a.preload = 'auto'; return a })
     for (const au of els) {
       if (!on) return true
       clipEl = au
@@ -253,7 +259,7 @@ export function createPhone({ world, camera, hud, state, presence, getHour, play
       if (!on) return
       return speak(text)
     }
-    if (LANG === 'zh') {
+    if (LANG === 'zh' || LANG === 'en') {
       await segReady; const ids = tile(text)
       if (ids) { line('boss', text); speechSynthesis?.cancel(); if (await playSegs(ids)) return; if (!on) return; return speak(text) }
     }
@@ -389,7 +395,7 @@ export function createPhone({ world, camera, hud, state, presence, getHour, play
   async function polish(a) {
     return a.text   // 2026-11-29 使用者：「跟我說在哪裡 都用預設 不然那個 LLM 很笨」→ 報位置一律照寫好的句子，不給 AI 改
     if (llm.status !== 'ready' || !a.f) return a.text
-    if (LANG === 'zh') { await segReady; if (tile(a.text)) return a.text }   // 有 Lucy 錄好的就照原句念，不讓 AI 改字
+    if (LANG === 'zh' || LANG === 'en') { await segReady; if (tile(a.text)) return a.text }   // 有 Lucy 錄好的就照原句念，不讓 AI 改字
     const lang = { zh: '繁體中文', en: 'English', ko: '한국어', ja: '日本語' }[LANG]
     const msg = `你是 Irene，鳥類公園旁邊相機行的老闆，個性親切、愛拍鳥，現在在電話裡回答客人。用${lang}、像講電話一樣，把下面這段話換個自然的說法，兩句以內。不准加新的地點、鳥、時間或數字，鳥名、地名、方向、距離都要照抄：\n${a.text}`
     try {
@@ -486,13 +492,14 @@ export function createPhone({ world, camera, hud, state, presence, getHour, play
     status('')
     // 2026-11-29 使用者「讓玩家感覺像真人說」：查東西前先說一句口頭語、報完位置偶爾補一句（都是 Lucy 錄好的；沒錄到就不講）
     const pick = (arr) => arr[Math.floor(Math.random() * arr.length)]
-    const voiced = (t) => LANG === 'zh' && SEG && tile(t)
-    if (LANG === 'zh') await segReady
-    if (['here', 'later', 'away', 'rec', 'shop'].includes(a.kind) && Math.random() < 0.6) { const f = pick(['嗯，我看一下喔。', '等我一下喔，我查查看。', '好，我幫你看看。']); if (voiced(f)) await say(f) }
-    if (a.kind === 'fact' && Math.random() < 0.5) { const f = pick(['喔，這個我知道！', '我想想喔……']); if (voiced(f)) await say(f) }
+    const voiced = (t) => (LANG === 'zh' || LANG === 'en') && SEG && tile(t)
+    await segReady
+    const FL = LANG === 'en' ? [FILL_EN_LOOK, FILL_EN_FACT, FILL_EN_END] : [['嗯，我看一下喔。', '等我一下喔，我查查看。', '好，我幫你看看。'], ['喔，這個我知道！', '我想想喔……'], ['還有什麼想問的嗎？', '還需要什麼再跟我說喔。', '去拍拍看吧，加油！']]
+    if (['here', 'later', 'away', 'rec', 'shop'].includes(a.kind) && Math.random() < 0.6) { const f = pick(FL[0]); if (voiced(f)) await say(f) }
+    if (a.kind === 'fact' && Math.random() < 0.5) { const f = pick(FL[1]); if (voiced(f)) await say(f) }
     if (!on) return
     await say(out, out === a.text ? a.clip : null)
-    if (on && ['here', 'rec', 'shop'].includes(a.kind) && out === a.text && Math.random() < 0.35) { const f = pick(['還有什麼想問的嗎？', '還需要什麼再跟我說喔。', '去拍拍看吧，加油！']); if (voiced(f)) await say(f) }
+    if (on && ['here', 'rec', 'shop'].includes(a.kind) && out === a.text && Math.random() < 0.35) { const f = pick(FL[2]); if (voiced(f)) await say(f) }
     busy = false; idle = 0
     if (a.kind === 'bye') return hang(0.4)
     status('')
