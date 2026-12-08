@@ -414,6 +414,8 @@ function buildInterior(lib, avoid = []) {
     // 2026-11-14 使用者「步道岩壁都做仔細」：瀑布步道東頭那座陡山脊（地形網格）整面是平平的沙土色，從步道看出去像一面光滑的牆 →
     const rockTexA = () => { if (!rockTexA.t) { const t = new THREE.TextureLoader().load(`models/props/rock_sand_col.jpg?v=${new URL(import.meta.url).searchParams.get('v') ?? ''}`); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; rockTexA.t = t } return rockTexA.t }
     // 峽谷附近（x 160～275、z 55～135）太陡的地形面改畫成跟岩壁一樣的層狀砂岩（厚薄不一的岩層、斷層錯位、直的裂隙、水痕、青苔）
+    const SGQ = new URLSearchParams(location.search), SG_OLD = SGQ.get('sgreg') === '0'   // ?sgreg=0：舊的小範圍
+    const REG_X0 = SG_OLD ? '156.0' : '120.0', REG_X1 = SG_OLD ? '279.0' : '330.0', REG_Z0 = SG_OLD ? '51.0' : '30.0', REG_Z1 = SG_OLD ? '139.0' : '280.0', ST0 = SG_OLD ? '0.5' : '0.66', ST1 = SG_OLD ? '0.74' : '0.86'
     { const ob = groundM.onBeforeCompile, ok = groundM.customProgramCacheKey?.bind(groundM)
       groundM.onBeforeCompile = (sh, r) => {
         ob?.(sh, r); sh.uniforms.uRockT = { value: rockTexA() }
@@ -427,8 +429,10 @@ function buildInterior(lib, avoid = []) {
           uniform sampler2D uRockT;`)
           .replace('#include <color_fragment>', `#include <color_fragment>
           { vec3 nW = normalize(vSgN);
-            float reg = smoothstep(156.0, 166.0, vSgW.x) * smoothstep(279.0, 269.0, vSgW.x) * smoothstep(51.0, 61.0, vSgW.z) * smoothstep(139.0, 129.0, vSgW.z);
-            float steep = (1.0 - smoothstep(0.5, 0.74, nW.y + 0.12 * (sgF(vSgW.xz * 0.2) - 0.5))) * reg;
+            // 2026-12-08 使用者「正面跟側面山的 texture 不同」：以前只有峽谷附近（x 156～279、z 51～139）、坡度 45° 以上才貼砂岩，瀑布山的北面、後面還是程式畫的灰條紋 →
+            // 範圍擴大到整座瀑布山（x 120～330、z 30～280），坡度門檻跟頂點色的「岩石」一樣（法線 y 0.86 以下開始）
+            float reg = smoothstep(${REG_X0}, ${REG_X0} + 10.0, vSgW.x) * smoothstep(${REG_X1}, ${REG_X1} - 10.0, vSgW.x) * smoothstep(${REG_Z0}, ${REG_Z0} + 10.0, vSgW.z) * smoothstep(${REG_Z1}, ${REG_Z1} - 10.0, vSgW.z);
+            float steep = (1.0 - smoothstep(${ST0}, ${ST1}, nW.y + 0.12 * (sgF(vSgW.xz * 0.2) - 0.5))) * reg;
             if (steep > 0.01) {
               vec2 hz = vec2(vSgW.x + vSgW.z * 0.6, vSgW.z - vSgW.x * 0.3);
               float flt = (sgH(floor(hz / vec2(7.0, 11.0))) - 0.5) * 1.6;
@@ -450,7 +454,7 @@ function buildInterior(lib, avoid = []) {
               diffuseColor.rgb = mix(diffuseColor.rgb, rockC, steep);
             } }`)
       }
-      groundM.customProgramCacheKey = () => (ok ? ok() : '') + '|steepRockTex3' }
+      groundM.customProgramCacheKey = () => (ok ? ok() : '') + '|steepRockTex4' + (SG_OLD ? 'o' : '') }
     // 2026-11-14 使用者「FPS 60 就可，要順暢」：以前整片山區地形是一個網格（0.5 m 一格、88 萬個三角形），走到哪都整片畫、倒影也畫一次。
     // 切成 32 m 一塊（看不到的塊整塊不畫），每塊三種精細度：70 m 內 0.5 m 格、160 m 內 1 m 格、更遠 2 m 格（長鏡頭拉近照倍率拉遠）。
     // 粗細不同的塊接在一起：粗的塊貼邊那一格改用細格的頂點收成扇形（見下面），接縫密合

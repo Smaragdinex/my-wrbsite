@@ -13,7 +13,7 @@ import { coniferGeo, needleMaterial } from './alpine.js'
 import { scatter } from './plants.js'
 import { bladeMesh } from './flora.js'
 import { waterNormalTex } from './textures.js'
-import { graniteMaterial } from './yosemite.js'
+import { graniteMaterial, rockTex, GLSL_ROCK } from './yosemite.js'
 
 const VER = new URL(import.meta.url).searchParams.get('v') ?? ''
 const TAU = Math.PI * 2, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
@@ -145,15 +145,19 @@ export function buildSummit(scene, kit, lib) {
   }
   mg.setAttribute('color', new THREE.BufferAttribute(C, 3)); mg.setAttribute('aRock', new THREE.BufferAttribute(R, 1))
   const mm = graniteMaterial({ scale: 0.12 })
+  const SAND_KIT = new URLSearchParams(location.search).get('cliffcol') !== '0'   // ?cliffcol=0 還原程式畫的岩層
   { const ob = mm.onBeforeCompile
     mm.onBeforeCompile = (sh) => {
-      ob(sh)
+      ob(sh); if (SAND_KIT) sh.uniforms.uRockK = { value: rockTex() }
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aRock; varying float vRock;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRock = aRock;')
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
         varying float vRock;
         float vnH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
         float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(vnH(i), vnH(i + vec2(1, 0)), f.x), mix(vnH(i + vec2(0, 1)), vnH(i + vec2(1, 1)), f.x), f.y); }
-        float vfbm(vec2 p) { return vn(p) * 0.55 + vn(p * 2.3 + 7.1) * 0.3 + vn(p * 5.1 + 3.7) * 0.15; }`).replace('#include <color_fragment>', `
+        float vfbm(vec2 p) { return vn(p) * 0.55 + vn(p * 2.3 + 7.1) * 0.3 + vn(p * 5.1 + 3.7) * 0.15; }
+        #ifdef SAND_KIT
+        uniform sampler2D uRockK;${GLSL_ROCK}
+        #endif`).replace('#include <color_fragment>', `
         { /* 2026-11-12 使用者「前後山都改一樣材質，不然後面是灰色的山」：灰花崗岩 → 跟瀑布岩壁一樣的砂岩（暖米褐、一層層水平的岩層） */
           vec3 rockC = diffuseColor.rgb * vec3(0.58, 0.43, 0.255) * (0.75 + 0.5 * dot(tpL.rgb, vec3(0.33)));
           { /* 岩層：厚薄差很多（0.6～3 m）；一塊塊斷層把橫紋錯開 1～4 m；約四分之一的面積是塊狀、看不出層理；直的裂隙和侵蝕溝把橫帶切斷 */
@@ -172,11 +176,16 @@ export function buildSummit(scene, kit, lib) {
           rockC *= 1.0 - 0.3 * smoothstep(0.55, 0.75, streak);
           rockC *= 0.85 + 0.3 * vfbm(vec2((vTpW.x - vTpW.z) * 0.05, vTpW.y * 0.35));
           rockC = mix(rockC, rockC * vec3(1.15, 0.95, 0.75), smoothstep(0.7, 0.85, vfbm(vTpW.xz * 0.08 + 9.0)) * 0.6);
+          #ifdef SAND_KIT
+          /* 2026-12-08 使用者「山前後花紋不同，要一致」：岩石部分改用跟瀑布正面砂岩塊（sw_ 套件、wallM）同一張 ChatGPT 砂岩貼圖、同樣 4 m 一張；程式畫的岩層條紋不用 */
+          { vec3 rk = rockSample(uRockK, vTpW, normalize(vTpN)); rockC = rk * vec3(1.62, 1.4, 1.22) * (0.88 + 0.24 * vfbm(vTpW.xz * 0.05)); }
+          #endif
           vec3 gnd = vColor.rgb * (0.8 + 0.45 * dot(tpL.rgb, vec3(0.33)));
           float rk = smoothstep(0.35, 0.65, vRock + (dot(tpL.rgb, vec3(0.33)) - 0.45) * 0.5);
           diffuseColor.rgb = mix(gnd, rockC, rk); }`)
     }
-    mm.customProgramCacheKey = () => 'summitMassifSand3' }
+    if (SAND_KIT) mm.defines = { ...(mm.defines || {}), SAND_KIT: 1 }
+    mm.customProgramCacheKey = () => 'summitMassifSand3' + (SAND_KIT ? 'k' : '') }
   const massif = new THREE.Mesh(mg, mm); massif.name = 'summitMassif'; massif.receiveShadow = true; massif.castShadow = true; g.add(massif)
 
   // 山上的針葉林：冷杉卡片樹冠（輕量版）＋深色芯＋樹幹；林線 130 m，露岩、太陡的地方不長；有一塊塊林間空地

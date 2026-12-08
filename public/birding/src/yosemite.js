@@ -363,6 +363,7 @@ export function buildYosemite(scene, { lib } = {}) {
   // 2026-11-11 ChatGPT：垂直岩面用 triplanar（照世界座標從三個方向投影，依法線混合），不靠 UV——以前平台的石壁、岩壁頂面貼圖被拉成一條條
   // 法線貼圖拿掉（它也是照 UV 貼的，一樣會拉長）；粗糙度 0.86；大尺度的深淺另外用頂點色
   const F0 = { x: YOSE.fall.x, zi: YOSE.base(YOSE.fall.x) - 3.5, py: YOSE.lake.water }, F0top = YOSE.topY(YOSE.fall.x)   // 濕岩範圍（落水帶、水簾）
+  const CLIFF_UNI0 = new URLSearchParams(location.search).get('cliffcol') !== '0'
   const cliffM = new THREE.MeshStandardMaterial({ map: graniteTex(), vertexColors: true, roughness: 0.86, side: THREE.DoubleSide })
   cliffM.userData.wetHook = true
   cliffM.onBeforeCompile = (sh) => {
@@ -405,7 +406,7 @@ export function buildYosemite(scene, { lib } = {}) {
           vec3 rkC = rockSample(uRock, vTpW, normalize(vTpN));
           diffuseColor.rgb = mix(diffuseColor.rgb, rkC * vec3(1.7, 1.5, 1.3), max(wallK, 0.85));   /* 驗收第 5 條：岩壁比步道岩塊淡、偏白 → 暖一點，兩邊看起來是同一種岩石 */   /* 朝上的岩架頂也用砂岩色（以前是花崗岩的灰白，一條條亮白） */
           tpH += wallK * dot(rkC, vec3(0.33)) * 2.2;
-          wallK *= 0.25;
+          wallK *= ${CLIFF_UNI0 ? '0.06' : '0.25'};   /* 2026-12-08 程式畫的岩層線幾乎拿掉（跟正面砂岩塊一致） */
           // 直的節理把岩壁切成 2～3 m 寬的一塊塊，每塊的層面上下錯開一點（不然整面像掃描線）；層的密度隨高度變（薄頁岩帶、厚砂岩帶交替）
           float cell = floor(vTpW.x / 3.3 + 0.37);   // 只看 x：混進 z 的話岩棚凹凸會讓格子來回跳，層線斷成一截一截的虛線
           // 層面只跟高度有關（加一點點沿 x 的起伏和每塊的錯位）：混進二維雜訊的話，層線會繞成一圈圈像木紋
@@ -448,6 +449,17 @@ export function buildYosemite(scene, { lib } = {}) {
         float streak = smoothstep(0.66, 0.8, vfbm(vec2(vTpW.x * 0.9 + vTpW.z * 0.9, vTpW.y * 0.08)));
         diffuseColor.rgb = mix(diffuseColor.rgb, mossC * 1.1, vert * streak * 0.55); }`) }
   }
+  // 2026-12-08 使用者「山前後花紋不同，要一致」：直立岩面的頂點色是一層砂岩、一層頁岩（tone），一深一淺變成橫條紋，跟正面 sw_ 砂岩塊（只用貼圖）不像 →
+  // 直立面把頂點色除掉、改成固定亮度，只剩貼圖的花紋；瀑布兩側 ±12 m（濕岩、滲水、苔）照舊。?cliffcol=0 還原
+  const CLIFF_UNI = new URLSearchParams(location.search).get('cliffcol') !== '0'
+  if (CLIFF_UNI && !GRANITE) { const ob = cliffM.onBeforeCompile
+    cliffM.onBeforeCompile = (sh) => { ob(sh); sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      { float wk = 1.0 - smoothstep(0.78, 0.93, abs(normalize(vTpN).y));   /* 斜坡也算（右邊那片條紋是斜坡） */
+        float keep = exp(-pow((vTpW.x - ${F0.x.toFixed(1)}) / 12.0, 2.0));
+        float u = wk * (1.0 - keep);
+        vec3 vc = max(vColor.rgb, vec3(0.04));
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb / vc * ${(+(new URLSearchParams(location.search).get('cliffk') ?? 0.5)).toFixed(3)}, u); }`) }
+  }
   { const ob = cliffM.onBeforeCompile
     // 2026-11-13 Pass 1B：水流直接打到、水霧噴得到的岩面才濕（粗糙度 0.3～0.45、有一點反光）；其他乾的維持 0.65～0.9，不讓整面岩壁變亮面
     cliffM.onBeforeCompile = (sh) => { ob(sh); sh.fragmentShader = sh.fragmentShader.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
@@ -458,9 +470,9 @@ export function buildYosemite(scene, { lib } = {}) {
         diffuseColor.rgb *= 1.0 - 0.12 * wetR; }`) }
   }
   if (GRANITE) cliffM.defines = { GRANITE: 1 }
-  cliffM.customProgramCacheKey = () => 'cliffTriplanarRock3' + (GRANITE ? 'G' : '')
+  cliffM.customProgramCacheKey = () => 'cliffTriplanarRock3' + (GRANITE ? 'G' : '') + (CLIFF_UNI ? 'u' : '')
   const cliff = new THREE.Mesh(cg, cliffM); cliff.castShadow = true; cliff.receiveShadow = true; g.add(cliff)
-  cliff.name = 'cliffFace'   // world.js 用射線在岩面上擺鳥（Pass 1D）
+  cliff.name = 'cliffFace'; g.userData.cliffFace = cliff   // world.js 用射線在岩面上擺鳥（Pass 1D）
   // 2026-11-14 使用者（圈東頭陡山脊，三輪）：「要像岩石山、Zion 那種」「這裡應該是天然的岩石，你這樣是人工的」——
   // 一格格擺的岩塊像砌牆、掃描岩片埋進坡裡只剩碎片 → 山脊朝峽谷那面（往 -x）蓋一張連續的岩面網格，跟主岩壁同一個材質：
   // 每個 (z, y) 先找地形在那個高度的 x（坡面），再往外推：岩層（厚 0.6～2 m，每層凸出量不同）＋沿 z 的節理把每層切成 2～6 m 的岩塊（邊緣圓）
@@ -494,7 +506,7 @@ export function buildYosemite(scene, { lib } = {}) {
     for (let iz = 0; iz < NZ; iz++) for (let iy = 0; iy < NY; iy++) { const a = iz * (NY + 1) + iy, b = a + 1, c = a + NY + 1, d = c + 1; if (!(keep[a] || keep[b] || keep[c] || keep[d])) continue; I.push(a, c, b, b, c, d) }
     const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.BufferAttribute(P, 3)); rg.setAttribute('color', new THREE.BufferAttribute(Cc, 3)); rg.setAttribute('uv', new THREE.BufferAttribute(new Float32Array((NZ + 1) * (NY + 1) * 2), 2)); rg.setIndex(I); rg.computeVertexNormals()
     { let sx = 0; const nr = rg.attributes.normal; for (let k = 0; k < nr.count; k += 97) sx += nr.getX(k); if (sx > 0) { for (let t = 0; t < I.length; t += 3) { const q = I[t + 1]; I[t + 1] = I[t + 2]; I[t + 2] = q } rg.setIndex(I); rg.computeVertexNormals() } }   // 面要朝 -x（峽谷那側）
-    const ridge = new THREE.Mesh(rg, cliffM); ridge.name = 'ridgeRockFace'; ridge.castShadow = true; ridge.receiveShadow = true; g.add(ridge)
+    const ridge = new THREE.Mesh(rg, cliffM); ridge.name = 'ridgeRockFace'; g.userData.ridgeFace = ridge; ridge.castShadow = true; ridge.receiveShadow = true; g.add(ridge)
   }
   // 岩壁封起來（ChatGPT：要是有厚度的封閉岩體）：兩端各一片側面（從岩壁斷面一路接到後下角）、後面一道牆往下埋進地裡——
   // 以前從岩壁尾端下面往上看，頂面是一片懸空的薄板
@@ -516,7 +528,7 @@ export function buildYosemite(scene, { lib } = {}) {
     const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3))
     sg.setAttribute('color', new THREE.Float32BufferAttribute(new Array(sp.length).fill(0.82), 3)); sg.setAttribute('uv', new THREE.Float32BufferAttribute(new Array(sp.length / 3 * 2).fill(0), 2))
     sg.setIndex(si); sg.computeVertexNormals()
-    const sm = new THREE.Mesh(sg, cliffM); sm.castShadow = true; sm.receiveShadow = true; g.add(sm)
+    const sm = new THREE.Mesh(sg, cliffM); sm.castShadow = true; sm.receiveShadow = true; g.add(sm); sm.name = 'cliffSide'; g.userData.cliffSide = sm   // 2026-12-08 外圍貼砂岩塊要打射線（batch 合併後名字找不到，先存起來）
   }
   for (const c of cols) if (!(c.x > 205 && c.x < 248.5) && YOSE.caveA(c.x) < 0.08 && Math.abs(c.x * 2 - Math.round(c.x * 2)) < 1e-6 && Math.round(c.x * 2) % 3 === 0) addCollider(c.x, c.zb + 0.9, 1.3, c.g0 + c.Ht)
   // 岩窟：碰撞放在後壁（往裡 caveD 的地方）
@@ -1528,6 +1540,41 @@ export function buildYosemite(scene, { lib } = {}) {
             const sc = 0.4 + 0.08 * hsh(n * 5.1)
             put(names[n % names.length], m4.compose(h.point.clone().addScaledVector(nW, -0.06).addScaledVector(yA, -0.7 * sc * 1.2), qq, V(sc, sc * 1.15, 0.7))); n++
           }
+        } }
+      // 2026-12-08 使用者（相機店出去往左看瀑布山）「正面跟側面山的 texture 不同」→「側面改成正面的砂岩」：
+      // 正面（瀑布／步道那面）貼的是 sw_a～d 大塊砂岩，外圍的山體只是 cliffM 平面＋貼圖。從山外一圈往山中心打射線，打到朝外的陡岩面就照岩面方向貼同一套砂岩塊（站直）。
+      // 已經貼過的地方（2.4 m 內有別的 sw_ 片）、步道旁、瀑布水簾前不貼。?cliffkit=0 關掉
+      if (new URLSearchParams(location.search).get('cliffkit') !== '0') { const names = ['sw_a', 'sw_b', 'sw_c', 'sw_d'].filter((n) => K[n]), tg = [g.userData.cliffFace, g.userData.ridgeFace, g.userData.cliffSide].filter(Boolean), rc = new THREE.Raycaster()
+        if (names.length && tg.length) {
+          const mk0 = tg.map((o) => o.layers.mask); for (const o of tg) o.layers.mask |= 1   // 射線只看 layers 有交集的（合併後原件是 0）；打完還原
+          const bb = new THREE.Box3(); for (const o of tg) { o.updateMatrixWorld(true); bb.expandByObject(o) }
+          const cx = (bb.min.x + bb.max.x) / 2, cz = (bb.min.z + bb.max.z) / 2, Rf = Math.hypot(bb.max.x - cx, bb.max.z - cz) + 20
+          const old = []; for (const nm of names) for (const mm of L[nm] || []) old.push(V().setFromMatrixPosition(mm))
+          const grid = new Map(), gk = (x, y, z) => Math.floor(x / 2.4) + ',' + Math.floor(y / 2.4) + ',' + Math.floor(z / 2.4)
+          const addG = (p) => { const k = gk(p.x, p.y, p.z); (grid.get(k) ?? grid.set(k, []).get(k)).push(p) }
+          const near = (p, r) => { for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) for (const o of grid.get(gk(p.x + a * 2.4, p.y + b * 2.4, p.z + c * 2.4)) || []) if (o.distanceToSquared(p) < r * r) return true; return false }
+          for (const o of old) addG(o)
+          const nearWalk = (p) => { for (let j = 0; j < NP; j++) if (Math.abs(C3[j].y - p.y) < 3 && Math.hypot(C3[j].x - p.x, C3[j].z - p.z) < 2.2) return true; return false }
+          const upV = V(0, 1, 0), mq = new THREE.Matrix4(), qq = new THREE.Quaternion(), Rm = Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z) / 2
+          const NA = Math.ceil(2 * Math.PI * Rm / 3.3)
+          let n = 0; const RJ = window.__cliffKitRJ = { miss: 0, flat: 0, inward: 0, near: 0, walk: 0, fall: 0, rays: 0 }
+          for (let ai = 0; ai < NA; ai++) { const th = ai / NA * Math.PI * 2, dx = Math.cos(th), dz = Math.sin(th)
+            for (let y = bb.min.y + 1.5; y <= bb.max.y; y += 2.9) {
+              rc.set(V(cx + dx * Rf, y, cz + dz * Rf), V(-dx, 0, -dz)); rc.far = Rf * 2
+              RJ.rays++; const h = rc.intersectObjects(tg, false)[0]; if (!h || !h.face) { RJ.miss++; continue }
+              const nW = h.face.normal.clone().transformDirection(h.object.matrixWorld).normalize()
+              if (nW.x * dx + nW.z * dz < 0) nW.negate()   /* 雙面材質，有些三角形的繞向是反的：照射線方向翻成朝外 */
+              if (Math.abs(nW.y) > 0.45) { RJ.flat++; continue } if (nW.x * dx + nW.z * dz < 0.25) { RJ.inward++; continue }   // 陡、朝外的面才貼（緩坡、朝內的不貼）
+              if (near(h.point, 2.4)) { RJ.near++; continue } if (nearWalk(h.point)) { RJ.walk++; continue } if (Math.hypot(h.point.x - F0.x, h.point.z - F0.zi) < 9) { RJ.fall++; continue }
+              nW.y = 0; nW.normalize()
+              const xA = V().crossVectors(upV, nW).normalize(), yA = V().crossVectors(nW, xA)
+              mq.makeBasis(xA, yA, nW); qq.setFromRotationMatrix(mq).multiply(new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1), (hsh(n * 2.7) - 0.5) * 0.12))
+              const sc = 0.82 + 0.1 * hsh(n * 5.1)
+              const pp = h.point.clone().addScaledVector(nW, -0.08).addScaledVector(yA, -0.7 * sc * 1.2)
+              put(names[n % names.length], m4.compose(pp, qq, V(sc, sc * 1.15, 0.7))); n++; (RJ.pts ||= []).push([Math.round(h.point.x), Math.round(h.point.y), Math.round(h.point.z)])
+            } }
+          tg.forEach((o, i) => { o.layers.mask = mk0[i] })
+          console.debug('[yosemite] 外圍山體貼砂岩塊', n); window.__cliffKitN = n
         } }
       const wallM = stepM.clone(); wallM.map = rockTex(); wallM.onBeforeCompile = (sh) => { STEP_BASE_OBC(sh)
         // ChatGPT 砂岩貼圖：4 m 一張、整個顏色用貼圖的（以前是花崗岩貼圖 ×0.7 混灰）
