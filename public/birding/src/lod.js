@@ -275,7 +275,10 @@ export function lodShadowCull(cx, cz, r) {
 }
 
 const IMP_ON = false
-const TF0 = 230, TF1 = 330, PXK = 750, MINPX = 2.5,   /* 太小不畫：半徑 5 → 2.5 像素（0.4 m 的蕨原本 60 m 就不見，現在 120 m） */ IMP_PX = 150, IMP_N = 8, IMP_W = 128, IMP_H = 256
+// 2026-12-08 使用者「遠方的🌲 距離太遠，但是我移動它會跳出來，視覺上很怪」：230～330 m 變稀、330 m 外不畫這條拿掉（遠處照畫低面數版本）。
+// 量過（bench.js 1080p 三輪取最小）：每格多 0.7～5.4 ms（約 2～8%）。?tf=1 還原舊的變稀
+const TFQ = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('tf') : null
+const TF0 = TFQ === '1' ? 230 : Infinity, TF1 = TFQ === '1' ? 330 : Infinity, PXK = 750, MINPX = 2.5,   /* 太小不畫：半徑 5 → 2.5 像素（0.4 m 的蕨原本 60 m 就不見，現在 120 m） */ IMP_PX = 150, IMP_N = 8, IMP_W = 128, IMP_H = 256
 // ---------- 遠景替身 ----------
 let impCtx = null   // { renderer, sun, hemi }（world.js 建好之後給）
 export const lodInit = (ctx) => { impCtx = ctx; last.fov = 0 }
@@ -348,6 +351,7 @@ export function lodUpdate(camera, force = false) {
   _pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); _fr.setFromProjectionMatrix(_pm)
   const zoom = Math.max(1, Math.tan(THREE.MathUtils.degToRad(WALK_FOV / 2)) / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) * lodQuality.scale
   const P = _fr.planes
+  const CUT = lodStats.cut = { d1: 0, pxTall: 0, pxLow: 0, tf: 0, tfShrink: 0, thin: 0 }
   let drawn = 0, lowTris = 0, nearN = 0; lodStats.impDrawn = 0; lodStats.occ = 0
   // 自動登記的：別的程式後來自己改了 count（例如石橋套件載入後用 count = 0 藏起舊橋面）→ 交還給它，不再管（矩陣先還原成原本的全部）
   for (let si = sets.length - 1; si >= 0; si--) { const S = sets[si]; if (!S.auto) continue
@@ -365,17 +369,17 @@ export function lodUpdate(camera, force = false) {
     for (let i = 0; i < S.n; i++) {
       const x = S.pos[i * 3] - p.x, y = S.pos[i * 3 + 1] - p.y, z = S.pos[i * 3 + 2] - p.z
       const dd = x * x + y * y + z * z
-      if (dd > d1s && S.hash[i] >= 0) continue
+      if (dd > d1s && S.hash[i] >= 0) { CUT.d1++; continue }
       let sc0 = 1
       // 2026-11-12 使用者「場景太重，學校打不開、家裡開始卡」：站在入口一格畫 2,790 萬個三角形——山上的小東西（蕨、石頭、石階）以前多遠都畫。
       // 在畫面上半徑不到 MINPX 像素的不畫（照鏡頭焦距和畫質等級算：長鏡頭拉近、畫質高就畫得遠）。半徑 0.4 m 的蕨約 60 m、1.5 m 的石頭 225 m、6 m 的樹 900 m
-      { const rr = S.rad[i] * PXK * zoom, q2 = rr * rr / (MINPX * MINPX * dd); if (q2 < 1) continue; if (q2 < 2.2) sc0 = 0.2 + 0.8 * (Math.sqrt(q2) - 1) / 0.483 }
+      { const rr = S.rad[i] * PXK * zoom, q2 = rr * rr / (MINPX * MINPX * dd); if (q2 < 1) { CUT[S.d1 === Infinity ? 'pxTall' : 'pxLow']++; continue } if (q2 < 2.2) sc0 = 0.2 + 0.8 * (Math.sqrt(q2) - 1) / 0.483 }
       // 2026-11-10 玩家回饋「好卡」：高的樹以前多遠都畫（站在花園水池邊，山區、巨木林幾千棵樹全畫，一格 1000 多萬個三角形）。
       // 230～330 公尺之間慢慢變稀（150～210 試過：山頂往下看整片森林不見）（每株照自己的雜湊值，不會一條線整排消失），再遠不畫；霧已經把那麼遠的樹蓋得很淡。長鏡頭拉近時照倍率拉遠
       // 2026-11-12 使用者：「邊走有些樹才跑出來」——以前過了門檻整棵突然出現。現在快要出現的那一段從很小慢慢長到原本大小（sc 0.15→1），看起來是從遠處淡進來，不是蹦出來
       let sc = 1
-      if (!S.imp && dd > TF0 * TF0 * zoom * zoom) { const d = Math.sqrt(dd) / zoom; if (d > TF1) continue; const m = 1 - (d - TF0) / (TF1 - TF0) - ((i * 0.6180339887) % 1); if (m < 0) continue; sc = Math.min(sc, 0.15 + 0.85 * Math.min(1, m / 0.22)) }
-      if (d1 !== Infinity) { const d = Math.sqrt(dd); if (d > d0) { const m = 1 - (d - d0) / (d1 - d0) - S.hash[i]; if (m < 0) continue; sc = Math.min(sc, 0.15 + 0.85 * Math.min(1, m / 0.2)) } }
+      if (!S.imp && dd > TF0 * TF0 * zoom * zoom) { const d = Math.sqrt(dd) / zoom; if (d > TF1) { CUT.tf++; continue } const m = 1 - (d - TF0) / (TF1 - TF0) - ((i * 0.6180339887) % 1); if (m < 0) { CUT.tf++; continue } CUT.tfShrink++; sc = Math.min(sc, 0.15 + 0.85 * Math.min(1, m / 0.22)) }
+      if (d1 !== Infinity) { const d = Math.sqrt(dd); if (d > d0) { const m = 1 - (d - d0) / (d1 - d0) - S.hash[i]; if (m < 0) { CUT.thin++; continue } sc = Math.min(sc, 0.15 + 0.85 * Math.min(1, m / 0.2)) } }
       // 視野外不畫；邊界多留 6 公尺（畫面外的植物影子會投進畫面）＋距離的 8%（約 4.6 度）：
       // 鏡頭轉不到 2.8 度不重算，遠處的樹以前只留 6 公尺（200 公尺外不到 2 度），慢慢轉頭時畫面邊緣的樹會突然冒出來、消失（2026-11-08 山上）
       const r = S.rad[i] + 6 + Math.sqrt(dd) * 0.08, cx = S.pos[i * 3], cy = S.pos[i * 3 + 1], cz = S.pos[i * 3 + 2]
