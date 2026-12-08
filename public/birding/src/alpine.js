@@ -16,6 +16,7 @@ import { scatter, parts } from './plants.js'
 import { lampLit, LAMP_U } from './walkway.js'
 import { nearGiant, forestK } from './giants.js'
 import { barkMaterial } from './bark.js'
+import { ZION, zionTex, GLSL_ZION } from './yosemite.js'   // 2026-12-09 陡坡岩面跟瀑布山同一套 Zion 岩色
 import { bladeMesh } from './flora.js'
 import { addWind } from './wind.js'
 import { lodRegister, lodRegisterGrass } from './lod.js'
@@ -418,7 +419,7 @@ function buildInterior(lib, avoid = []) {
     const REG_X0 = SG_OLD ? '156.0' : '120.0', REG_X1 = SG_OLD ? '279.0' : '330.0', REG_Z0 = SG_OLD ? '51.0' : '30.0', REG_Z1 = SG_OLD ? '139.0' : '280.0', ST0 = SG_OLD ? '0.5' : '0.66', ST1 = SG_OLD ? '0.74' : '0.86'
     { const ob = groundM.onBeforeCompile, ok = groundM.customProgramCacheKey?.bind(groundM)
       groundM.onBeforeCompile = (sh, r) => {
-        ob?.(sh, r); sh.uniforms.uRockT = { value: rockTexA() }
+        ob?.(sh, r); sh.uniforms.uRockT = { value: ZION ? zionTex() : rockTexA() }
         sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSgW; varying vec3 vSgN;')
           .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvSgW = (modelMatrix * vec4(transformed, 1.0)).xyz; vSgN = normalize(mat3(modelMatrix) * objectNormal);')
         sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
@@ -426,7 +427,7 @@ function buildInterior(lib, avoid = []) {
           float sgH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
           float sgN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(sgH(i), sgH(i + vec2(1, 0)), f.x), mix(sgH(i + vec2(0, 1)), sgH(i + vec2(1, 1)), f.x), f.y); }
           float sgF(vec2 p) { return sgN(p) * 0.55 + sgN(p * 2.3 + 7.1) * 0.3 + sgN(p * 5.1 + 3.7) * 0.15; }
-          uniform sampler2D uRockT;`)
+          uniform sampler2D uRockT;${ZION ? GLSL_ZION : ''}`)
           .replace('#include <color_fragment>', `#include <color_fragment>
           { vec3 nW = normalize(vSgN);
             // 2026-12-08 使用者「正面跟側面山的 texture 不同」：以前只有峽谷附近（x 156～279、z 51～139）、坡度 45° 以上才貼砂岩，瀑布山的北面、後面還是程式畫的灰條紋 →
@@ -450,11 +451,11 @@ function buildInterior(lib, avoid = []) {
               { vec3 nF = normalize(cross(dFdx(vSgW), dFdy(vSgW)));   /* 地形的頂點法線在近垂直的陡壁上不準（貼圖選錯投影方向，拉成一條條直紋）→ 用每個像素真正的面方向 */
                 vec2 w = pow(abs(nF.xz), vec2(4.0)); w /= (w.x + w.y + 1e-4);
                 vec3 rt = texture2D(uRockT, vec2(vSgW.z, vSgW.y) * 0.25).rgb * w.x + texture2D(uRockT, vec2(vSgW.x, vSgW.y) * 0.25).rgb * w.y;
-                rockC = rt * 0.82 * (0.9 + 0.2 * h2); }
+                rockC = rt * 0.82 * (0.9 + 0.2 * h2);${ZION ? ' rockC = zionRock(uRockT, vSgW, nF, length(vViewPosition));' : ''} }
               diffuseColor.rgb = mix(diffuseColor.rgb, rockC, steep);
             } }`)
       }
-      groundM.customProgramCacheKey = () => (ok ? ok() : '') + '|steepRockTex4' + (SG_OLD ? 'o' : '') }
+      groundM.customProgramCacheKey = () => (ok ? ok() : '') + '|steepRockTex4' + (SG_OLD ? 'o' : '') + (ZION ? 'z' : '') }
     // 2026-11-14 使用者「FPS 60 就可，要順暢」：以前整片山區地形是一個網格（0.5 m 一格、88 萬個三角形），走到哪都整片畫、倒影也畫一次。
     // 切成 32 m 一塊（看不到的塊整塊不畫），每塊三種精細度：70 m 內 0.5 m 格、160 m 內 1 m 格、更遠 2 m 格（長鏡頭拉近照倍率拉遠）。
     // 粗細不同的塊接在一起：粗的塊貼邊那一格改用細格的頂點收成扇形（見下面），接縫密合

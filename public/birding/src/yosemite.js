@@ -83,6 +83,45 @@ export const GLSL_ROCK = `
     float lb = dot(b, vec3(0.33)), la = dot(a, vec3(0.33)) + 1e-3;
     return a * mix(1.0, lb / la, 0.45) * (0.85 + 0.3 * smoothstep(0.2, 0.6, lb));
   }`
+// 2026-12-09 使用者「砂岩塊很醜，要像 Zion National Park 自然一點」：疊起來的砂岩塊拿掉，岩面改成整面的大岩壁——
+// Poly Haven「Cliff Side」（CC0，原檔 models/raw/polyhaven/cliff_side，壓成 1024 JPG）橫向的沉積層理，6 m＋22 m 兩個尺度、層線跟著大尺度起伏（交錯層理）；
+// 顏色照高度：底部紅褐（Kayenta）→ 中段橘紅 → 頂部米白（Navajo 白頂）；6.5 m 一組的厚層深淺不一；直的沙漠漆（深褐水痕）。?zion=0 還原
+export const ZION = typeof location === 'undefined' || new URLSearchParams(location.search).get('zion') !== '0'
+let _zionTex = null
+export function zionTex() {
+  if (_zionTex) return _zionTex
+  _zionTex = new THREE.TextureLoader().load(`models/props/zion_cliff_col.jpg?v=${new URL(import.meta.url).searchParams.get('v') ?? ''}`)
+  _zionTex.colorSpace = THREE.SRGBColorSpace; _zionTex.wrapS = _zionTex.wrapT = THREE.RepeatWrapping; _zionTex.anisotropy = 8
+  return _zionTex
+}
+export const GLSL_ZION = `
+  float zH1(float x) { return fract(sin(x * 78.233) * 43758.5453); }
+  float zN1(float x) { float i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(zH1(i), zH1(i + 1.0), f); }
+  float zN2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); float k = dot(i, vec2(1.0, 57.0));
+    return mix(mix(zH1(k), zH1(k + 1.0), f.x), mix(zH1(k + 57.0), zH1(k + 58.0), f.x), f.y); }
+  vec3 zionRock(sampler2D t, vec3 p, vec3 n, float dist) {
+    vec2 w = pow(abs(n.xz), vec2(4.0)); w /= (w.x + w.y + 1e-4);
+    float warp = 1.6 * zN2(p.xz * 0.03) + 0.6 * zN2(p.xz * 0.11 + 5.0);
+    vec2 ux = vec2(p.z, p.y + warp), uz = vec2(p.x, p.y + warp);
+    vec3 a = texture2D(t, ux * 0.17).rgb * w.x + texture2D(t, uz * 0.17).rgb * w.y;
+    vec3 b = texture2D(t, ux * 0.045 + 0.37).rgb * w.x + texture2D(t, uz * 0.045 + 0.61).rgb * w.y;
+    vec3 a2 = texture2D(t, ux * vec2(0.093, 0.121) + 0.53).rgb * w.x + texture2D(t, uz * vec2(0.093, 0.121) + 0.29).rgb * w.y;
+    a = mix(a, a2, smoothstep(0.3, 0.7, zN2(vec2(p.x + p.z, p.y) * 0.07 + 11.0)));   /* 兩個尺度隨位置換著用，6 m 一格的重複看不出來 */
+    float la = max(dot(a, vec3(0.333)), 1e-3), lb = dot(b, vec3(0.333));
+    vec3 hue = mix(vec3(1.0), (a / la) / vec3(1.91, 0.79, 0.31), 0.35);
+    float yy = p.y + warp * 3.0;
+    vec3 c = mix(vec3(0.34, 0.085, 0.035), vec3(0.56, 0.2, 0.07), smoothstep(-5.0, 30.0, yy));
+    c = mix(c, vec3(0.62, 0.3, 0.14), smoothstep(40.0, 95.0, yy));
+    c = mix(c, vec3(0.64, 0.47, 0.34), smoothstep(125.0, 175.0, yy) * (0.75 + 0.25 * zN2(p.xz * 0.02)));
+    float u = yy / 6.5 + 0.4 * zN1(p.x * 0.05 + p.z * 0.05), bd = fract(u);
+    c *= 0.86 + 0.26 * zH1(floor(u) + 3.1);
+    c *= 1.0 - 0.28 * smoothstep(0.05, 0.0, bd) * smoothstep(140.0, 30.0, dist);
+    float s = p.x * w.y + p.z * w.x;
+    float st = zN2(vec2(s * 0.35, p.y * 0.012)) * 0.7 + zN2(vec2(s * 1.1, p.y * 0.03 + 3.0)) * 0.3;
+    c = mix(c, vec3(0.075, 0.05, 0.035), smoothstep(0.58, 0.82, st) * 0.6);
+    float fine = mix(1.0, la / 0.106, 0.75);
+    return c * hue * fine * mix(1.0, lb / 0.106, 0.3);
+  }`
 export function buildYosemite(scene, { lib } = {}) {
   const M0 = { XA: 206, XB: 215.5 }   // 2026-11-12 之字形石階拆了：XB 只剩「步道上到岩壁頂的出口在哪」（路牌用）
   const g = new THREE.Group(); g.name = 'yosemite'; scene.add(g)
@@ -378,12 +417,12 @@ export function buildYosemite(scene, { lib } = {}) {
   const cliffM = new THREE.MeshStandardMaterial({ map: graniteTex(), vertexColors: true, roughness: 0.86, side: THREE.DoubleSide })
   cliffM.userData.wetHook = true
   cliffM.onBeforeCompile = (sh) => {
-    sh.uniforms.uPortal = { value: PORTALS }; sh.uniforms.uRock = { value: rockTex() }
+    sh.uniforms.uPortal = { value: PORTALS }; sh.uniforms.uRock = { value: rockTex() }; if (ZION) sh.uniforms.uZion = { value: zionTex() }
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vTpW; varying vec3 vTpN;')
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvTpW = (modelMatrix * vec4(transformed, 1.0)).xyz; vTpN = normalize(mat3(modelMatrix) * objectNormal);')
     // 2026-11-10 使用者「低模」：加凹凸（用貼圖亮度當高度，螢幕空間導數擾動法線；不靠 UV）
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vTpW; varying vec3 vTpN; float tpH; uniform vec4 uPortal[6]; uniform sampler2D uRock;${GLSL_VNOISE}${GLSL_ROCK}
+      varying vec3 vTpW; varying vec3 vTpN; float tpH; uniform vec4 uPortal[6]; uniform sampler2D uRock;${GLSL_VNOISE}${GLSL_ROCK}${ZION ? 'uniform sampler2D uZion;' + GLSL_ZION : ''}
       vec3 tpPerturb(vec3 surf_pos, vec3 surf_norm, vec2 dHdxy, float faceDirection) {
         vec3 vSigmaX = normalize(dFdx(surf_pos)), vSigmaY = normalize(dFdy(surf_pos)), vN = surf_norm;
         vec3 R1 = cross(vSigmaY, vN), R2 = cross(vN, vSigmaX); float fDet = dot(vSigmaX, R1) * faceDirection;
@@ -414,8 +453,7 @@ export function buildYosemite(scene, { lib } = {}) {
         { float wallK = 1.0 - smoothstep(0.35, 0.75, abs(normalize(vTpN).y));
           float sdist = length(vViewPosition);
           // 2026-11-14 ChatGPT 的砂岩貼圖：垂直的岩面直接用它（顏色、層理、裂、地衣都在圖裡），下面那套程式畫的層理只留一點點
-          vec3 rkC = rockSample(uRock, vTpW, normalize(vTpN));
-          diffuseColor.rgb = mix(diffuseColor.rgb, rkC * vec3(1.7, 1.5, 1.3), max(wallK, 0.85));   /* 驗收第 5 條：岩壁比步道岩塊淡、偏白 → 暖一點，兩邊看起來是同一種岩石 */   /* 朝上的岩架頂也用砂岩色（以前是花崗岩的灰白，一條條亮白） */
+          ${ZION ? 'vec3 rkC = zionRock(uZion, vTpW, normalize(vTpN), sdist); diffuseColor.rgb = mix(diffuseColor.rgb, rkC, max(wallK, 0.85)); rkC *= 0.6;' : 'vec3 rkC = rockSample(uRock, vTpW, normalize(vTpN)); diffuseColor.rgb = mix(diffuseColor.rgb, rkC * vec3(1.7, 1.5, 1.3), max(wallK, 0.85));'}   /* 2026-12-09 Zion 岩面 */   /* 驗收第 5 條：岩壁比步道岩塊淡、偏白 → 暖一點，兩邊看起來是同一種岩石 */   /* 朝上的岩架頂也用砂岩色（以前是花崗岩的灰白，一條條亮白） */
           tpH += wallK * dot(rkC, vec3(0.33)) * 2.2;
           wallK *= ${CLIFF_UNI0 ? '0.06' : '0.25'};   /* 2026-12-08 程式畫的岩層線幾乎拿掉（跟正面砂岩塊一致） */
           // 直的節理把岩壁切成 2～3 m 寬的一塊塊，每塊的層面上下錯開一點（不然整面像掃描線）；層的密度隨高度變（薄頁岩帶、厚砂岩帶交替）
@@ -458,7 +496,7 @@ export function buildYosemite(scene, { lib } = {}) {
         // 牆面（垂直）偶爾一條條青苔／水痕：低處、背陽面多
         float vert = 1.0 - smoothstep(0.3, 0.6, abs(normalize(vTpN).y));
         float streak = smoothstep(0.66, 0.8, vfbm(vec2(vTpW.x * 0.9 + vTpW.z * 0.9, vTpW.y * 0.08)));
-        diffuseColor.rgb = mix(diffuseColor.rgb, mossC * 1.1, vert * streak * 0.55); }`) }
+        diffuseColor.rgb = mix(diffuseColor.rgb, mossC * 1.1, vert * streak * ${ZION ? '0.22' : '0.55'}); }`) }
   }
   // 2026-12-08 使用者「山前後花紋不同，要一致」：直立岩面的頂點色是一層砂岩、一層頁岩（tone），一深一淺變成橫條紋，跟正面 sw_ 砂岩塊（只用貼圖）不像 →
   // 直立面把頂點色除掉、改成固定亮度，只剩貼圖的花紋；瀑布兩側 ±12 m（濕岩、滲水、苔）照舊。?cliffcol=0 還原
@@ -469,7 +507,7 @@ export function buildYosemite(scene, { lib } = {}) {
         float keep = exp(-pow((vTpW.x - ${F0.x.toFixed(1)}) / 12.0, 2.0));
         float u = wk * (1.0 - keep);
         vec3 vc = max(vColor.rgb, vec3(0.04));
-        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb / vc * ${(+(new URLSearchParams(location.search).get('cliffk') ?? 0.5)).toFixed(3)}, u); }`) }
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb / vc * ${(+(new URLSearchParams(location.search).get('cliffk') ?? (ZION ? 1.0 : 0.5))).toFixed(3)}, u); }`) }
   }
   { const ob = cliffM.onBeforeCompile
     // 2026-11-13 Pass 1B：水流直接打到、水霧噴得到的岩面才濕（粗糙度 0.3～0.45、有一點反光）；其他乾的維持 0.65～0.9，不讓整面岩壁變亮面
@@ -481,7 +519,7 @@ export function buildYosemite(scene, { lib } = {}) {
         diffuseColor.rgb *= 1.0 - 0.12 * wetR; }`) }
   }
   if (GRANITE) cliffM.defines = { GRANITE: 1 }
-  cliffM.customProgramCacheKey = () => 'cliffTriplanarRock3' + (GRANITE ? 'G' : '') + (CLIFF_UNI ? 'u' : '')
+  cliffM.customProgramCacheKey = () => 'cliffTriplanarRock3' + (GRANITE ? 'G' : '') + (CLIFF_UNI ? 'u' : '') + (ZION ? 'z' : '')
   const cliff = new THREE.Mesh(cg, cliffM); cliff.castShadow = true; cliff.receiveShadow = true; g.add(cliff)
   cliff.name = 'cliffFace'; g.userData.cliffFace = cliff   // world.js 用射線在岩面上擺鳥（Pass 1D）
   // 2026-11-14 使用者（圈東頭陡山脊，三輪）：「要像岩石山、Zion 那種」「這裡應該是天然的岩石，你這樣是人工的」——
@@ -1555,7 +1593,7 @@ export function buildYosemite(scene, { lib } = {}) {
       // 2026-12-08 使用者（相機店出去往左看瀑布山）「正面跟側面山的 texture 不同」→「側面改成正面的砂岩」：
       // 正面（瀑布／步道那面）貼的是 sw_a～d 大塊砂岩，外圍的山體只是 cliffM 平面＋貼圖。從山外一圈往山中心打射線，打到朝外的陡岩面就照岩面方向貼同一套砂岩塊（站直）。
       // 已經貼過的地方（2.4 m 內有別的 sw_ 片）、步道旁、瀑布水簾前不貼。?cliffkit=0 關掉
-      if (new URLSearchParams(location.search).get('cliffkit') !== '0') { const names = ['sw_a', 'sw_b', 'sw_c', 'sw_d'].filter((n) => K[n]), tg = [g.userData.cliffFace, g.userData.ridgeFace, g.userData.cliffSide].filter(Boolean), rc = new THREE.Raycaster()
+      if ((({ '0': false, '1': true })[new URLSearchParams(location.search).get('cliffkit')]) ?? !ZION) {   /* 2026-12-09 Zion 版預設不貼（?cliffkit=1 強制貼） */ const names = ['sw_a', 'sw_b', 'sw_c', 'sw_d'].filter((n) => K[n]), tg = [g.userData.cliffFace, g.userData.ridgeFace, g.userData.cliffSide].filter(Boolean), rc = new THREE.Raycaster()
         if (names.length && tg.length) {
           const mk0 = tg.map((o) => o.layers.mask); for (const o of tg) o.layers.mask |= 1   // 射線只看 layers 有交集的（合併後原件是 0）；打完還原
           const bb = new THREE.Box3(); for (const o of tg) { o.updateMatrixWorld(true); bb.expandByObject(o) }
@@ -1587,13 +1625,14 @@ export function buildYosemite(scene, { lib } = {}) {
           tg.forEach((o, i) => { o.layers.mask = mk0[i] })
           console.debug('[yosemite] 外圍山體貼砂岩塊', n); window.__cliffKitN = n
         } }
-      const wallM = stepM.clone(); wallM.map = rockTex(); wallM.onBeforeCompile = (sh) => { STEP_BASE_OBC(sh)
+      const wallM = stepM.clone(); wallM.map = ZION ? zionTex() : rockTex(); wallM.onBeforeCompile = (sh) => { STEP_BASE_OBC(sh)
         // ChatGPT 砂岩貼圖：4 m 一張、整個顏色用貼圖的（以前是花崗岩貼圖 ×0.7 混灰）
         sh.fragmentShader = sh.fragmentShader.replace(/vTpW\.(zy|xz|xy) \* 0\.45/g, (m0, a) => 'vTpW.' + a + ' * 0.25').replace('diffuseColor *= mix(vec4(0.62), tpC * 1.25, 0.75);', 'diffuseColor.rgb *= tpC.rgb * 1.75;')
         // 概念圖：暖橘褐砂岩、縫和凹處很暗（對比強）；頂點色裡烘的 AO 再壓深一點
-        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>' + GLSL_VNOISE).replace('#include <color_fragment>', `#include <color_fragment>
+        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>' + GLSL_VNOISE + (ZION ? GLSL_ZION : '')).replace('#include <color_fragment>', `#include <color_fragment>
           { float l = dot(vColor.rgb, vec3(0.33)); diffuseColor.rgb *= mix(0.55, 1.12, smoothstep(0.25, 0.85, l));
             vec3 n = normalize(vTpN); vec3 p = vTpW;
+            ${ZION ? 'diffuseColor.rgb = zionRock(map, p, n, length(vViewPosition)) * mix(0.5, 1.05, smoothstep(0.25, 0.85, l));   /* 2026-12-09 步道岩壁也用 Zion 岩色（同一張 Cliff Side、同一套高度色帶），跟整座山一致 */' : ''}
 
             float tone = vfbm(vec2(p.x + p.z, p.y * 0.8) * 0.35);                               // 一塊塊偏黃／偏灰
             diffuseColor.rgb *= mix(vec3(0.92, 0.96, 1.04), vec3(1.08, 0.98, 0.86), tone);
@@ -1603,7 +1642,7 @@ export function buildYosemite(scene, { lib } = {}) {
             float drip = smoothstep(0.62, 0.8, vfbm(vec2((p.x + p.z) * 2.4, p.y * 0.12)));        // 往下流的深色水痕
             diffuseColor.rgb *= 1.0 - 0.32 * drip * (1.0 - up); }`) }
       lampLit(wetM)   // 2026-11-17 clone 後 onBeforeCompile 換掉了，要再包一次
-      wallM.customProgramCacheKey = () => 'sandWallRock2'; wallM.color.setRGB(1.0, 0.92, 0.85); addBounce(wallM, 0.3); lampLit(wallM)   // 崖壁的暖砂岩色（石階那份偏冷灰）
+      wallM.customProgramCacheKey = () => 'sandWallRock2' + (ZION ? 'z' : ''); wallM.color.setRGB(1.0, 0.92, 0.85); addBounce(wallM, 0.3); lampLit(wallM)   // 崖壁的暖砂岩色（石階那份偏冷灰）
       // 2026-12-09 山頂山體（yosemite-top.js summitMassif）也要貼同一套砂岩塊：把套件、材質、已經擺的位置交出去
       { const pos = []; for (const nm of ['sw_a', 'sw_b', 'sw_c', 'sw_d']) for (const mm of L[nm] || []) pos.push(V().setFromMatrixPosition(mm))
         _sandKit = { K, wallM, pos }; for (const f of _sandKitWait.splice(0)) try { f(_sandKit) } catch (e) { console.error('sandKit', e) } }

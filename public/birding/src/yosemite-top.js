@@ -13,7 +13,7 @@ import { coniferGeo, needleMaterial } from './alpine.js'
 import { scatter, lowGeo } from './plants.js'
 import { bladeMesh } from './flora.js'
 import { waterNormalTex } from './textures.js'
-import { graniteMaterial, rockTex, grassTex, GLSL_ROCK, whenSandKit } from './yosemite.js'
+import { graniteMaterial, rockTex, grassTex, GLSL_ROCK, whenSandKit, ZION, zionTex, GLSL_ZION } from './yosemite.js'
 
 const VER = new URL(import.meta.url).searchParams.get('v') ?? ''
 const TAU = Math.PI * 2, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
@@ -149,7 +149,7 @@ export function buildSummit(scene, kit, lib) {
   const GRASS_T = new URLSearchParams(location.search).get('grasst') !== '0', GRASS_K = (+(new URLSearchParams(location.search).get('grassk') ?? 0.9)).toFixed(3)   // ?grasst=0 還原平綠色   // ?cliffcol=0 還原程式畫的岩層
   { const ob = mm.onBeforeCompile
     mm.onBeforeCompile = (sh) => {
-      ob(sh); if (SAND_KIT) sh.uniforms.uRockK = { value: rockTex() }; if (GRASS_T) sh.uniforms.uGrassT = { value: grassTex() }
+      ob(sh); if (SAND_KIT) sh.uniforms.uRockK = { value: ZION ? zionTex() : rockTex() }; if (GRASS_T) sh.uniforms.uGrassT = { value: grassTex() }
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aRock; varying float vRock;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRock = aRock;')
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
         varying float vRock;
@@ -157,7 +157,7 @@ export function buildSummit(scene, kit, lib) {
         float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(vnH(i), vnH(i + vec2(1, 0)), f.x), mix(vnH(i + vec2(0, 1)), vnH(i + vec2(1, 1)), f.x), f.y); }
         float vfbm(vec2 p) { return vn(p) * 0.55 + vn(p * 2.3 + 7.1) * 0.3 + vn(p * 5.1 + 3.7) * 0.15; }
         #ifdef SAND_KIT
-        uniform sampler2D uRockK;${GLSL_ROCK}
+        uniform sampler2D uRockK;${GLSL_ROCK}${ZION ? GLSL_ZION : ''}
         #endif
         #ifdef GRASS_T
         uniform sampler2D uGrassT;
@@ -182,7 +182,7 @@ export function buildSummit(scene, kit, lib) {
           rockC = mix(rockC, rockC * vec3(1.15, 0.95, 0.75), smoothstep(0.7, 0.85, vfbm(vTpW.xz * 0.08 + 9.0)) * 0.6);
           #ifdef SAND_KIT
           /* 2026-12-08 使用者「山前後花紋不同，要一致」：岩石部分改用跟瀑布正面砂岩塊（sw_ 套件、wallM）同一張 ChatGPT 砂岩貼圖、同樣 4 m 一張；程式畫的岩層條紋不用 */
-          { vec3 rk = rockSample(uRockK, vTpW, normalize(vTpN)); rockC = rk * vec3(1.62, 1.4, 1.22) * (0.88 + 0.24 * vfbm(vTpW.xz * 0.05)); }
+          ${ZION ? '{ rockC = zionRock(uRockK, vTpW, normalize(vTpN), length(vViewPosition)); }' : '{ vec3 rk = rockSample(uRockK, vTpW, normalize(vTpN)); rockC = rk * vec3(1.62, 1.4, 1.22) * (0.88 + 0.24 * vfbm(vTpW.xz * 0.05)); }'}
           #endif
           vec3 gnd = vColor.rgb * (0.8 + 0.45 * dot(tpL.rgb, vec3(0.33)));
           #ifdef GRASS_T
@@ -198,11 +198,11 @@ export function buildSummit(scene, kit, lib) {
     }
     if (SAND_KIT) mm.defines = { ...(mm.defines || {}), SAND_KIT: 1 }
     if (GRASS_T) mm.defines = { ...(mm.defines || {}), GRASS_T: 1 }
-    mm.customProgramCacheKey = () => 'summitMassifSand3' + (SAND_KIT ? 'k' : '') + (GRASS_T ? 'g' + GRASS_K : '') }
+    mm.customProgramCacheKey = () => (ZION ? 'Z' : '') + 'summitMassifSand3' + (SAND_KIT ? 'k' : '') + (GRASS_T ? 'g' + GRASS_K : '') }
   const massif = new THREE.Mesh(mg, mm); massif.name = 'summitMassif'; massif.receiveShadow = true; massif.castShadow = true; g.add(massif)
   // 2026-12-09 使用者「這山前後岩石是不同材質嗎」→「後面也貼真的砂岩塊」：瀑布正面是一塊塊 3D 砂岩（sw_a～d），山體只是平面印貼圖、遠看一片平平的棕色。
   // 從山外一圈往山中心水平打射線，打到露岩（aRock）、夠陡的面就照面的方向（站直）貼同一套砂岩塊；離已經貼過的 2.6 m 內不貼。?massifkit=0 關掉
-  if (new URLSearchParams(location.search).get('massifkit') !== '0') whenSandKit(({ K, wallM, pos: old }) => {
+  if ((({ '0': false, '1': true })[new URLSearchParams(location.search).get('massifkit')]) ?? !ZION) whenSandKit(({ K, wallM, pos: old }) => {
     const names = ['sw_a', 'sw_b', 'sw_c', 'sw_d'].filter((n) => K[n]); if (!names.length) return
     const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), hs = (n) => { const v = Math.sin(n * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v) }
     massif.updateMatrixWorld(true); const mk0 = massif.layers.mask; massif.layers.mask |= 1
