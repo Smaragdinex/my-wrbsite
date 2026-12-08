@@ -1167,12 +1167,13 @@ totalEmissiveRadiance = mix( totalEmissiveRadiance, totalEmissiveRadiance * vec3
     const H = (await hybP)?.scene
     if (H) { H.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.userData.probeHide = true; o.name = 'h_sculpt'; o.material.userData.giConst = true; o.material.userData.dayK = +(new URLSearchParams(location.search).get('sculd') ?? 2.6) }   /* 12-08 使用者「給鳥也補光、白天偏暗」：白天漫射 ×dayK（NIGHT_FIX lvG） */ }); H.position.x += CX   /* 名字 h_sculpt → 走室內 GI（烘焙），不然夜裡全黑 */; H.name = 'h_sculpt'; H.userData.noGrid = false; g.add(H) }
     // 12-08 使用者「平台應該是一整個綠色草皮裝置，跟他下面岩石同樣設計風格，只是一整個圓形」→ ChatGPT 出圖 → Tripo → tools/store-plinth.py（外徑 2.70、中央頂 0.58）
-    // 有載到就把米白兩層圓台（含兩圈燈帶、金邊）藏起來；地上那圈金色嵌條留著
+    // 第二版（使用者「平台只要上面是草皮，旁邊還是原本的檯座」）：只取 Tripo 模型頂面那層草皮（store-plinth.py CUT），鋪在原本米白圓台上；
+    // 側邊、金邊、燈帶照舊，原本的頂面改成深苔綠當草皮底（草皮之間的縫看不到米白）
     const PL = (await plinthP)?.scene
     if (PL) {
-      g.traverse((o) => { if (/^(h_low|h_side|h_top|h_trim|led_hyb)$/.test(o.name)) o.visible = false })
-      PL.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.userData.probeHide = true; o.name = 'h_sculpt'; o.material.userData.giConst = true; o.material.userData.dayK = +(new URLSearchParams(location.search).get('pld') ?? 1.6) } })
-      PL.position.x += CX; g.add(PL)
+      g.traverse((o) => { if (o.name === 'h_top') o.material = archM(0x6f7f2e, 0.9, 0, 0.05) })
+      PL.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.userData.probeHide = true; o.name = 'h_sculpt'; o.material.userData.giConst = true; o.material.userData.dayK = +(new URLSearchParams(location.search).get('pld') ?? 1.25) } })
+      PL.position.x += CX; PL.position.y = 0.574; g.add(PL)
     }
     addCollider(CX, 0, 2.75, 1.0)
   }
