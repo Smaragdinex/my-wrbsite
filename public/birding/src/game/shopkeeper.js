@@ -601,5 +601,5 @@ export function createShopkeeper({ gltf, parent, colliders, bounds, home, homeYa
     model.position.set(pos.x, 0, pos.y)
     appraiseTick(dt)
   }
-  return { model, tick, play, checkout, say, appraise, appraiseShow: (i) => { appr.want = Math.min(i, appr.cards.length - 1) }, get appraising() { return appr.on }, get state() { return state }, get anim() { return one && oneW > 0.5 ? one.getClip().name : moveW > 0.5 ? 'walk' : 'idle' }, get engaged() { return engaged }, get ignored() { return ignored }, get moveW() { return moveW }, get path() { return path }, pos }
+  return { model, tick, play, checkout, say, appraise, appraiseShow: (i) => { appr.want = Math.min(i, appr.cards.length - 1) }, get appraising() { return appr.on }, get state() { return state }, get anim() { return one && oneW > 0.5 ? one.getClip().name : moveW > 0.5 ? 'walk' : 'idle' }, get engaged() { return engaged }, get ignored() { return ignored }, get moveW() { return moveW }, get path() { return path }, pos, get navGrid() { return { x0, z0, NX, NZ, CELL, home: [home.x, home.z], homeYaw, solid: Array.from(solid).join('') } } }   // navGrid：UE 版（birdwatch-unreal/Tools/irene_grid.py）匯出用
 }
