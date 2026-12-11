@@ -465,7 +465,33 @@ export function createShopkeeper({ gltf, parent, colliders, bounds, home, homeYa
   }
 
   const hair = createHairSpring(root)   // 沒有髮骨的模型（舊的 Tom）會是 null
-  function tick(t, dt, cam, focusItem, camDir) { tick0(t, dt, cam, focusItem, camDir); hair?.update(dt) }
+  // 2026-12-11 使用者「網頁版她沒有影子」：店裡只有一盞不投影的點光、太陽被屋頂擋住 → 她腳下什麼都沒有，像浮在地上。
+  //   加接觸陰影（貼地的柔和暗影，不用陰影貼圖、不吃效能）：身體正下方一大塊＋兩腳各一小塊，腳抬起來就變淡、變大。
+  //   ?ksh=0 關掉看原本；?ksh= 濃度倍數
+  const contact = (() => {
+    const k = +(new URLSearchParams(location.search).get('ksh') ?? 1), hips = root.getObjectByName('Hips')
+    const feet = ['Left', 'Right'].map((s) => [root.getObjectByName(s + 'Foot'), root.getObjectByName(s + 'ToeBase')])
+    if (!k || !hips || feet.some(([f, t]) => !f || !t)) return null
+    const cv = document.createElement('canvas'); cv.width = cv.height = 64; const x = cv.getContext('2d')
+    const gr = x.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(0.4, 'rgba(0,0,0,0.6)'); gr.addColorStop(1, 'rgba(0,0,0,0)')
+    x.fillStyle = gr; x.fillRect(0, 0, 64, 64)
+    const tex = new THREE.CanvasTexture(cv), geo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2)
+    const mk = () => { const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); m.renderOrder = 2; m.name = 'keeper_contact'; m.userData.probeHide = true; parent.add(m); return m }
+    const body = mk(), fb = [mk(), mk()], a = new THREE.Vector3(), b = new THREE.Vector3()
+    const put = (m, wx, wz, sx, sz, yaw, op) => { a.set(wx, 0, wz); parent.worldToLocal(a); m.position.set(a.x, 0.034, a.z); m.scale.set(sx, 1, sz); m.rotation.y = yaw; m.material.opacity = op * k }   // 店地板頂面在 0.03 m
+    return () => {
+      const v = model.visible; body.visible = fb[0].visible = fb[1].visible = v; if (!v) return
+      const yaw = model.rotation.y
+      hips.getWorldPosition(a); put(body, a.x, a.z, 0.62, 0.5, yaw, 0.42)
+      feet.forEach(([f, t], i) => {
+        f.getWorldPosition(a); t.getWorldPosition(b)
+        const lift = Math.max(0, Math.min(1, (Math.min(a.y, b.y + 0.05) - 0.1) / 0.22))   // 腳踝貼地時約 0.08～0.1 m
+        const fy = Math.atan2(b.x - a.x, b.z - a.z)
+        put(fb[i], (a.x + b.x) / 2, (a.z + b.z) / 2, 0.17 + lift * 0.1, 0.34 + lift * 0.1, fy, 0.6 * (1 - lift))
+      })
+    }
+  })()
+  function tick(t, dt, cam, focusItem, camDir) { tick0(t, dt, cam, focusItem, camDir); hair?.update(dt); contact?.() }
   function tick0(t, dt, cam, focusItem, camDir) {
     mixer.update(dt)
     if (!cam && appr.w > 0.01) { model.position.set(pos.x, 0, pos.y); appraiseTick(dt) }
