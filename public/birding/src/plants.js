@@ -12,7 +12,7 @@ const FILES = [
   'tropical_pack', 'palm2', 'jungle_tree', 'bromeliads', 'anthurium', 'calathea_orbifolia', 'fern_02',
   'pachira_aquatica', 'rock_moss_set', 'rock_moss_set_02', 'boulder', 'rock_face', 'rock_face_02',
   'tree_stump_1k', 'dead_tree_trunk_1k', 'koi',
-  'periwinkle_plant_1k', 'dandelion_1k', 'celandine_1k', 'flower_gazania_1k', 'weed_plant_02_1k', 'grass_medium_02_1k',   // 2026-12-12 斑鳩、麻雀草坪的掃描花草（flora.js MEADOW）   // 2026-11-14 雀榕不用了（換圓樹冠闊葉樹，alpine.js），不再載 figtree.glb（2 MB）   // 2026-11-10 雀榕（tools/make-figtree.py）、山下湖的錦鯉（Tripo）   // 2026-11-10 巨木林的樹頭、倒木
+  'periwinkle_plant_1k', 'dandelion_1k', 'celandine_1k', 'flower_gazania_1k', 'weed_plant_02_1k', 'grass_medium_02_1k', 'turf',   // 2026-12-12 斑鳩、麻雀草坪的掃描花草（flora.js MEADOW）   // 2026-11-14 雀榕不用了（換圓樹冠闊葉樹，alpine.js），不再載 figtree.glb（2 MB）   // 2026-11-10 雀榕（tools/make-figtree.py）、山下湖的錦鯉（Tripo）   // 2026-11-10 巨木林的樹頭、倒木
 ]
 
 // 版本號跟著 index.html 的 ?v= 走，上線後模型才不會用到快取的舊版

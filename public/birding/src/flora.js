@@ -751,6 +751,9 @@ export function buildFlora(scene, lib, { stopsFor, reserve = [], woodKit = null 
   }
 
   /* --- 草坪：鳥站附近（鏡頭看得到的地方）一大片又短又密的草，鳥腳會陷進草裡一點；一站一塊，畫面外的整塊不畫 --- */
+  // 2026-12-12 掃描狗牙根草皮（tools/make-turf.py，Poly Haven CC0）：鳥站 5 m 內一塊塊 0.5 m 草皮鋪滿；程式草葉留著當底層和外圈。?turf=0 不鋪
+  const TURF = !!lib.turf_a && !(typeof location !== 'undefined' && /[?&]turf=0/.test(location.search))
+  const turfs = { turf_a: [], turf_b: [], turf_c: [], turf_d: [] }, TK = Object.keys(turfs)
   {
     const sun = new THREE.Vector3()
     scene.traverse((o) => { if (o.isDirectionalLight) sun.copy(o.position).normalize() })
@@ -767,6 +770,7 @@ export function buildFlora(scene, lib, { stopsFor, reserve = [], woodKit = null 
         const r = R * Math.sqrt(rnd()), a = rnd() * TAU
         const x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r
         if (rnd() > 1.15 - r / R) continue                                   // 中間密、外圍漸漸稀
+        if (TURF && !alp && r < 4.6) continue   // 鋪了狗牙根草皮的地方不種程式草葉（近看是倒三角）
         if (alp ? (!inAlpine(x, z) || Math.hypot(x - ALP_POND.x, z - ALP_POND.z) < ALP_POND.r + 1) : (pathClearAt(x, z) < 0.05 || poolQ(x, z) < 1.15 || !insideGarden(x, z, 0.97))) continue
         const n = fbm2(x * 0.9, z * 0.9)
         if (LAWN2 && !alp) base.setHSL(0.25 + n * 0.04 + (rnd() - 0.5) * 0.04, 0.6 + n * 0.1, 0.15 + rnd() * 0.07)   // v2：深一點、飽和一點（舊的在線性色彩空間顯得很淡）
@@ -777,6 +781,15 @@ export function buildFlora(scene, lib, { stopsFor, reserve = [], woodKit = null 
         A.push(x, hAt(x, z) - 0.005, z, rnd() * TAU)
         B.push(c.r, c.g, c.b, alp ? 0.04 + rnd() * 0.06 + Math.max(0, n) * 0.04 : 0.03 + rnd() * 0.04 + Math.max(0, n) * 0.03)   // 3～10 公分：鳥腳陷進去一點，身體不會被蓋住
       }
+      if (TURF && !alp) {
+        const RT = 5, G = 0.32
+        for (let gx = -RT; gx <= RT; gx += G) for (let gz = -RT; gz <= RT; gz += G) {
+          const x = cx + gx + (rnd() - 0.5) * G * 0.6, z = cz + gz + (rnd() - 0.5) * G * 0.6, r = Math.hypot(x - cx, z - cz)
+          if (r > RT || rnd() > 1.25 - r / RT) continue
+          if (pathClearAt(x, z) < 0.3 || poolQ(x, z) < 1.2 || !insideGarden(x, z, 0.97)) continue
+          turfs[TK[Math.floor(rnd() * 4)]].push({ p: v3(x, terrainHeight(x, z) - 0.008, z), q: qY(rnd() * TAU), s: v3(1, 0.8 + rnd() * 0.4, 1) })
+        }
+      }
       const m = bladeMesh(A, B, { width: LAWN2 && !alp ? [0.0025, 0.0025] : [0.004, 0.004], sun, lawn: true })
       m.geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(cx, hAt(cx, cz), cz), R + 0.5)
       m.frustumCulled = false
@@ -784,6 +797,25 @@ export function buildFlora(scene, lib, { stopsFor, reserve = [], woodKit = null 
       lodRegisterGrass(m, m.geometry.boundingSphere.center, R + 0.5)   // 草坪本來就是隨機順序，變稀也是均勻的
     }
   }
+
+  if (TURF) {
+    // 草皮的光：草葉卡是直立的，原本的法線水平 → 太陽在上面時整片黑。法線改成大部分朝上（遊戲草常用做法），拿掉法線貼圖、顏色提亮一點
+    for (const k of TK) lib[k]?.traverse((o) => {
+      if (!o.isMesh || o.userData.turfFix) return
+      o.userData.turfFix = true
+      const n = o.geometry.attributes.normal
+      for (let i = 0; i < n.count; i++) { const v = new THREE.Vector3(n.getX(i) * 0.3, 1, n.getZ(i) * 0.3).normalize(); n.setXYZ(i, v.x, v.y, v.z) }
+      n.needsUpdate = true
+      o.material.normalMap = null; o.material.roughnessMap = null; o.material.roughness = 0.95; o.material.metalnessMap = null; o.material.metalness = 0
+      o.material.color.setRGB(1.12, 1.18, 1.02)
+      // 雙面卡的背面：three 會把法線翻成朝下 → 背面整片黑。照草葉的做法，背面也用正面的法線
+      o.material.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n#ifdef DOUBLE_SIDED\nnormal *= faceDirection;\n#endif') }
+      o.material.customProgramCacheKey = () => 'turfNoFlip'
+      o.material.needsUpdate = true
+    })
+    for (const [k, list] of Object.entries(turfs)) if (list.length) scatter(scene, lib[k], list, { wind: 0, cast: false })   // wind > 0 會 clone 材質、蓋掉上面的背面修正；3～8 公分的草坪草本來就幾乎不晃
+  }
+  if (typeof window !== 'undefined') window.__turf = Object.values(turfs).reduce((a, l) => a + l.length, 0)
 
   /* --- 垂藤：步道外緣＋山壁凸出處 --- */
   {
