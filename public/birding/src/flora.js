@@ -98,8 +98,11 @@ const _sunDefault = new THREE.Vector3(-0.45, 0.8, 0.3).normalize()
 // 2026-11-18 貓頭鷹狩獵：鳥撲進草裡／從草裡起飛時，那一圈草往外倒（兩個點：x、z、半徑、強度 0～1；強度 0 不動）
 const NOPUSH = /[?&]nopush/.test(globalThis.location?.search ?? '')   // 效能 A/B 測試用：不編進草被推開的那段
 export const grassPush = { value: [new THREE.Vector4(0, 0, 1, 0), new THREE.Vector4(0, 0, 1, 0)] }
+// 2026-12-12 草坪草（lawn）第二版：原本兩段、法線幾乎朝上 → 一片片淡白的尖三角形。改成四段漸尖、會彎的細葉，法線側向一點（有明暗），顏色深淺差大一點。?lawn2=0 舊版
+const LAWN2 = !(typeof location !== 'undefined' && /[?&]lawn2=0/.test(location.search))
 export function bladeMesh(A, B, { width = [0.014, 0.016], sun = _sunDefault, lawn = false, cane = false } = {}) {
-  const ys = lawn ? [0, 0.5] : cane ? [0, 0.18, 0.42, 0.7] : [0, 0.3, 0.56, 0.78], ws = lawn ? [1, 0.55] : cane ? [0.3, 0.92, 1, 0.62] : [1, 0.85, 0.62, 0.36], P = [], I = []
+  const L2 = lawn && LAWN2
+  const ys = L2 ? [0, 0.32, 0.6, 0.84] : lawn ? [0, 0.5] : cane ? [0, 0.18, 0.42, 0.7] : [0, 0.3, 0.56, 0.78], ws = L2 ? [1, 0.82, 0.55, 0.26] : lawn ? [1, 0.55] : cane ? [0.3, 0.92, 1, 0.62] : [1, 0.85, 0.62, 0.36], P = [], I = []
   ys.forEach((y, i) => P.push(-0.5 * ws[i], y, 0, 0.5 * ws[i], y, 0))
   P.push(0, 1, 0)
   for (let i = 0; i < ys.length - 1; i++) { const k = i * 2; I.push(k, k + 1, k + 3, k, k + 3, k + 2) }
@@ -128,10 +131,10 @@ export function bladeMesh(A, B, { width = [0.014, 0.016], sun = _sunDefault, law
         vec2 nd = vec2(cos(gA.w), sin(gA.w));
         vec3 side = vec3(-nd.y, 0.0, nd.x);
         // 葉面有弧度：左右兩半的法線各往外歪
-        objectNormal = normalize(vec3(nd.x, 0.0, nd.y) * (fract(gA.w * 3.7) > 0.5 ? 1.0 : -1.0) * ${lawn ? '0.2' : '0.55'} + vec3(0.0, ${lawn ? '1.0' : '0.75'}, 0.0) + side * sign(position.x) * ${lawn ? '0.15' : '0.45'});`)
+        objectNormal = normalize(vec3(nd.x, 0.0, nd.y) * (fract(gA.w * 3.7) > 0.5 ? 1.0 : -1.0) * ${L2 ? '0.45' : lawn ? '0.2' : '0.55'} + vec3(0.0, ${L2 ? '0.8' : lawn ? '1.0' : '0.75'}, 0.0) + side * sign(position.x) * ${L2 ? '0.35' : lawn ? '0.15' : '0.45'});`)
       .replace('#include <begin_vertex>', `
         float a = gA.w, h = abs(gB.w), y = position.y, leaf = ${cane ? 'step(gB.w, 0.0)' : '0.0'};
-        float lean = mix(0.15 + fract(a * 7.13) * 0.6, 1.0 + fract(a * 7.13) * 0.9, leaf);
+        float lean = mix(${L2 ? '0.35 + fract(a * 7.13) * 0.9' : '0.15 + fract(a * 7.13) * 0.6'}, 1.0 + fract(a * 7.13) * 0.9, leaf);
         float w = sin(uTime * 1.2 + gA.x * 0.3 + gA.z * 0.17) * 0.6 + sin(uTime * 2.9 + gA.x * 2.1 + gA.z * 1.7) * 0.2;
         vec2 dir = vec2(cos(a), sin(a));
         float wid = (${width[0].toFixed(4)} + fract(a * 5.3) * ${width[1].toFixed(4)}) * ${cane ? 'mix(0.22, 1.0, leaf)' : '1.0'};
@@ -146,7 +149,7 @@ export function bladeMesh(A, B, { width = [0.014, 0.016], sun = _sunDefault, law
         vY = y;
         // 每片草顏色都不一樣一點（亮度、偏黃偏藍），根部暗、往上變亮
         float jit = fract(sin(dot(gA.xz, vec2(12.9898, 78.233))) * 43758.5453);
-        vGcol = gB.rgb * mix(0.82, 1.12, jit) * mix(mix(0.3, 0.62, leaf), ${lawn ? '0.95' : '1.08'}, smoothstep(0.0, 0.85, y));
+        vGcol = gB.rgb * ${L2 ? 'mix(0.62, 1.15, jit * jit)' : 'mix(0.82, 1.12, jit)'} * mix(mix(${L2 ? '0.22' : '0.3'}, 0.62, leaf), ${L2 ? '0.9' : lawn ? '0.95' : '1.08'}, smoothstep(0.0, 0.85, y));
         vGcol = mix(vGcol, vec3(0.7, 0.66, 0.4) * dot(gB.rgb, vec3(0.5)) * 1.5, smoothstep(0.7, 1.0, y) * step(0.82, fract(a * 13.7)) * 0.4);`)
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvGw = (modelMatrix * vec4(transformed, 1.0)).xyz;')
     sh.fragmentShader = sh.fragmentShader
@@ -163,7 +166,7 @@ export function bladeMesh(A, B, { width = [0.014, 0.016], sun = _sunDefault, law
         outgoingLight += vec3(1.0, 0.61, 0.23) * pow(bdot, 5.0) * smoothstep(0.35, 1.0, vY) * uDusk * smoothstep(-0.03, 0.04, uSun.y) * (0.25 + 2.2 * dot(vGcol, vec3(0.33)));
         #include <opaque_fragment>`)
   }
-  mat.customProgramCacheKey = () => 'grassBlade2' + (lawn ? 'L' : '') + (cane ? 'C' : '')
+  mat.customProgramCacheKey = () => 'grassBlade2' + (lawn ? 'L' : '') + (L2 ? '2' : '') + (cane ? 'C' : '')
   const m = new THREE.Mesh(g, mat)
   m.receiveShadow = true
   m.layers.set(1)   // 水面倒影不畫草葉（main.js 的鏡頭有開 layer 1）
@@ -759,20 +762,22 @@ export function buildFlora(scene, lib, { stopsFor, reserve = [], woodKit = null 
       const cx = d.spot[0], cz = d.spot[1], R = alp ? 8 : 6.5
       const hAt = alp ? alpineHeight : terrainHeight
       const A = [], B = [], base = new THREE.Color(), c = new THREE.Color()
-      for (let k = 0; k < 150000 && A.length / 4 < 70000; k++) {
+      const NMAX = LAWN2 && !alp ? 95000 : 70000   // v2 葉子細一半，多種一些才不露地
+      for (let k = 0; k < 200000 && A.length / 4 < NMAX; k++) {
         const r = R * Math.sqrt(rnd()), a = rnd() * TAU
         const x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r
         if (rnd() > 1.15 - r / R) continue                                   // 中間密、外圍漸漸稀
         if (alp ? (!inAlpine(x, z) || Math.hypot(x - ALP_POND.x, z - ALP_POND.z) < ALP_POND.r + 1) : (pathClearAt(x, z) < 0.05 || poolQ(x, z) < 1.15 || !insideGarden(x, z, 0.97))) continue
         const n = fbm2(x * 0.9, z * 0.9)
-        base.setHSL(0.24 + n * 0.04 + (rnd() - 0.5) * 0.03, 0.5 + n * 0.1, (alp ? 0.31 : 0.24) + rnd() * 0.06)
+        if (LAWN2 && !alp) base.setHSL(0.25 + n * 0.04 + (rnd() - 0.5) * 0.04, 0.6 + n * 0.1, 0.15 + rnd() * 0.07)   // v2：深一點、飽和一點（舊的在線性色彩空間顯得很淡）
+        else base.setHSL(0.24 + n * 0.04 + (rnd() - 0.5) * 0.03, 0.5 + n * 0.1, (alp ? 0.31 : 0.24) + rnd() * 0.06)
         c.copy(base)
         if (rnd() < 0.04) c.lerp(new THREE.Color(0.5, 0.46, 0.28), 0.4)   // 零星枯黃
         if (alp && rnd() < 0.18) c.lerp(new THREE.Color(0.55, 0.5, 0.3), 0.5)   // 草原多一點枯黃
         A.push(x, hAt(x, z) - 0.005, z, rnd() * TAU)
         B.push(c.r, c.g, c.b, alp ? 0.04 + rnd() * 0.06 + Math.max(0, n) * 0.04 : 0.03 + rnd() * 0.04 + Math.max(0, n) * 0.03)   // 3～10 公分：鳥腳陷進去一點，身體不會被蓋住
       }
-      const m = bladeMesh(A, B, { width: [0.004, 0.004], sun, lawn: true })
+      const m = bladeMesh(A, B, { width: LAWN2 && !alp ? [0.0025, 0.0025] : [0.004, 0.004], sun, lawn: true })
       m.geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(cx, hAt(cx, cz), cz), R + 0.5)
       m.frustumCulled = false
       scene.add(m)
