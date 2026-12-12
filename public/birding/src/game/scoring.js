@@ -91,6 +91,34 @@ function fillGrass(G) {
   }
   G.cells = cells
 }
+// 2026-12-12 葉片（alphaTest 貼圖：蕨類、芭蕉、樹葉卡）：射線打到的是整片四邊形，透空的地方其實看得過去。
+// 打到後查貼圖在命中點的透明度，低於 alphaTest＝穿過去。貼圖縮到最多 256 px 存 alpha（每張只做一次）；讀不到的（壓縮貼圖）照舊算擋
+const _alpha = new WeakMap()
+function alphaMask(img) {
+  let a = _alpha.get(img)
+  if (a !== undefined) return a
+  a = null
+  try {
+    const k = Math.min(1, 256 / Math.max(img.width, img.height)), w = Math.max(1, Math.round(img.width * k)), h = Math.max(1, Math.round(img.height * k))
+    const cv = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h })
+    const cx = cv.getContext('2d', { willReadFrequently: true }); cx.drawImage(img, 0, 0, w, h)
+    const d = cx.getImageData(0, 0, w, h).data, A = new Uint8Array(w * h)
+    for (let i = 0; i < A.length; i++) A[i] = d[i * 4 + 3]
+    a = { w, h, A }
+  } catch { a = null }
+  _alpha.set(img, a)
+  return a
+}
+const _uv = new THREE.Vector2()
+function solidHit(h) {
+  const m = h.object.material, mt = Array.isArray(m) ? m[h.face?.materialIndex ?? 0] : m
+  if (!(mt?.alphaTest > 0) || !mt.map?.image || !h.uv) return true
+  const M = alphaMask(mt.map.image); if (!M) return true
+  _uv.copy(h.uv); mt.map.transformUv(_uv)
+  const x = Math.min(M.w - 1, Math.max(0, Math.floor(_uv.x * M.w))), y = Math.min(M.h - 1, Math.max(0, Math.floor((mt.map.flipY ? 1 - _uv.y : _uv.y) * M.h)))   // 圖的第 0 列在上面；一般貼圖 flipY（v＝0 在下）、glTF 貼圖沒翻
+  return M.A[y * M.w + x] / 255 >= mt.alphaTest
+}
+
 // 一條射線穿過草叢後剩多少（1＝完全沒擋）。grass：這張照片範圍內的草塊清單
 function grassPass(grass, from, to) {
   const dx = to.x - from.x, dy = to.y - from.y, dz = to.z - from.z, L = Math.hypot(dx, dy, dz)
@@ -270,7 +298,7 @@ export function measurePhoto(world, cam, { focusDist, dofTol }) {
     }
     if (!_cand.length) return false
     ray.set(from, _v2.set(ux, uy, uz)); ray.far = L - 0.05
-    return ray.intersectObjects(_cand, false).length > 0
+    return ray.intersectObjects(_cand, false).some(solidHit)
   }
   const found = []
   for (const b of world.birds) {
