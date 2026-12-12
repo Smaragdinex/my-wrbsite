@@ -241,8 +241,13 @@ export function createCamera({ world, camera, controls, hud, gear, onShot, onPan
 
   // 鳥的速度（算動態模糊用）：每格記下畫面上那個物件（停著的模型或飛行模型）的位置
   const vel = new Map(), _p = new THREE.Vector3()
+  // 2026-12-12 鏡頭轉動速度（追焦用）：視線方向每秒變多少（單位向量的速度＝角速度）
+  const camDir = new THREE.Vector3(), camDirPrev = new THREE.Vector3(), camAng = new THREE.Vector3()
   function trackBirds(dt) {
     if (dt <= 0) return
+    camera.getWorldDirection(camDir)
+    if (camDirPrev.lengthSq() > 0) { const inst = camDir.clone().sub(camDirPrev).divideScalar(dt); camAng.lerp(inst.length() > 20 ? camAng : inst, 0.5) }
+    camDirPrev.copy(camDir)
     for (const b of world.birds) {
       if (b.pending || b.target.distanceTo(camera.position) > 120) continue
       for (const m of b.built.birds ?? [b.built]) {
@@ -352,14 +357,18 @@ export function createCamera({ world, camera, controls, hud, gear, onShot, onPan
       f.focusSharp = f.sharp
       const v = vel.get(f.obj)?.v ?? new THREE.Vector3()
       const across = v.clone().addScaledVector(camDir, -v.dot(camDir))
-      f.motion = (across.length() / Math.max(f.dist, 0.5)) * pxPerRad * s.t
-      f.vx = across.dot(new THREE.Vector3().setFromMatrixColumn(sc.matrixWorld, 0)); f.vy = across.dot(new THREE.Vector3().setFromMatrixColumn(sc.matrixWorld, 1))
+      // 2026-12-12 追焦：鏡頭跟著鳥轉，鳥在畫面上的移動＝鳥的角速度 − 鏡頭的角速度；背景則被拉成線（bgStreak 像素）
+      const relA = across.clone().divideScalar(Math.max(f.dist, 0.5)).sub(camAng)
+      f.motion = relA.length() * pxPerRad * s.t
+      f.bgStreak = camAng.length() * pxPerRad * s.t
+      const relV = relA.clone().multiplyScalar(Math.max(f.dist, 0.5)); f.vx = relV.dot(new THREE.Vector3().setFromMatrixColumn(sc.matrixWorld, 0)); f.vy = relV.dot(new THREE.Vector3().setFromMatrixColumn(sc.matrixWorld, 1))
       const blur = Math.hypot(f.motion, shake)
       const bk = 1 / (1 + (blur / 4) ** 2)
       f.sharp *= bk; f.shake = shake
       if (f.eyeErr != null) f.eyeSharp = (1 - THREE.MathUtils.smoothstep(f.eyeErr, f.dofTol, f.dofTol * 3)) * bk   // 2026-12-12 眼睛清不清楚（不是整隻鳥）
     }
     const noise = 2.5 * Math.sqrt(s.iso / 100) * (NOISE[body().id] ?? 1) * (1 + Math.max(0, -s.over) * 0.4)
+    for (const f of found) f.over = s.over   // 2026-12-12 白鳥過曝／黑鳥欠曝要用
     const result = scorePhoto(found, { over: s.over, noise, shake })
     // 畫照片：曝光乘到色調映射前
     const r = world.renderer

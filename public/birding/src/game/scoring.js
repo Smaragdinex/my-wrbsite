@@ -48,6 +48,7 @@ const ACTION = {
   headdown: [2.0, tr('頭朝下爬下樹幹')], barkprobe: [1.9, tr('用嘴探樹皮裂縫')], barkcatch: [2.2, tr('從樹皮縫叼出小蟲')], climbup: [1.3, tr('沿樹幹往上攀')],   // 2026-11-18 茶腹鳾   // 2026-11-18 紫水雞
   sweep: [1.9, tr('左右掃嘴覓食')], fishcatch: [2.2, tr('掃到小魚')],   // 2026-11-18 黑面琵鷺   // 2026-11-18 小雲雀（Song Flight）
   show: [1.9, tr('求偶展示')],
+  shake: [1.5, tr('抖動羽毛')], chip: [1.2, tr('短促叫聲')], poke: [1.6, tr('探進洞口餵食')], peek: [1.6, tr('從洞口探出頭')], enter: [1.5, tr('鑽進洞裡')],   // 2026-12-12 第二批：更多行為瞬間
   hover: [2.1, tr('定點懸停')], swoop: [2.0, tr('俯衝捕獵')],   // 2026-11-15 黑翅鳶   // 2026-11-11 鶴的舞、鸊鷉水草舞、紅鸛群舞、流蘇鷸求偶場
   call: [1.2, tr('正在鳴叫')], eat: [1.5, tr('正在吃果實')], preen: [1.15, tr('理毛')], hunt: [1.1, tr('盯著獵物')], walk: [1.0, ''], look: [1.05, tr('抬頭張望')],
 }
@@ -66,7 +67,7 @@ function headOf(obj) {   // { head, tail }：rigged() 的骨頭名稱（head、t
   if (!_hd.has(obj)) { const B = {}; obj.traverse((o) => { if (o.isBone && !B[o.name]) B[o.name] = o }); _hd.set(obj, { head: B.head ?? null, tail: B.tail ?? B.body ?? null }) }
   return _hd.get(obj)
 }
-function artMeasure(obj, cam, c, size, { dist, focusDist, dofTol, x0, x1, y0, y1, blocked, occluders, sun }) {
+function artMeasure(obj, cam, c, size, { dist, focusDist, dofTol, x0, x1, y0, y1, blocked, occluders, sun, scene }) {
   const r = {}
   const { head: h, tail } = headOf(obj)
   // 眼睛：head 骨頭（頭骨底部，跟眼睛差幾公分，夠用）；沒有骨頭（少數飛行模型）就用框的上緣中間、不算朝向
@@ -119,7 +120,47 @@ function artMeasure(obj, cam, c, size, { dist, focusDist, dofTol, x0, x1, y0, y1
     }
     r.frame = n ? hit / n : 0
   }
+  // ---- 2026-12-12 第二批（docs/PHOTO_TECHNIQUES.txt）----
+  // 切到哪裡：全身骨頭有幾成在畫面外（翅尖、尾巴、腳被切比切到背景嚴重）；頭在不在畫面裡
+  {
+    const B = bonesOf(obj); let out = 0
+    for (const b of B) { b.getWorldPosition(_t).project(cam); if (Math.abs(_t.x) > 1 || Math.abs(_t.y) > 1) out++ }
+    r.cut = B.length ? out / B.length : 0
+    r.headIn = Math.abs(r.ex) <= 1 && Math.abs(r.ey) <= 1 ? 1 : 0
+  }
+  // 身體在畫面上斜多少（尾→頭的投影跟水平線的夾角，0～90 度）
+  if (tail) {
+    tail.getWorldPosition(_t); const a = _t.clone().project(cam), b2 = _e.clone().project(cam)
+    const dx = (b2.x - a.x) * cam.aspect, dy = b2.y - a.y
+    if (Math.hypot(dx, dy) > 0.01) r.axis = Math.abs(THREE.MathUtils.radToDeg(Math.atan2(Math.abs(dy), Math.abs(dx))))
+  }
+  // 倒影：鳥腳下 0.6 m 內是水面，而且倒影（對水面鏡射的眼睛）在畫面裡
+  {
+    const W = waterMeshes(scene)
+    if (W.length) {
+      ray.set(_t.set(c.x, c.y + size.y * 0.5, c.z), _v2.set(0, -1, 0)); ray.far = size.y + 0.8
+      const hit = ray.intersectObjects(W, false).find((h) => h.face && h.face.normal.clone().transformDirection(h.object.matrixWorld).y > 0.9
+        && (inAlpine(h.point.x, h.point.z) ? alpineHeight(h.point.x, h.point.z) : terrainHeight(h.point.x, h.point.z)) < h.point.y - 0.05)
+      if (hit) {
+        r.water = 1
+        const m = new THREE.Vector3(_e.x, 2 * hit.point.y - _e.y, _e.z).project(cam)
+        r.reflIn = Math.abs(m.x) <= 1 && Math.abs(m.y) <= 1 && m.z < 1 ? 1 : 0
+      }
+    }
+  }
+  // 鳥警戒（快被嚇飛）：flight.js 每格設 userData.alert
+  r.alert = obj.userData?.alert ? 1 : 0
   return r
+}
+const _bones = new WeakMap()
+function bonesOf(obj) { if (!_bones.has(obj)) { const a = []; obj.traverse((o) => { if (o.isBone) a.push(o) }); _bones.set(obj, a) } return _bones.get(obj) }
+// 水面的模型：遊戲裡的水都沒取名字（量過），特徵是「透明材質、不是地形」；第一次用到時找一次，打到後再確認是平的、底下還有地面
+let _water = null
+function waterMeshes(scene) {
+  if (_water || !scene) return _water ?? []
+  _water = []
+  scene.traverse((o) => { if (o.isMesh && !o.isSkinnedMesh && !o.isInstancedMesh && !o.userData.terrain && o.material?.transparent) _water.push(o) })
+  return _water
 }
 
 // cam：拍照用的鏡頭；focusDist：對焦距離；dofTol：景深容許的距離誤差（公尺）
@@ -209,7 +250,9 @@ export function measurePhoto(world, cam, { focusDist, dofTol }) {
       if (b.def.id === 'spotbill' && sh.obj?.userData.upendTag) act = 'upend'   // 2026-11-20 花嘴鴨倒立覓食
       if (b.def.id === 'rnpheasant' && act === 'show') act = sh.obj?.userData.pheasTag ?? 'look'   // 2026-11-18 環頸雉：鳴叫／振翅／昂首   // 斑鳩求偶：正在鞠躬的雄鳥才算；雌鳥只是在看
       const f = { id: b.def.id, name: b.def.name, dist, area, inside, visible, sharp, act, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, box: [x0, y0, x1, y1] }
-      if (!tiny) Object.assign(f, artMeasure(sh.obj, cam, _c, _s, { dist, focusDist, dofTol, x0, x1, y0, y1, blocked, occluders, sun: world.sun }))
+      if (!tiny) Object.assign(f, artMeasure(sh.obj, cam, _c, _s, { dist, focusDist, dofTol, x0, x1, y0, y1, blocked, occluders, sun: world.sun, scene: world.scene }))
+      if (!tiny && m.obj?.userData?.alert) f.alert = 1
+      f.cloud = world.weather?.cloud ?? 0   // 0 晴 ～ 1 暴雨（陰天柔光）
       Object.defineProperty(f, 'obj', { value: sh.obj, enumerable: false })   // 相機算動態模糊用；不可列舉，存檔時不會被存進去
       found.push(f)
     }
@@ -238,14 +281,48 @@ export function features(f) {
   const eye = f.eyeSharp ?? f.focusSharp ?? f.sharp ?? 0
   const blur = Math.max(ss(f.motion ?? 0, 2, 10), ss(f.shake ?? 0, 2, 10), 1 - (f.focusSharp ?? f.sharp ?? 1))
   const area = f.area ?? 0
+  // ---- 第二批（docs/PHOTO_TECHNIQUES.txt）----
+  const sd = f.sunDot, up = f.sunUp, lit2 = sd != null && !f.shade, over = f.over ?? 0
+  const topGap = f.box ? (1 - f.box[3]) / 2 : 0.1
+  const headroom = f.box && f.box[3] > 1 ? 0 : ss(topGap, 0.015, 0.08)
+  const cutpart = f.headIn === 0 ? 0 : 1 - ss(f.cut ?? 0, 0.02, 0.25)
+  // 斜線構圖只算飛行中（站著的鳥脖子本來就讓尾→頭斜 40 度，不算）
+  const diag = f.axis == null || !AIR.has(f.act) ? 0 : ss(f.axis, 12, 25) * (1 - ss(f.axis, 60, 80))
+  const threeq = f.face == null ? 0.5 : 1 - ss(Math.abs(f.face - 0.55), 0.15, 0.5)
+  const side = lit2 ? (1 - ss(Math.abs(sd), 0.12, 0.35)) * (1 - ss(up ?? 0, 0.6, 0.85)) : 0   // 太陽在頭頂時不算側光
+  const silhouette = lit2 ? ss(-sd, 0.6, 0.9) * (f.bg === null ? 1 : 0.4) * (1 - ss(up ?? 0, 0.35, 0.6)) : 0
+  const rim = lit2 ? ss(-sd, 0.2, 0.55) * (1 - ss(-sd, 0.85, 0.97)) * (1 - ss(up ?? 0, 0.4, 0.7)) : 0
+  const catchl = lit2 && f.face != null ? ss(sd, 0, 0.4) * ss(f.face, -0.2, 0.3) * (1 - ss(up ?? 0, 0.6, 0.85)) : 0
+  // 遊戲的太陽：7:20 高度 0.34、10 點 0.83、正午 0.94（量過）→ 0.45 以下算黃金時段
+  const golden = up == null ? 0 : ss(up, 0, 0.04) * (1 - ss(up, 0.42, 0.58)) * (1 - ss(f.cloud ?? 0, 0.3, 0.6))
+  const harsh = lit2 && up != null ? ss(up, 0.86, 0.95) * (1 - ss(f.cloud ?? 0, 0.3, 0.6)) : 0
+  const soft = ss(f.cloud ?? 0, 0.3, 0.6) * (1 - ss(f.cloud ?? 0, 0.8, 1))
+  // 白鳥：過曝，或大太陽正頂光直射（不是陰天、不在陰影）白羽毛會爆掉
+  const tone = WHITE.has(f.id) ? 1 - Math.max(ss(over, 0.2, 1), lit2 ? 0.5 * ss(up ?? 0, 0.75, 0.9) * (1 - ss(f.cloud ?? 0, 0.3, 0.6)) : 0)
+    : DARK.has(f.id) ? 1 - Math.max(ss(-over, 0.2, 1), f.shade || (f.cloud ?? 0) > 0.6 ? 0.35 : 0) : 1
+  const pan = ss(f.bgStreak ?? 0, 4, 15) * (1 - ss(f.motion ?? 0, 1.5, 5))
+  const refl = f.water && f.reflIn ? 1 - ss(f.elev ?? 90, 6, 18) : 0
+  const sky = f.bg === null && f.elev != null && f.elev < -4 ? ss(-f.elev, 4, 15) : 0
   return {
     thirds: 1 - ss(dT, 0.05, 0.3), center: 1 - ss(dC, 0.04, 0.25), lead, face, level, light: lit, backlit: back, bg, frame, eye, blur,
     space: ss(area, 0.003, 0.008) * (1 - ss(area, 0.025, 0.07)), closeup: ss(area, 0.18, 0.4),
+    headroom, cutpart, diag, threeq, side, silhouette, rim, catch: catchl, golden, harsh, soft, tone, pan, refl, sky, calm: f.alert ? 0 : 1,
   }
 }
+// 白色、黑色的鳥：曝光容易爆掉／糊成一團黑
+const WHITE = new Set(['egret', 'cegret', 'spoonbill', 'pelican', 'redcrowned', 'smew', 'avocet'])
+const DARK = new Set(['cormorant', 'blackbulbul', 'blackswift', 'moorhen', 'waterhen', 'dipper'])
 // 構圖／光線／背景的權重（加起來 1）；目前手調，之後由 A/B 資料學
 export const W = { thirds: 0.2, lead: 0.18, face: 0.16, level: 0.12, light: 0.16, bg: 0.12, frame: 0.06 }
-export const artScore = (F, w = W) => Object.entries(w).reduce((a, [k, x]) => a + x * (F[k] ?? 0), 0)
+// 加分項（大部分照片是 0，拍到才加）＋扣分項（大部分照片是 1，做錯才扣）：一起算進 artScore
+export const BONUS = { threeq: 0.06, catch: 0.06, golden: 0.06, side: 0.03, rim: 0.04, silhouette: 0.03, soft: 0.03, diag: 0.04, pan: 0.1, refl: 0.08, sky: 0.05 }
+export const PENALTY = { headroom: 0.06, cutpart: 0.18, tone: 0.12, harsh: -0.06, calm: 0.06 }   // harsh 是反的：有頂光就扣
+export const artScore = (F, w = W, b = BONUS, p = PENALTY) => {
+  let r = Object.entries(w).reduce((a, [k, x]) => a + x * (F[k] ?? 0), 0)
+  for (const [k, x] of Object.entries(b)) r += x * (F[k] ?? 0)
+  for (const [k, x] of Object.entries(p)) r -= x > 0 ? x * (1 - (F[k] ?? 1)) : -x * (F[k] ?? 0)
+  return r
+}
 
 // 老闆每天的口味（委託的天數決定，每天換一個）：中意的照片賣價加成、評語會講到；「糊的」那天連 60 分以下的糊照片都收
 export const TASTES = [
@@ -258,6 +335,11 @@ export const TASTES = [
   { id: 'bokeh', name: '背景乾淨', say: '背景越糊越乾淨越好，今天只看這個。', key: 'bg', k: 0.45 },
   { id: 'frame', name: '前景框景', say: '從樹葉縫裡偷看的那種，前面有東西框著的，今天加價。', key: 'frame', k: 0.6 },
   { id: 'level', name: '跟牠平視', say: '趴低一點跟鳥一樣高拍的，今天我收貴一點。', key: 'level', k: 0.4 },
+  { id: 'golden', name: '黃金時段', say: '今天要清晨、傍晚那種暖暖的光，中午拍的不要。', key: 'golden', k: 0.6 },
+  { id: 'pan', name: '追焦', say: '今天想看追焦：鳥清楚、背景拉成一條一條的。', key: 'pan', k: 0.8 },
+  { id: 'refl', name: '水面倒影', say: '水上的鳥連倒影一起拍下來，今天加價。', key: 'refl', k: 0.6 },
+  { id: 'catch', name: '眼神光', say: '眼睛裡要有一點亮光，鳥才活起來——今天只收這種。', key: 'catch', k: 0.5 },
+  { id: 'silhouette', name: '剪影', say: '今天想要黑黑的剪影，背後是亮的天空。', key: 'silhouette', k: 0.7 },
 ]
 export const tasteFor = (day = 1) => TASTES[(((day - 1) * 5) % TASTES.length + TASTES.length) % TASTES.length]
 // 照片在今天老闆眼中的分數、價錢；hit 0～1＝多對他胃口
@@ -292,8 +374,10 @@ export function scorePhoto(found, ex = {}) {
     return size * (0.35 + 0.65 * sharp) * (0.3 + 0.7 * f.visible) * (0.4 + 0.6 * f.inside) * art
   }
   found.sort((a, b) => rate(b) - rate(a))
-  const s = found[0], q = rate(s) * expo * grain
-  const [mult, actNote] = ACTION[s.act] ?? [1, '']
+  const s = found[0], q = rate(s) * expo * grain * (s.alert ? 0.85 : 1)
+  // 把鳥嚇跑（警戒中）拍到的：逃跑不加分、整張打八五折（拍鳥的倫理：不打擾）
+  const [mult0, actNote0] = ACTION[s.act] ?? [1, '']
+  const mult = s.alert && s.act === 'run' ? 1 : mult0, actNote = s.alert && s.act === 'run' ? '' : actNote0
   // 一般的好照片最多 85 分；要拍到特別的瞬間（入水、捕食、起飛…）才會到 100 以上（最高 110）
   const score = Math.round(Math.min(110, q * 85 * Math.min(1.3, mult)))
   // 0 分＝等於沒拍到鳥（太小、太糊、被擋住、太暗…）：不算主角、0 元，相機行不收
@@ -334,6 +418,24 @@ export function ruleNotes(s) {
   if (F.bg > 0.85 && s.area > 0.01) out.push(tr('背景乾淨'))
   else if (F.bg < 0.2) out.push(tr('背景太近、很雜'))
   if (F.frame > 0.6) out.push(tr('前景框住了鳥'))
+  if (s.headIn === 0) out.push(tr('頭被切掉了'))
+  else if ((s.cut ?? 0) > 0.08) out.push(tr('切到翅膀或尾巴'))
+  else if (F.headroom < 0.3 && (s.inside ?? 1) > 0.95) out.push(tr('頭頂太擠，上面多留一點'))
+  if (F.threeq > 0.95 && s.ex != null) out.push(tr('3/4 側臉，最好看的角度'))
+  if (F.catch > 0.6) out.push(tr('眼睛有眼神光'))
+  if (F.silhouette > 0.6) out.push(tr('剪影'))
+  else if (F.rim > 0.6) out.push(tr('逆光的輪廓光'))
+  else if (F.side > 0.7) out.push(tr('側光，羽毛有立體感'))
+  if (F.golden > 0.6) out.push(tr('黃金時段的暖光'))
+  else if (F.harsh > 0.6) out.push(tr('正午頂光，光很硬'))
+  else if (F.soft > 0.6) out.push(tr('陰天柔光'))
+  if (WHITE.has(s.id) && F.tone < 0.6) out.push(tr('白色羽毛過曝，沒有細節'))
+  if (DARK.has(s.id) && F.tone < 0.7) out.push(tr('黑色羽毛太暗，看不出層次'))
+  if (F.diag > 0.7) out.push(tr('身體斜斜的，畫面有動感'))
+  if (F.pan > 0.5) out.push(tr('追焦成功：鳥清楚、背景拉成線'))
+  if (F.refl > 0.5) out.push(tr('拍到水面倒影'))
+  if (F.sky > 0.5) out.push(tr('仰拍，背景是乾淨的天空'))
+  if (s.alert) out.push(tr('鳥已經被你嚇到了，靠太近'))
   return out
 }
 

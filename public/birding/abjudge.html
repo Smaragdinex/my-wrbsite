@@ -60,7 +60,9 @@ const save = () => localStorage.setItem(KEY, JSON.stringify(choices))
 const $ = (s) => document.querySelector(s)
 // 特徵向量：攝影規則（scoring.js features）＋大小、沒被擋、沒被切到
 const NAMES = { thirds: '三分法', lead: '視線前方留白', face: '看得到臉', level: '平視', light: '光線', bg: '背景乾淨', frame: '前景框景', eye: '眼睛清楚',
-  center: '置中', backlit: '逆光', space: '大留白', closeup: '特寫', blur: '糊／動感', size: '大小適中', visible: '沒被擋', inside: '沒被切到' }
+  center: '置中', backlit: '逆光', space: '大留白', closeup: '特寫', blur: '糊／動感', size: '大小適中', visible: '沒被擋', inside: '沒被切到',
+  headroom: '頭頂留空', cutpart: '沒切到頭尾', diag: '斜線構圖', threeq: '3/4 側臉', side: '側光', silhouette: '剪影', rim: '輪廓光', catch: '眼神光', golden: '黃金時段',
+  harsh: '正午頂光', soft: '陰天柔光', tone: '白/黑羽曝光', pan: '追焦', refl: '水面倒影', sky: '仰拍天空', calm: '沒驚擾' }
 const KEYS = Object.keys(NAMES)
 const ss = (x, a, b) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
 function vec(p) {
