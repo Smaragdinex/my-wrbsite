@@ -1,6 +1,7 @@
 // 老闆評照片：價錢由遊戲算的客觀數據定（公平、穩定），評語先用寫好的規則；
 // 之後換成本地 LLM（看照片＋這些數據講評，價錢在估價上下 20% 內調整）
 import { t as tr, LANG } from '../i18n.js'
+import { ruleNotes } from './scoring.js'
 const pick = (a) => tr(a[Math.floor(Math.random() * a.length)])
 
 export function ruleJudge(p) {
@@ -8,12 +9,27 @@ export function ruleJudge(p) {
   if (p.score >= 85) lines.push(pick(['這張可以掛在店裡了！', '漂亮，構圖、對焦都到位。', '少見的好照片，我出高一點。']))
   else if (p.score >= 70) lines.push(pick(['拍得不錯。', '還行，可以收。', '這張有水準。']))
   else lines.push(pick(['普普通通，只能算你便宜。', '勉強收，下次拍好一點。', '這張……我只能算你便宜一點。']))
-  if ((s.focusSharp ?? s.sharp) < 0.5) lines.push(tr('焦點跑掉了，鳥是糊的。'))
+  const blurDay = p.taste?.id === 'blur' && p.tasteHit > 0.35
+  if (blurDay) { /* 今天老闆就是要糊的，不唸 */ }
+  else if ((s.focusSharp ?? s.sharp) < 0.5) lines.push(tr('焦點跑掉了，鳥是糊的。'))
   else if (p.notes.includes(tr('手震，快門太慢'))) lines.push(tr('手抖了，整張都糊，快門要快一點。'))
   else if (p.notes.includes(tr('鳥在動，快門不夠快'))) lines.push(tr('鳥在動、快門太慢，拖出殘影了。'))
   if (p.notes.includes(tr('曝光過度，太亮'))) lines.push(tr('太亮了，白的地方都沒細節。'))
   if (p.notes.includes(tr('曝光不足，太暗'))) lines.push(tr('有點暗，看不太清楚。'))
   if (p.notes.includes(tr('雜訊很多'))) lines.push(tr('顆粒好粗，ISO 太高了吧。'))
+  // 2026-12-12 攝影規則（老闆口氣，最多講兩條）＋今天的口味
+  const R = new Set(ruleNotes(s)), say = []
+  if (R.has(tr('鳥朝畫面外看，前面沒留空間'))) say.push(tr('鳥往外看，前面要多留點空間給牠。'))
+  if (R.has(tr('背對鏡頭，看不到臉'))) say.push(tr('拍到屁股了，等牠轉過來嘛。'))
+  if (R.has(tr('鳥在陰影裡，光線平淡'))) say.push(tr('牠躲在陰影裡，光有點平。'))
+  if (R.has(tr('從上往下拍，角度太高'))) say.push(tr('從上面往下拍，蹲低一點跟牠平視會更好。'))
+  if (R.has(tr('背景太近、很雜'))) say.push(tr('背景太雜了，找個後面空一點的位置。'))
+  if (R.has(tr('眼睛落在三分線交點'))) say.push(tr('眼睛擺在三分點上，構圖很舒服。'))
+  if (R.has(tr('順光，眼睛有光'))) say.push(tr('順光，眼睛裡有一點光，很有神。'))
+  if (R.has(tr('前景框住了鳥'))) say.push(tr('前面的枝葉把牠框起來，有偷看的感覺。'))
+  if (R.has(tr('背景乾淨'))) say.push(tr('背景乾乾淨淨，鳥很跳。'))
+  lines.push(...say.slice(0, 2))
+  if (p.taste && p.tasteHit > 0.35) lines.push(tr('這就是我今天想要的（{t}），多給你一點！', { t: tr(p.taste.name) }))
   if (s.visible < 0.6) lines.push(tr('前面有東西擋住。'))
   if (s.inside < 0.85) lines.push(tr('鳥被切到了，留點空間。'))
   if (s.area < 0.006) lines.push(tr('鳥太小了，換支長一點的鏡頭吧。'))
@@ -108,6 +124,7 @@ function facts(p) {
     tr('遮擋：{v}', { v: tr(s.visible > 0.9 ? '沒有' : s.visible > 0.6 ? '有一點被擋' : '被擋住很多') }),
     tr(s.inside < 0.85 ? '鳥有被畫面切到' : '鳥完整在畫面裡'),
     p.notes.length ? tr('其他：{v}', { v: p.notes.join(tr('、')) }) : '',
+    p.taste ? tr('你今天的口味：{t}；這張{m}', { t: tr(p.taste.name), m: tr(p.tasteHit > 0.35 ? '正對你胃口（價格給高）' : '跟今天口味無關') }) : '',
     tr('用的鏡頭：{lens}，{f}mm', { lens: p.lens, f: p.focal }),
     p.exif ? tr('相機設定：f/{N}、快門 {t}、ISO {iso}', { N: p.exif.N, t: p.exif.t >= 0.5 ? tr('{n} 秒', { n: p.exif.t }) : '1/' + Math.round(1 / p.exif.t), iso: p.exif.iso }) : '',
   ].filter(Boolean).join('\n')

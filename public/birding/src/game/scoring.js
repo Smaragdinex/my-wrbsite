@@ -58,6 +58,70 @@ const ray = new THREE.Raycaster()
 // 一隻鳥（一群的話是每一隻）
 function members(b) { return b.built.birds ?? [b.built] }
 
+// ---------- 2026-12-12 攝影規則的原始量測（使用者：「攝影不是有九大規則跟藝術」）----------
+// 遊戲裡這些都是確切的數字，不用 AI 看照片：眼睛（head 骨頭）在畫面哪裡、頭朝哪、太陽從哪來、鳥在不在陰影裡、
+// 背景離多遠（散景）、四周有沒有近處的東西框住牠。這裡只存原始值（存進照片），換算成 0～1 的特徵在 features()。
+const _hd = new WeakMap(), _e = new THREE.Vector3(), _g = new THREE.Vector3(), _t = new THREE.Vector3(), _sd = new THREE.Vector3()
+function headOf(obj) {   // { head, tail }：rigged() 的骨頭名稱（head、tail，沒有尾巴就用 body）
+  if (!_hd.has(obj)) { const B = {}; obj.traverse((o) => { if (o.isBone && !B[o.name]) B[o.name] = o }); _hd.set(obj, { head: B.head ?? null, tail: B.tail ?? B.body ?? null }) }
+  return _hd.get(obj)
+}
+function artMeasure(obj, cam, c, size, { dist, focusDist, dofTol, x0, x1, y0, y1, blocked, occluders, sun }) {
+  const r = {}
+  const { head: h, tail } = headOf(obj)
+  // 眼睛：head 骨頭（頭骨底部，跟眼睛差幾公分，夠用）；沒有骨頭（少數飛行模型）就用框的上緣中間、不算朝向
+  if (h) h.getWorldPosition(_e); else _e.set(c.x, c.y + size.y * 0.3, c.z)
+  // 朝哪：尾巴骨 → 頭骨的水平方向（頭骨在頭骨底部，跟身體中心水平幾乎一樣，不能拿中心比）
+  if (tail) { tail.getWorldPosition(_t); _g.set(_e.x - _t.x, 0, _e.z - _t.z) } else _g.set(0, 0, 0)
+  const gl = _g.length()
+  const hasDir = !!h && gl > size.length() * 0.05
+  if (hasDir) _g.multiplyScalar(1 / gl)
+  _t.copy(_e).project(cam); r.ex = _t.x; r.ey = _t.y
+  if (hasDir) {   // 視線在畫面上的水平方向（-1 左、1 右）
+    const p2 = _e.clone().addScaledVector(_g, Math.max(0.2, dist * 0.05)).project(cam)
+    const dx = p2.x - _t.x, dy = p2.y - _t.y, L = Math.hypot(dx, dy) || 1; r.gx = dx / L
+    const toCam = cam.position.clone().sub(_e); toCam.y = 0; toCam.normalize(); r.face = _g.dot(toCam)   // 1＝臉朝鏡頭、-1＝屁股朝鏡頭
+  }
+  const eyeD = cam.position.distanceTo(_e); r.eyeErr = Math.abs(eyeD - focusDist); r.dofTol = dofTol
+  r.elev = THREE.MathUtils.radToDeg(Math.atan2(cam.position.y - _e.y, Math.hypot(cam.position.x - _e.x, cam.position.z - _e.z)))   // 正＝俯拍
+  // 光：太陽（晚上是月亮）方向跟「鳥→鏡頭」的夾角：1 順光、0 側光、-1 逆光；在不在陰影裡（往太陽打一條 40 m 的線）
+  if (sun && sun.intensity > 0.15) {
+    _sd.subVectors(sun.position, sun.target.position).normalize()
+    const toC = cam.position.clone().sub(_e).normalize(); r.sunDot = _sd.dot(toC); r.sunUp = _sd.y
+    r.shade = _sd.y > 0.03 && blocked(_e.clone().addScaledVector(_sd, 0.25), _e.clone().addScaledVector(_sd, 40)) ? 1 : 0
+  }
+  // 背景：從鏡頭穿過眼睛繼續往後，第一個碰到的地形／模型有多遠（150 m 內沒碰到＝天空或很遠）
+  {
+    const dir = _e.clone().sub(cam.position).normalize(), start = eyeD + Math.max(0.6, size.length() * 0.6)
+    let bg = null
+    for (let d = start; d < eyeD + 150; d += Math.max(0.5, (d - eyeD) * 0.08)) {
+      const x = cam.position.x + dir.x * d, y = cam.position.y + dir.y * d, z = cam.position.z + dir.z * d
+      if (y < (inAlpine(x, z) ? alpineHeight(x, z) : terrainHeight(x, z))) { bg = d; break }
+    }
+    const o = cam.position.clone().addScaledVector(dir, start), far = (bg ?? eyeD + 150) - start, cand = []
+    for (const q of occluders) {
+      const px = q.c.x - o.x, py = q.c.y - o.y, pz = q.c.z - o.z, s2 = px * dir.x + py * dir.y + pz * dir.z
+      if (s2 < -q.r || s2 > far + q.r) continue
+      const ex = px - dir.x * s2, ey = py - dir.y * s2, ez = pz - dir.z * s2
+      if (ex * ex + ey * ey + ez * ez <= q.r * q.r) cand.push(q.o)
+    }
+    if (cand.length) { ray.set(o, dir); ray.far = far; const hit = ray.intersectObjects(cand, false)[0]; if (hit) bg = start + hit.distance }
+    r.bg = bg   // null＝乾淨（天空、遠方）
+  }
+  // 前景框景：鳥框外圍 8 個點（框放大 1.8 倍），從鏡頭打過去，鳥前面 15% 以內就碰到東西＝有近景框住
+  {
+    const mx = (x0 + x1) / 2, my = (y0 + y1) / 2, hw = (x1 - x0) * 0.9 + 0.04, hh = (y1 - y0) * 0.9 + 0.04, zc = c.clone().project(cam).z
+    let n = 0, hit = 0
+    for (const [a, b2] of [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]]) {
+      const nx = mx + a * hw, ny = my + b2 * hh; if (Math.abs(nx) > 1 || Math.abs(ny) > 1) continue
+      n++; const w = new THREE.Vector3(nx, ny, zc).unproject(cam)
+      if (blocked(cam.position, cam.position.clone().lerp(w, 0.85))) hit++
+    }
+    r.frame = n ? hit / n : 0
+  }
+  return r
+}
+
 // cam：拍照用的鏡頭；focusDist：對焦距離；dofTol：景深容許的距離誤差（公尺）
 export function measurePhoto(world, cam, { focusDist, dofTol }) {
   cam.updateMatrixWorld()
@@ -145,11 +209,67 @@ export function measurePhoto(world, cam, { focusDist, dofTol }) {
       if (b.def.id === 'spotbill' && sh.obj?.userData.upendTag) act = 'upend'   // 2026-11-20 花嘴鴨倒立覓食
       if (b.def.id === 'rnpheasant' && act === 'show') act = sh.obj?.userData.pheasTag ?? 'look'   // 2026-11-18 環頸雉：鳴叫／振翅／昂首   // 斑鳩求偶：正在鞠躬的雄鳥才算；雌鳥只是在看
       const f = { id: b.def.id, name: b.def.name, dist, area, inside, visible, sharp, act, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, box: [x0, y0, x1, y1] }
+      if (!tiny) Object.assign(f, artMeasure(sh.obj, cam, _c, _s, { dist, focusDist, dofTol, x0, x1, y0, y1, blocked, occluders, sun: world.sun }))
       Object.defineProperty(f, 'obj', { value: sh.obj, enumerable: false })   // 相機算動態模糊用；不可列舉，存檔時不會被存進去
       found.push(f)
     }
   }
   return found
+}
+
+// ---------- 2026-12-12 攝影規則特徵（0～1，越大越符合一般的好照片）----------
+// 每個特徵一個數字 → 評分＝特徵 × 權重（W）。之後用玩家「A、B 哪張好」的選擇做成對邏輯迴歸學 W（tools/abjudge）；
+// 老闆每天的口味＝某個特徵的權重往上加（甚至反過來，例如今天偏愛糊的）。
+const ss = THREE.MathUtils.smoothstep
+const AIR = new Set(['fly', 'takeoff', 'land', 'hover', 'swoop', 'dive', 'displayflight', 'tumbleflight', 'tumbledive', 'show'])
+export function features(f) {
+  const u = ((f.ex ?? f.cx ?? 0) + 1) / 2, v = ((f.ey ?? f.cy ?? 0) + 1) / 2
+  const dT = Math.min(...[[1 / 3, 1 / 3], [2 / 3, 1 / 3], [1 / 3, 2 / 3], [2 / 3, 2 / 3]].map(([a, b]) => Math.hypot(u - a, v - b)))
+  const dC = Math.hypot(u - 0.5, v - 0.5)
+  // 視線前方留白：頭朝右就看右邊還剩多少畫面；正對或背對鏡頭（左右分量小）＝中性
+  const lead = f.gx == null || Math.abs(f.gx) < 0.3 || Math.abs(f.face ?? 0) > 0.75 ? 0.6 : ss(f.gx > 0 ? 1 - u : u, 0.3, 0.62)
+  const face = f.face == null ? 0.6 : ss(f.face, -0.65, 0.25)
+  const level = AIR.has(f.act) || f.elev == null ? 0.75 : 1 - ss(Math.abs(f.elev), 8, 40)
+  const lit = f.sunDot == null ? 0.6 : f.shade ? 0.45 : 0.55 + 0.45 * ss(f.sunDot, -0.5, 0.2)
+  const back = f.sunDot == null || f.shade ? 0 : ss(-f.sunDot, 0.3, 0.8)
+  // 背景：離鳥越遠、越糊越乾淨（跟景深比）；150 m 內什麼都沒有＝天空／遠景
+  const bg = f.bg === undefined ? 0.5 : f.bg === null ? 1 : ss((f.bg - f.dist) / Math.max(0.05, f.dofTol ?? 0.3), 1, 8)
+  const fr = f.frame ?? 0, frame = ss(fr, 0, 0.25) * (1 - ss(fr, 0.6, 0.95))
+  const eye = f.eyeSharp ?? f.focusSharp ?? f.sharp ?? 0
+  const blur = Math.max(ss(f.motion ?? 0, 2, 10), ss(f.shake ?? 0, 2, 10), 1 - (f.focusSharp ?? f.sharp ?? 1))
+  const area = f.area ?? 0
+  return {
+    thirds: 1 - ss(dT, 0.05, 0.3), center: 1 - ss(dC, 0.04, 0.25), lead, face, level, light: lit, backlit: back, bg, frame, eye, blur,
+    space: ss(area, 0.003, 0.008) * (1 - ss(area, 0.025, 0.07)), closeup: ss(area, 0.18, 0.4),
+  }
+}
+// 構圖／光線／背景的權重（加起來 1）；目前手調，之後由 A/B 資料學
+export const W = { thirds: 0.2, lead: 0.18, face: 0.16, level: 0.12, light: 0.16, bg: 0.12, frame: 0.06 }
+export const artScore = (F, w = W) => Object.entries(w).reduce((a, [k, x]) => a + x * (F[k] ?? 0), 0)
+
+// 老闆每天的口味（委託的天數決定，每天換一個）：中意的照片賣價加成、評語會講到；「糊的」那天連 60 分以下的糊照片都收
+export const TASTES = [
+  { id: 'classic', name: '眼睛要清楚', say: '我今天就看一件事：眼睛要清楚。', key: 'eye', k: 0.35 },
+  { id: 'backlit', name: '逆光剪影', say: '今天想收逆光的，有光邊、剪影那種。', key: 'backlit', k: 0.6 },
+  { id: 'space', name: '大留白', say: '鳥小小的、旁邊很空的照片，今天我特別想要。', key: 'space', k: 0.6 },
+  { id: 'closeup', name: '大特寫', say: '今天要特寫！塞滿畫面、羽毛一根一根看得到的。', key: 'closeup', k: 0.5 },
+  { id: 'blur', name: '有感覺的糊', say: '今天不要太清楚的——拖出殘影、糊得有感覺的，我出好價錢。', key: 'blur', k: 0.8, lowOk: true },
+  { id: 'center', name: '置中對稱', say: '今天想要鳥擺正中間、四平八穩的。', key: 'center', k: 0.45 },
+  { id: 'bokeh', name: '背景乾淨', say: '背景越糊越乾淨越好，今天只看這個。', key: 'bg', k: 0.45 },
+  { id: 'frame', name: '前景框景', say: '從樹葉縫裡偷看的那種，前面有東西框著的，今天加價。', key: 'frame', k: 0.6 },
+  { id: 'level', name: '跟牠平視', say: '趴低一點跟鳥一樣高拍的，今天我收貴一點。', key: 'level', k: 0.4 },
+]
+export const tasteFor = (day = 1) => TASTES[(((day - 1) * 5) % TASTES.length + TASTES.length) % TASTES.length]
+// 照片在今天老闆眼中的分數、價錢；hit 0～1＝多對他胃口
+export function tasteAdjust(p, taste) {
+  const s = p?.subject; if (!s || !taste) return { score: p?.score ?? 0, price: p?.price ?? 0, hit: 0 }
+  const F = features(s), hit = taste.key === 'eye' ? F.eye * (F.face > 0.4 ? 1 : 0.5) : F[taste.key] ?? 0
+  let score = p.score
+  if (taste.lowOk && hit > 0.35) score = Math.max(score, Math.round(55 + 40 * hit))   // 糊的那天：糊照片也收
+  score = Math.round(score * (1 + taste.k * hit * 0.4))
+  const same = p.same ?? 1
+  const price = score >= MIN_SCORE ? Math.max(p.price, priceFor(s.id, score, same)) : 0
+  return { score, price, hit }
 }
 
 // 評分：挑畫面裡最好的那隻當主角，0～100 分 + 價錢
@@ -161,9 +281,15 @@ export function scorePhoto(found, ex = {}) {
   const grain = 1 - THREE.MathUtils.clamp(((ex.noise ?? 0) - 6) / 40, 0, 0.5)
   const rate = (f) => {
     // 大小：鳥佔畫面面積 8%～35% 最好；太小一路扣、塞滿畫面也扣一點
-    const size = THREE.MathUtils.smoothstep(f.area, 0.004, 0.09) * (1 - 0.35 * THREE.MathUtils.smoothstep(f.area, 0.45, 0.8))
-    const comp = 1 - 0.25 * Math.min(1, Math.hypot(f.cx, f.cy))   // 太偏邊緣扣一點
-    return size * (0.35 + 0.65 * f.sharp) * (0.3 + 0.7 * f.visible) * (0.4 + 0.6 * f.inside) * comp
+    const size = ss(f.area, 0.004, 0.09) * (1 - 0.35 * ss(f.area, 0.45, 0.8))
+    const F = features(f)
+    // 清晰：眼睛占六成（拍鳥看眼睛），整隻四成
+    const sharp = 0.4 * f.sharp + 0.6 * (f.eyeSharp ?? f.sharp)
+    // 構圖＋光線＋背景：一般 0.55 左右＝0.9 倍（跟以前差不多），全部做到 1.1 倍
+    // 背對鏡頭（看不到臉）整張打折：屁股照最多七成五
+    // 視線朝畫面外（前方沒留空間）再打九折——拍鳥最常見的錯
+    const art = (0.6 + 0.5 * artScore(F)) * (0.75 + 0.25 * ss(f.face ?? 1, -0.7, -0.2)) * (0.9 + 0.1 * ss(F.lead, 0.1, 0.4))
+    return size * (0.35 + 0.65 * sharp) * (0.3 + 0.7 * f.visible) * (0.4 + 0.6 * f.inside) * art
   }
   found.sort((a, b) => rate(b) - rate(a))
   const s = found[0], q = rate(s) * expo * grain
@@ -180,25 +306,50 @@ export function scorePhoto(found, ex = {}) {
   else if ((ex.shake ?? 0) > 2) notes.push(tr('手震，快門太慢'))
   else if ((s.motion ?? 0) > 3) notes.push(tr('鳥在動，快門不夠快'))
   else if (s.act === 'fly' || s.act === 'takeoff' || s.act === 'land') { if ((s.motion ?? 9) < 1) notes.push(tr('飛行中凍結得很清楚')) }
+  else if (s.eyeSharp != null && s.eyeSharp < 0.5 && s.focusSharp > 0.7) notes.push(tr('焦點在身上，眼睛沒對到'))
   if (over > 1) notes.push(tr('曝光過度，太亮'))
   else if (over < -1) notes.push(tr('曝光不足，太暗'))
   if ((ex.noise ?? 0) > 14) notes.push(tr('雜訊很多'))
   if (s.visible < 0.6) notes.push(tr('被東西擋住'))
   if (s.inside < 0.85) notes.push(tr('鳥被畫面切到'))
   if (s.area < 0.006) notes.push(tr('鳥太小了，要再靠近或換長一點的鏡頭'))
+  for (const n of ruleNotes(s)) notes.push(n)
   if (actNote) notes.push(actNote)
   if (same > 1) notes.push(tr('同一張拍到 {n} 隻', { n: same }))
-  return { score, price, subject: s, notes }
+  return { score, price, subject: s, notes, same }
+}
+// 構圖規則的短評（照片下面的小字、老闆評語都用）
+export function ruleNotes(s) {
+  const F = features(s), out = []
+  if (s.ex == null) return out
+  if (F.thirds > 0.8) out.push(tr('眼睛落在三分線交點'))
+  if (s.gx != null && Math.abs(s.gx) >= 0.3 && Math.abs(s.face ?? 0) <= 0.75 && F.lead < 0.25) out.push(tr('鳥朝畫面外看，前面沒留空間'))
+  else if (s.gx != null && Math.abs(s.gx) >= 0.3 && Math.abs(s.face ?? 0) <= 0.75 && F.lead > 0.85) out.push(tr('視線前方有留白'))
+  if (s.face != null && s.face < -0.55) out.push(tr('背對鏡頭，看不到臉'))
+  if (s.shade) out.push(tr('鳥在陰影裡，光線平淡'))
+  else if (F.backlit > 0.6) out.push(tr('逆光'))
+  else if (s.sunDot != null && s.sunDot > 0.3 && F.face > 0.5) out.push(tr('順光，眼睛有光'))
+  if (!AIR.has(s.act) && s.elev != null && s.elev > 35) out.push(tr('從上往下拍，角度太高'))
+  else if (!AIR.has(s.act) && s.elev != null && Math.abs(s.elev) < 8) out.push(tr('跟鳥平視'))
+  if (F.bg > 0.85 && s.area > 0.01) out.push(tr('背景乾淨'))
+  else if (F.bg < 0.2) out.push(tr('背景太近、很雜'))
+  if (F.frame > 0.6) out.push(tr('前景框住了鳥'))
+  return out
 }
 
 // 2026-11-16 使用者：相機行賣照片的卡片要看得出「為什麼是這個分數」（參考寶可夢隨樂拍的分項評分）。
 // 用照片存下來的主角量測值（area／sharp／visible／inside／cx,cy／act）重算各分項 0～1，給 shop.js 畫小長條；不影響分數本身
 export function breakdown(p) {
   const s = p?.subject; if (!s) return null
-  const size = THREE.MathUtils.smoothstep(s.area ?? 0, 0.004, 0.09) * (1 - 0.35 * THREE.MathUtils.smoothstep(s.area ?? 0, 0.45, 0.8))
-  const comp = (0.4 + 0.6 * (s.inside ?? 1)) * (1 - 0.25 * Math.min(1, Math.hypot(s.cx ?? 0, s.cy ?? 0)))
+  const size = ss(s.area ?? 0, 0.004, 0.09) * (1 - 0.35 * ss(s.area ?? 0, 0.45, 0.8))
+  const F = features(s)
+  const sharp = 0.4 * (s.focusSharp ?? s.sharp ?? 0) + 0.6 * (s.eyeSharp ?? s.focusSharp ?? s.sharp ?? 0)
+  const comp = s.ex == null ? (0.4 + 0.6 * (s.inside ?? 1)) * (1 - 0.25 * Math.min(1, Math.hypot(s.cx ?? 0, s.cy ?? 0)))   // 舊照片沒有新量測
+    : (0.4 + 0.6 * (s.inside ?? 1)) * (F.thirds * 0.3 + F.lead * 0.3 + F.face * 0.25 + F.level * 0.15)
   const [mult, label] = ACTION[s.act] ?? [1, '']
-  return { rows: [[tr('大小'), size], [tr('清晰'), s.focusSharp ?? s.sharp ?? 0], [tr('沒被擋'), s.visible ?? 0], [tr('構圖'), comp]], moment: mult > 1.12 && label ? { label, mult } : null }
+  const rows = [[tr('大小'), size], [tr('清晰'), sharp], [tr('沒被擋'), s.visible ?? 0], [tr('構圖'), comp]]
+  if (s.ex != null) rows.push([tr('光線'), F.light], [tr('背景'), F.bg])
+  return { rows, moment: mult > 1.12 && label ? { label, mult } : null }
 }
 // 分數 → 收購的成數（畫在卡片上：「80 分 → 五成價」）
 export function tierLabel(score) {

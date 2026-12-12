@@ -507,3 +507,9 @@ svg.controls image { mix-blend-mode: multiply; }
 #mapview .mv-north { position: absolute; right: 22px; bottom: 22px; width: 44px; height: 44px; border-radius: 50%; background: rgba(20, 30, 24, 0.75); color: #fbf6e9; display: grid; place-items: center; font: 700 15px system-ui, sans-serif; line-height: 1; pointer-events: none; }
 #mapview .mv-north span { position: absolute; top: -9px; font-size: 12px; color: #ff5a3c; }
 #mapview .mv-load { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); color: #fbf6e9; font-size: 16px; }
+/* 2026-12-12 老闆今天的口味 */
+.shop-note .taste-of-day { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; margin: 4px 0 10px; padding: 8px 12px; background: #fff4e0; border: 1px dashed #c99a4a; border-radius: 6px; }
+.shop-note .taste-of-day em { font-style: normal; font-size: 12px; color: #8a5a12; }
+.shop-note .taste-of-day b { font-size: 16px; color: #6b3d0a; }
+.shop-note .taste-of-day .muted { flex-basis: 100%; font-size: 12px; }
+.shop-note .moment.taste { color: #a0303a; background: #fde3e3; }

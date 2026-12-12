@@ -355,7 +355,9 @@ export function createCamera({ world, camera, controls, hud, gear, onShot, onPan
       f.motion = (across.length() / Math.max(f.dist, 0.5)) * pxPerRad * s.t
       f.vx = across.dot(new THREE.Vector3().setFromMatrixColumn(sc.matrixWorld, 0)); f.vy = across.dot(new THREE.Vector3().setFromMatrixColumn(sc.matrixWorld, 1))
       const blur = Math.hypot(f.motion, shake)
-      f.sharp *= 1 / (1 + (blur / 4) ** 2)
+      const bk = 1 / (1 + (blur / 4) ** 2)
+      f.sharp *= bk; f.shake = shake
+      if (f.eyeErr != null) f.eyeSharp = (1 - THREE.MathUtils.smoothstep(f.eyeErr, f.dofTol, f.dofTol * 3)) * bk   // 2026-12-12 眼睛清不清楚（不是整隻鳥）
     }
     const noise = 2.5 * Math.sqrt(s.iso / 100) * (NOISE[body().id] ?? 1) * (1 + Math.max(0, -s.over) * 0.4)
     const result = scorePhoto(found, { over: s.over, noise, shake })

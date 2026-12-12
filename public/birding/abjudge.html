@@ -1,0 +1,124 @@
+<!doctype html>
+<!-- 2026-12-12 照片 A/B 評審（使用者提議：成對邏輯迴歸，用「A 還是 B」的選擇學攝影規則的權重）
+     照片池 abpool/pool.json（tools/record/rulescore.js 隨機拍，tools/record/abpool.py 整理）；選擇存在這台瀏覽器的 localStorage。
+     「學權重」：P(A 比 B 好) = σ(w · (特徵A − 特徵B))，L2 正則化的梯度下降；結果可匯出 JSON 給遊戲的 scoring.js W 用。 -->
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>照片 A/B 評審</title>
+<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.174.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.174.0/examples/jsm/" } }</script>
+<style>
+  :root { color-scheme: light; --ink: #2b2118; --paper: #f6efe2; --accent: #2f6b45; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, "PingFang TC", "Noto Sans TC", sans-serif; background: var(--paper); color: var(--ink); }
+  header { padding: 14px 18px 6px; display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: baseline; }
+  h1 { font-size: 20px; margin: 0; }
+  .muted { color: #7a6a58; font-size: 13px; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 8px 18px; }
+  @media (max-width: 760px) { .pair { grid-template-columns: 1fr; } }
+  .pair button.pic { border: 3px solid transparent; border-radius: 10px; padding: 0; background: #000; cursor: pointer; overflow: hidden; }
+  .pair button.pic:hover, .pair button.pic:focus-visible { border-color: var(--accent); outline: none; }
+  .pair img { display: block; width: 100%; aspect-ratio: 3 / 2; object-fit: cover; }
+  .pair .lab { display: block; background: var(--ink); color: #fff; padding: 6px; font-size: 15px; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; padding: 6px 18px 12px; align-items: center; }
+  .row button { font: inherit; padding: 8px 14px; border-radius: 8px; border: 1px solid #b9a88f; background: #fff; cursor: pointer; }
+  .row button.go { background: var(--accent); color: #fff; border-color: var(--accent); }
+  table { border-collapse: collapse; margin: 6px 18px 30px; font-size: 14px; }
+  td, th { padding: 4px 10px; border-bottom: 1px solid #e0d4c0; text-align: left; }
+  td.n { text-align: right; font-variant-numeric: tabular-nums; }
+  .bar { display: inline-block; height: 10px; background: var(--accent); vertical-align: middle; }
+  .bar.neg { background: #b0413e; }
+  #out { padding: 0 18px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>哪一張拍得比較好？</h1>
+  <span class="muted">憑直覺選就好（← A、→ B、↓ 差不多）。選得越多，學出來的權重越準；建議至少 100 次。</span>
+  <span id="count" class="muted">載入中…（第一次要算地形，約 10 秒）</span>
+</header>
+<div class="pair">
+  <button class="pic" id="A" aria-label="A 比較好"><img alt="照片 A"><span class="lab">A 比較好</span></button>
+  <button class="pic" id="B" aria-label="B 比較好"><img alt="照片 B"><span class="lab">B 比較好</span></button>
+</div>
+<div class="row">
+  <button id="same">差不多（跳過）</button>
+  <button id="undo">上一題重來</button>
+  <span style="flex:1"></span>
+  <button class="go" id="fit">學權重</button>
+  <button id="export">匯出選擇＋權重</button>
+  <button id="clear">清除全部選擇</button>
+</div>
+<div id="out"></div>
+<script type="module">
+import { features, W } from './src/game/scoring.js'
+const KEY = 'abjudge.v1'
+const pool = await (await fetch('abpool/pool.json?cb=' + Date.now())).json()
+const choices = JSON.parse(localStorage.getItem(KEY) || '[]')   // [{ a, b, win: 'a' | 'b' }]
+const save = () => localStorage.setItem(KEY, JSON.stringify(choices))
+const $ = (s) => document.querySelector(s)
+// 特徵向量：攝影規則（scoring.js features）＋大小、沒被擋、沒被切到
+const NAMES = { thirds: '三分法', lead: '視線前方留白', face: '看得到臉', level: '平視', light: '光線', bg: '背景乾淨', frame: '前景框景', eye: '眼睛清楚',
+  center: '置中', backlit: '逆光', space: '大留白', closeup: '特寫', blur: '糊／動感', size: '大小適中', visible: '沒被擋', inside: '沒被切到' }
+const KEYS = Object.keys(NAMES)
+const ss = (x, a, b) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
+function vec(p) {
+  const s = p.subject, F = features(s)
+  F.size = ss(s.area, 0.004, 0.09) * (1 - 0.35 * ss(s.area, 0.45, 0.8)); F.visible = s.visible ?? 1; F.inside = s.inside ?? 1
+  return KEYS.map((k) => F[k] ?? 0)
+}
+const V = pool.map(vec)
+let cur = null
+function next() {
+  // 七成同一種鳥（比的是拍法，不是鳥漂不漂亮）
+  const n = pool.length, a = Math.floor(Math.random() * n)
+  let b = a
+  for (let t = 0; t < 50 && (b === a || (Math.random() < 0.7 && pool[b].bird !== pool[a].bird)); t++) b = Math.floor(Math.random() * n)
+  cur = Math.random() < 0.5 ? [a, b] : [b, a]
+  $('#A img').src = pool[cur[0]].img; $('#B img').src = pool[cur[1]].img
+  $('#count').textContent = `已選 ${choices.length} 次`
+}
+function pick(w) { if (!cur) return; if (w) { choices.push({ a: pool[cur[0]].id, b: pool[cur[1]].id, win: w }); save() } next() }
+$('#A').onclick = () => pick('a'); $('#B').onclick = () => pick('b'); $('#same').onclick = () => pick(null)
+$('#undo').onclick = () => { choices.pop(); save(); next() }
+$('#clear').onclick = () => { if (confirm('清除這台瀏覽器上全部的選擇？')) { choices.length = 0; save(); next() } }
+addEventListener('keydown', (e) => { if (e.key === 'ArrowLeft') pick('a'); else if (e.key === 'ArrowRight') pick('b'); else if (e.key === 'ArrowDown') pick(null) })
+const idx = Object.fromEntries(pool.map((p, i) => [p.id, i]))
+// 成對邏輯迴歸：P(贏) = σ(w·(x_贏 − x_輸))，沒有截距（左右對稱）
+function fit() {
+  const D = choices.filter((c) => c.a in idx && c.b in idx).map((c) => { const A = V[idx[c.a]], B = V[idx[c.b]]; return c.win === 'a' ? A.map((x, k) => x - B[k]) : B.map((x, k) => x - A[k]) })
+  const w = KEYS.map(() => 0), lam = 0.02
+  for (let it = 0; it < 4000; it++) {
+    const g = w.map((x) => lam * x)
+    for (const d of D) { const z = d.reduce((a, x, k) => a + x * w[k], 0), p = 1 / (1 + Math.exp(-z)); for (let k = 0; k < w.length; k++) g[k] -= (1 - p) * d[k] / D.length }
+    for (let k = 0; k < w.length; k++) w[k] -= 1.5 * g[k]
+  }
+  const acc = D.length ? D.filter((d) => d.reduce((a, x, k) => a + x * w[k], 0) > 0).length / D.length : 0
+  // 現在遊戲的分數猜對幾成（分數高的那張被選中）
+  const cs = choices.filter((c) => c.a in idx && c.b in idx)
+  const old = cs.length ? cs.filter((c) => { const sa = pool[idx[c.a]].score, sb = pool[idx[c.b]].score; return c.win === 'a' ? sa > sb : sb > sa }).length / cs.length : 0
+  // 換算成 scoring.js 的 W（只取構圖／光線／背景那幾項、正的部分、加起來 1）
+  const wk = Object.keys(W), pos = Object.fromEntries(wk.map((k) => [k, Math.max(0, w[KEYS.indexOf(k)])])), sum = Object.values(pos).reduce((a, x) => a + x, 0) || 1
+  const newW = Object.fromEntries(wk.map((k) => [k, +(pos[k] / sum).toFixed(3)]))
+  return { n: D.length, w, acc, old, newW }
+}
+let last = null
+$('#fit').onclick = () => {
+  last = fit()
+  const mx = Math.max(0.01, ...last.w.map(Math.abs))
+  $('#out').innerHTML = `<p>用 ${last.n} 次選擇學出來的權重（越長越重要；紅色＝你反而不喜歡）。學出的權重猜對 ${(last.acc * 100).toFixed(0)}%，
+    現在遊戲的分數猜對 ${(last.old * 100).toFixed(0)}%。${last.n < 60 ? '<b>選擇還太少，數字會亂跳。</b>' : ''}</p>
+    <table><tr><th>特徵</th><th>權重</th><th></th></tr>${KEYS.map((k, i) => ({ k, v: last.w[i] })).sort((a, b) => b.v - a.v).map(({ k, v }) =>
+      `<tr><td>${NAMES[k]}</td><td class="n">${v.toFixed(2)}</td><td><span class="bar ${v < 0 ? 'neg' : ''}" style="width:${Math.round(Math.abs(v) / mx * 160)}px"></span></td></tr>`).join('')}</table>
+    <p class="muted">換算成遊戲的構圖權重 W：${JSON.stringify(last.newW)}</p>`
+}
+$('#export').onclick = () => {
+  const r = last ?? fit()
+  const blob = new Blob([JSON.stringify({ when: new Date().toISOString(), choices, weights: Object.fromEntries(KEYS.map((k, i) => [k, r.w[i]])), W: r.newW, acc: r.acc, old: r.old }, null, 1)], { type: 'application/json' })
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'abjudge-' + Date.now() + '.json'; a.click()
+}
+next()
+</script>
+</body>
+</html>

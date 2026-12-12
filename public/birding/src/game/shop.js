@@ -7,7 +7,7 @@
 //   老闆留在畫面左邊（main.js 打開時鏡頭轉向老闆、不畫手），老闆的話改成他頭上的對話；
 //   照片卡片：分數章、四個分項長條、特別瞬間加成、收購成數、符合哪個委託；委託清單標出「手上已經有符合的照片」
 import { BODIES, LENSES } from './camera.js'
-import { MIN_SCORE, breakdown, tierLabel } from './scoring.js'
+import { MIN_SCORE, breakdown, tierLabel, tasteFor, tasteAdjust } from './scoring.js'
 import { t as tr, birdName } from '../i18n.js'
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
@@ -17,7 +17,10 @@ export function createShop({ state, photos, comm, judge, onClose, onView, onAppr
   el.className = 'sheet shop-note'; el.hidden = true
   document.body.appendChild(el)
   let tab = 'menu'
-  const sellable = () => photos.filter((p) => !p.sold && p.subject && p.score >= MIN_SCORE && p.price > 0).sort((a, b) => b.score - a.score)   // 60 分以下不收
+  // 2026-12-12 老闆每天的口味（委託天數決定）：對胃口的照片加價；「糊的」那天糊照片也收
+  const taste = () => tasteFor(comm?.day ?? 1)
+  const adj = (p) => tasteAdjust(p, taste())
+  const sellable = () => photos.filter((p) => !p.sold && p.subject && adj(p).score >= MIN_SCORE && adj(p).price > 0).sort((a, b) => adj(b).price - adj(a).price)   // 60 分以下不收
   const gearList = () => [...BODIES.map((b) => ({ ...b, kind: 'body' })), ...LENSES.map((l) => ({ ...l, kind: 'lens' }))]
   // 委託清單：主線（老闆的話）＋今天的 3 個每日委託
   function commHtml(have = new Set()) {
@@ -32,19 +35,20 @@ export function createShop({ state, photos, comm, judge, onClose, onView, onAppr
   }
   // 一張照片的卡片：拍立得＋分數章＋分項長條
   function card(p, k) {
-    const b = breakdown(p), c = comm?.matchFor(p)
+    const b = breakdown(p), c = comm?.matchFor(p), a = adj(p), tk = taste()
     const bars = b ? b.rows.map(([n, v]) => `<div class="bar"><span>${n}</span><i><b style="width:${Math.round(Math.max(0.04, Math.min(1, v)) * 100)}%"></b></i></div>`).join('') : ''
     return `<figure class="pc ${k % 2 ? 'r' : 'l'}"><div class="pc-pic"><img src="${p.url}" alt=""><span class="stamp ${p.score >= 100 ? 'gold' : ''}">${p.score}<small>${tr('分')}</small></span></div>
-      <figcaption><div class="pc-top"><b class="pc-name">${esc(birdName(p.subject.id, p.subject.name))}</b><span class="pc-price">$${p.price.toLocaleString()}</span></div>
+      <figcaption><div class="pc-top"><b class="pc-name">${esc(birdName(p.subject.id, p.subject.name))}</b><span class="pc-price">$${a.price.toLocaleString()}</span></div>
         <div class="bars">${bars}</div>
         ${b?.moment ? `<div class="moment">★ ${esc(b.moment.label)} ×${b.moment.mult}</div>` : ''}
-        <div class="tier">${tr('{n} 分', { n: p.score })} → ${tierLabel(p.score)}</div>
+        ${a.hit > 0.35 ? `<div class="moment taste">♥ ${tr('對老闆今天的胃口')}（${esc(tr(tk.name))}）${a.score !== p.score ? ` ${p.score} → ${a.score}` : ''}</div>` : ''}
+        <div class="tier">${tr('{n} 分', { n: a.score })} → ${tierLabel(a.score)}</div>
         ${c ? `<div class="pc-comm">✓ ${tr('符合委託')}：${esc(comm.condText(c))}　+$${c.reward.toLocaleString()}</div>` : ''}</figcaption></figure>`
   }
   // 賣一張：老闆評價＋（符合的話）委託獎金（appraise.js 一張一張叫）
   async function sellOne(p) {
     const c = comm?.matchFor(p)
-    const r = await judge(p)
+    const a = adj(p), r = await judge({ ...p, price: a.price, score: a.score, taste: taste(), tasteHit: a.hit })
     if (!Number.isFinite(r.price)) r.price = 0      // 不管哪裡算錯，錢都不能變成 NaN 存進存檔
     const bonus = c ? c.reward : 0
     p.sold = true; p.soldFor = r.price + bonus; p.judge = r.comment
@@ -64,9 +68,10 @@ export function createShop({ state, photos, comm, judge, onClose, onView, onAppr
         </div></div>`
       return
     }
-    const list = sellable(), est = list.reduce((a, q) => a + q.price, 0)
+    const list = sellable(), est = list.reduce((a, q) => a + adj(q).price, 0)
     const have = new Set(list.map((p) => comm?.matchFor(p)?.id).filter(Boolean))
     el.innerHTML = `<div class="sheet-in sell-in"><header>${X}<h2>${tr('賣照片')}</h2><button class="back" data-go="menu">‹ ${tr('返回')}</button></header>
+      <div class="taste-of-day"><em>${tr('老闆今天的口味')}</em><b>${esc(tr(taste().name))}</b><span class="muted">「${esc(tr(taste().say))}」</span></div>
       ${commHtml(have)}
       <div class="band" title="${tr('60 分以上才收；100 分才給正常價')}"><em>${tr('收購價')}</em>${[[60, '10%'], [70, '25%'], [80, '50%'], [90, '70%'], [100, '100%+']].map(([a, k]) => `<span><b>${a}</b>${k}</span>`).join('')}</div>
       <div class="pcs">${list.map(card).join('') || `<p class="muted">${tr('沒有可以賣的照片（{n} 分以上才收）。', { n: MIN_SCORE })}</p>`}</div>
@@ -92,7 +97,7 @@ export function createShop({ state, photos, comm, judge, onClose, onView, onAppr
   function talk() {
     if (tab === 'menu') return say?.(tr('要買器材，還是有照片要賣？'), 4)
     const n = sellable().length
-    say?.(n ? tr('拍到好照片了？拿來看看。') : tr('{n} 分以上的照片我才收喔。', { n: MIN_SCORE }), 4)
+    say?.(n ? tr(taste().say) : tr('{n} 分以上的照片我才收喔。', { n: MIN_SCORE }), 5)
   }
   function open(t) { tab = t === 'sell' ? 'sell' : 'menu'; render(); el.hidden = false; talk() }
   function close() { if (el.hidden) return; el.hidden = true; onClose?.() }
