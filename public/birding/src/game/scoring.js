@@ -59,6 +59,69 @@ const ray = new THREE.Raycaster()
 // 一隻鳥（一群的話是每一隻）
 function members(b) { return b.built.birds ?? [b.built] }
 
+// 2026-12-12 草擋住鳥：草葉是 GPU 畫的（flora.js bladeMesh＝InstancedBufferGeometry，位置在 shader 裡算），射線打不到。
+// 每一塊草第一次被射線經過時，把草葉照 0.25 m 格子分好（每格：每片的頂端高度、根部高度、寬度），之後射線沿路查格子：
+// 射線高度低於草葉頂端＝有機會被擋，擋多少＝這格草葉寬度加總 ÷ 格子寬（越往上草葉越細）。回傳「透過去」的比例 0～1。
+const GC = 0.25, _grassGrid = new WeakMap()
+// 先只算範圍（快）；格子等射線真的經過這塊草才分（fillGrass）
+function grassGrid(m) {
+  const g = m.geometry
+  let G = _grassGrid.get(g)
+  if (G && G.mw === m.matrixWorld.elements.join()) return G
+  const A = g.attributes.gA.array, B = g.attributes.gB.array, n = A.length / 4, e = m.matrixWorld.elements
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity, hMax = -Infinity
+  for (let i = 0; i < n; i++) {
+    const h = Math.abs(B[i * 4 + 3]); if (h < 0.06) continue   // 草坪（3～10 公分）只蓋到鳥腳，不算
+    const x = A[i * 4], y = A[i * 4 + 1], z = A[i * 4 + 2]
+    if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; if (y + h > hMax) hMax = y + h
+  }
+  // 草塊大多直接放在場景（matrixWorld＝單位）；有位移的話範圍跟著平移（草不會旋轉）
+  G = { m, cells: null, x0: x0 + e[12], x1: x1 + e[12], z0: z0 + e[14], z1: z1 + e[14], hMax: hMax + e[13], mw: e.join(), empty: x0 > x1 }
+  _grassGrid.set(g, G)
+  return G
+}
+function fillGrass(G) {
+  const g = G.m.geometry, A = g.attributes.gA.array, B = g.attributes.gB.array, n = A.length / 4, p = new THREE.Vector3(), cells = new Map()
+  for (let i = 0; i < n; i++) {
+    const h = Math.abs(B[i * 4 + 3]); if (h < 0.06) continue
+    p.set(A[i * 4], A[i * 4 + 1], A[i * 4 + 2]).applyMatrix4(G.m.matrixWorld)
+    const k = Math.floor(p.x / GC) * 73856093 ^ Math.floor(p.z / GC) * 19349663
+    let c = cells.get(k); if (!c) cells.set(k, c = [])
+    c.push(p.y, p.y + h * 0.88, i)   // 根部、頂端（彎腰後大約 0.88 倍）、編號（LOD 變稀時只算前 instanceCount 片）
+  }
+  G.cells = cells
+}
+// 一條射線穿過草叢後剩多少（1＝完全沒擋）。grass：這張照片範圍內的草塊清單
+function grassPass(grass, from, to) {
+  const dx = to.x - from.x, dy = to.y - from.y, dz = to.z - from.z, L = Math.hypot(dx, dy, dz)
+  let T = 1
+  for (const G of grass) {
+    // 射線跟這塊草的範圍（xz 方框）沒交集就跳過
+    if (Math.max(from.x, to.x) < G.x0 - GC || Math.min(from.x, to.x) > G.x1 + GC || Math.max(from.z, to.z) < G.z0 - GC || Math.min(from.z, to.z) > G.z1 + GC) continue
+    if (Math.min(from.y, to.y) > G.hMax) continue
+    if (!G.cells) fillGrass(G)
+    const step = GC * 0.5, ns = Math.ceil(L / step), keep = G.m.geometry.instanceCount
+    let last = null
+    for (let s = 1; s < ns; s++) {
+      const t = s / ns; if ((1 - t) * L < 0.12) break   // 鳥自己站的那一小塊不算（腳本來就在草裡）
+      const x = from.x + dx * t, y = from.y + dy * t, z = from.z + dz * t
+      if (y > G.hMax || x < G.x0 - GC || x > G.x1 + GC || z < G.z0 - GC || z > G.z1 + GC) continue
+      const k = Math.floor(x / GC) * 73856093 ^ Math.floor(z / GC) * 19349663
+      if (k === last) continue   // 同一格只算一次
+      last = k
+      const c = G.cells.get(k); if (!c) continue
+      let w = 0
+      for (let j = 0; j < c.length; j += 3) {
+        if (c[j + 2] >= keep || y < c[j] || y > c[j + 1]) continue
+        w += 0.022 * (1 - 0.65 * (y - c[j]) / (c[j + 1] - c[j]))   // 草葉平均寬 2.2 公分，往上漸細
+      }
+      if (w > 0) T *= 1 - Math.min(0.95, w * 0.64 / GC)   // 0.64＝草葉方向隨機時，平均擋到的寬度比例（2/π）
+      if (T < 0.02) return 0
+    }
+  }
+  return T
+}
+
 // ---------- 2026-12-12 攝影規則的原始量測（使用者：「攝影不是有九大規則跟藝術」）----------
 // 遊戲裡這些都是確切的數字，不用 AI 看照片：眼睛（head 骨頭）在畫面哪裡、頭朝哪、太陽從哪來、鳥在不在陰影裡、
 // 背景離多遠（散景）、四周有沒有近處的東西框住牠。這裡只存原始值（存進照片），換算成 0～1 的特徵在 features()。
@@ -169,8 +232,14 @@ export function measurePhoto(world, cam, { focusDist, dofTol }) {
   // 擋住鳥的東西（2026-11-08 加速：以前每條射線都跟全場 2300 多個模型逐一比，一張照片要 4 秒、按快門卡一下）：
   // 1. 地形（地面、山區、圍牆外的草地）不打射線，改沿著射線取點比高度表
   // 2. 其他模型先算好世界座標的包圍球，每條射線只拿「球有碰到射線」的那幾個去精算
-  const occluders = []
+  const occluders = [], grass = []
   world.scene.traverse((o) => {
+    // 草葉（GPU 畫的、放在 layer 1）：另外收，用 grassPass 算擋多少
+    if (o.isMesh && o.geometry?.isInstancedBufferGeometry && o.geometry.attributes.gA && o.geometry.instanceCount > 0) {
+      for (let p = o; p; p = p.parent) if (!p.visible) return
+      const G = grassGrid(o); if (!G.empty) grass.push(G)
+      return
+    }
     if (!(o.isMesh || o.isInstancedMesh) || o.isSkinnedMesh || o.userData.terrain || o.material?.transparent || !o.layers.test(ray.layers)) return
     for (let p = o; p; p = p.parent) if (!p.visible) return
     const g = o.geometry; if (!g.boundingSphere) g.computeBoundingSphere()
@@ -233,7 +302,7 @@ export function measurePhoto(world, cam, { focusDist, dofTol }) {
       if (!tiny) for (let i = 0; i < 9; i++) {
         if (i === 8) _v.copy(_c)
         else _v.set(i & 1 ? 0.3 : -0.3, i & 2 ? 0.3 : -0.3, i & 4 ? 0.3 : -0.3).multiply(_s).add(_c)
-        if (!blocked(cam.position, _v)) seen++
+        if (!blocked(cam.position, _v)) seen += grassPass(grass, cam.position, _v)
       }
       const visible = tiny ? 0.5 : seen / 9
       if (visible === 0) continue
