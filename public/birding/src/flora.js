@@ -567,7 +567,15 @@ export function buildFlora(scene, lib, { stopsFor, reserve = [], woodKit = null 
     { n: 13, len: 0.48, wid: 0.13, cup: -0.12, tilt: -0.08, shape: 0, center: 0x4a2a14, cr: 0.16, cols: [0xf4b81c, 0xf08a28, 0xf7c94a] },
   ]
   const fl = SPECIES.map(() => ({ heads: [], centers: [] })), stems = [], leaves = []
+  // 2026-12-12 斑鳩、麻雀那片草坪：程式畫的花（直圓柱莖＋平花瓣）換成 Poly Haven 掃描的真花（CC0），另外撒雜草、草叢。
+  // 範圍內的 addFlower 不畫程式花，改記到 scan（雛菊→蒲公英／白屈菜、波斯菊→勳章菊、長春花→長春花、金光菊→勳章菊）
+  const MEADOW = { x: -58.5, z: 0, r: 17 }, inMeadow = (x, z) => (x - MEADOW.x) ** 2 + (z - MEADOW.z) ** 2 < MEADOW.r * MEADOW.r
+  const SCAN = [['dand_a', 'dand_b', 'dand_c', 'dand_d', 'dand_e', 'celan_a', 'celan_b', 'celan_c', 'celan_d', 'celan_e'], ['gaz_c', 'gaz_d', 'gaz_e', 'gaz_f', 'gaz_g', 'gaz_h'],
+    ['peri_a', 'peri_b', 'peri_c', 'peri_d', 'peri_e', 'peri_f'], ['gaz_a', 'gaz_b', 'gaz_d', 'gaz_f', 'gaz_h']]
+  const scan = {}, putScan = (name, x, z, k = 1) => (scan[name] ??= []).push({ p: v3(x, terrainHeight(x, z) - 0.01, z), q: qY(rnd() * TAU), s: sc(k) })
+  const hasScan = !!lib.peri_a && !(typeof location !== 'undefined' && /[?&]meadow=0/.test(location.search))   // ?meadow=0：舊的程式花（比對、量 FPS 用）
   const addFlower = (x, y, z, sp, h, size, col) => {
+    if (hasScan && inMeadow(x, z)) { const L = SCAN[sp]; if (rnd() < 0.55) putScan(L[Math.floor(rnd() * L.length)], x, z, 0.8 + rnd() * 0.45); return }
     const S = SPECIES[sp]
     // 莖微微斜，花頭朝上偏一點（向光）
     const lean = (rnd() - 0.5) * 0.25, la = rnd() * TAU
@@ -648,6 +656,36 @@ export function buildFlora(scene, lib, { stopsFor, reserve = [], woodKit = null 
     scene.add(makeInst(petalHead(S.n, S.len, S.wid, S.cup, S.tilt, 7 + i), mat, fl[i].heads, { colors: true, cast: false, lod: 0.5 }))
     scene.add(makeInst(centerGeo(S.cr), new THREE.MeshStandardMaterial({ roughness: 0.85 }), fl[i].centers, { colors: true, cast: false, lod: 0.5 }))
   })
+
+  if (hasScan) {
+    // 雜草、真草叢：一小片一小片（像真的草坪，不是平均撒）；步道上和鳥腳邊 0.4 m 不種
+    const spots = stops.map((st) => st.bird?.def).filter((d) => d?.spot && inMeadow(d.spot[0], d.spot[1])).map((d) => d.spot)
+    const WEED = ['weed_a', 'weed_b', 'weed_c', 'weed_d', 'weed_e'], GMED = ['gmed_a', 'gmed_b', 'gmed_c', 'gmed_d', 'gmed_e']
+    for (let k = 0, made = 0; k < 9000 && made < 1500; k++) {
+      const a = rnd() * TAU, rr = Math.sqrt(rnd()) * MEADOW.r, x = MEADOW.x + Math.cos(a) * rr, z = MEADOW.z + Math.sin(a) * rr
+      if (!groundOK(x, z, { clear: 0.3, mtnPad: 0.8, pool: 1.15 }) || pathClearAt(x, z) < 0.25) continue
+      if (fbm2(x * 0.35 + 7, z * 0.35) < -0.05) continue   // 一片一片
+      if (spots.some((sp) => Math.hypot(x - sp[0], z - sp[1]) < 0.4)) continue
+      const grassy = rnd() < 0.45
+      const L = grassy ? GMED : WEED
+      putScan(L[Math.floor(rnd() * L.length)], x, z, grassy ? 0.7 + rnd() * 0.6 : 0.8 + rnd() * 0.5); made++
+    }
+    // 野花再補一些（掃描的花比程式花大叢，原本的數量 55% 留下來）：蒲公英、白屈菜成小群
+    for (let k = 0, made = 0; k < 4000 && made < 260; k++) {
+      const a = rnd() * TAU, rr = Math.sqrt(rnd()) * MEADOW.r, x = MEADOW.x + Math.cos(a) * rr, z = MEADOW.z + Math.sin(a) * rr
+      if (!groundOK(x, z, { clear: 0.3, mtnPad: 0.8, pool: 1.15 }) || pathClearAt(x, z) < 0.25 || fbm2(x * 0.2, z * 0.2 + 3) < 0.05) continue
+      putScan(SCAN[0][Math.floor(rnd() * SCAN[0].length)], x, z, 0.8 + rnd() * 0.4); made++
+    }
+    // 斑鳩那邊原本幾乎沒有花：鳥站前面 1～8 m 補幾小叢（蒲公英、白屈菜、長春花）
+    for (const sp of [[-57, -6.5]]) for (let k = 0, made = 0; k < 2000 && made < 90; k++) {
+      const a = rnd() * TAU, rr = 1 + Math.sqrt(rnd()) * 7, x = sp[0] + Math.cos(a) * rr, z = sp[1] + Math.sin(a) * rr
+      if (!groundOK(x, z, { clear: 0.3, mtnPad: 0.8, pool: 1.15 }) || pathClearAt(x, z) < 0.25) continue
+      const L = rnd() < 0.25 ? SCAN[2] : SCAN[0]
+      for (let j = 0, n = 1 + Math.floor(rnd() * 3); j < n; j++, made++) putScan(L[Math.floor(rnd() * L.length)], x + (rnd() - 0.5) * 0.3, z + (rnd() - 0.5) * 0.3, 0.8 + rnd() * 0.4)
+    }
+    for (const [name, list] of Object.entries(scan)) if (lib[name]) scatter(scene, lib[name], list, { wind: 0.02, cast: false })
+    if (typeof window !== 'undefined') window.__meadowScan = Object.fromEntries(Object.entries(scan).map(([k, v]) => [k, v.length]))
+  }
 
   /* --- 草：一片一片的草葉，成叢長 --- */
   {
