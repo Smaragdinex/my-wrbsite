@@ -11,7 +11,7 @@ import { canopyGeometry, canopyBump, leafify, barkify, leafCardGeometry, leafCar
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { buildSummit } from './summit.js'
 import { WATER_FX } from './waterfx.js'
-import { ALP_WALKS, AS, CABIN, CAMP, ALP, ALP_S, savK, DELTA, deltaK, LOBES, lobeSweep, ALP_STREAM, ALP_STREAMS, RIVER_BRIDGES, bridgeLanterns, ALP_POND, ALP_TRAIL, ALP_BRIDGE, ALP_GRID, ALP_HEIGHTS, ALP_PEAK, BRIDGE_DIM, alpineHeight, alpineTrailDist, alpineStreamDist, alpineStreamS, streamWater, streamLatOff, inAlpine, domeY, domeRho, outerR, addCollider, gardenRho, pathClearAt, terrainHeight, YOSE, FIG_FORCED, eastZone, EAST, wetSD, inLagoon, grassSD, WEST, westBarX, westH, westWaterSD, westMudSD, inStoreXZ , FARM, FARM_ON, farmIn, farmPlot, farmRoadD, farmDitchD } from './layout.js'
+import { ALP_WALKS, AS, CABIN, CAMP, ALP, ALP_S, savK, DELTA, deltaK, LOBES, lobeSweep, ALP_STREAM, ALP_STREAMS, RIVER_BRIDGES, bridgeLanterns, ALP_POND, ALP_TRAIL, ALP_BRIDGE, ALP_GRID, ALP_HEIGHTS, ALP_PEAK, BRIDGE_DIM, alpineHeight, alpineTrailDist, alpineStreamDist, alpineStreamS, streamWater, streamLatOff, inAlpine, domeY, domeRho, outerR, addCollider, gardenRho, pathClearAt, terrainHeight, YOSE, FIG_FORCED, eastZone, EAST, wetSD, inLagoon, grassSD, WEST, westBarX, westH, westWaterSD, westMudSD, tideU, TIDE, inStoreXZ , FARM, FARM_ON, farmIn, farmPlot, farmRoadD, farmDitchD } from './layout.js'
 import { scatter, parts } from './plants.js'
 import { lampLit, LAMP_U } from './walkway.js'
 import { nearGiant, forestK } from './giants.js'
@@ -554,10 +554,17 @@ function buildInterior(lib, avoid = []) {
     vertexShader: `
       attribute float aDepth; attribute float aSlope; attribute float aFoam; attribute float aLip;
       varying vec2 vUv; varying float vDepth; varying float vSlope; varying float vFoam; varying float vLip; varying vec3 vW;
+      #ifdef WESTLAG
+      attribute float aDd; uniform float uTide;   // 2026-12-13 潮汐：水面整片升降、水深跟著變（接夕陽潟湖那頭漸變回固定）
+      #endif
       #include <fog_pars_vertex>
       void main() {
         vUv = uv; vDepth = aDepth; vSlope = aSlope; vFoam = aFoam; vLip = aLip;
-        vec4 wp = modelMatrix * vec4(position, 1.0); vW = wp.xyz;
+        vec3 pos = position;
+        #ifdef WESTLAG
+        { float tk = 1.0 - smoothstep(-130.0, -85.0, position.x), dd = aDd + uTide * tk; vDepth = dd > 0.0 ? dd * 1.7 + 0.07 : dd; pos.y += uTide * tk; }
+        #endif
+        vec4 wp = modelMatrix * vec4(pos, 1.0); vW = wp.xyz;
         vec4 mvPosition = viewMatrix * wp;
         gl_Position = projectionMatrix * mvPosition;
         #include <fog_vertex>
@@ -870,27 +877,29 @@ function buildInterior(lib, avoid = []) {
     }
     {   // 2026-12-01 西海岸大潟湖的水面（1.5 m 一格；沒有真倒影，倒映天空）。東邊到 x -76 為止（再過去是上面那片濕地水面）
       const x0 = -318, x1 = EAST.wetBox[0], z0 = -216, z1 = 254, cs = 1.5, nxw = Math.ceil((x1 - x0) / cs), nzw = Math.ceil((z1 - z0) / cs)
-      const P = [], U = [], D = [], I = []
+      const P = [], U = [], D = [], DD = [], I = []
       for (let j = 0; j <= nzw; j++) for (let i = 0; i <= nxw; i++) {
         const x = x0 + i * cs, z = z0 + j * cs, xc = Math.max(x, westBarX(z))   // 西邊貼著沙洲中線（再往西是海面）
         // 不在山區格子裡（花園：alpineHeight 回傳 0）、相機行底下都當乾地；以前水面蓋在店東南邊的花園地上（破圖）
         const dry = !inAlpine(xc, z) || (xc > -90 && xc < -74 && Math.abs(z) < 9)
         const dd = dry ? -1 : EAST.W - alpineHeight(xc, z)
-        P.push(xc, EAST.W, z); U.push(xc * 0.35, z * 0.35); D.push(dd > 0 ? dd * 1.7 + 0.07 : dd)
+        P.push(xc, EAST.W, z); U.push(xc * 0.35, z * 0.35); D.push(dd > 0 ? dd * 1.7 + 0.07 : dd); DD.push(dd)
       }
       for (let j = 0; j < nzw; j++) for (let i = 0; i < nxw; i++) {
         const a = j * (nxw + 1) + i, b = a + 1, c2 = a + nxw + 1, d = c2 + 1
-        if (Math.max(D[a], D[b], D[c2], D[d]) > -0.05) I.push(a, c2, b, b, c2, d)
+        if (Math.max(DD[a], DD[b], DD[c2], DD[d]) > -0.05 - (TIDE.on ? TIDE.A : 0)) I.push(a, c2, b, b, c2, d)   // 2026-12-13 潮汐：滿潮會淹到的格子也要有水面
       }
       const n = D.length, wg = new THREE.BufferGeometry()
       wg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); wg.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2))
       wg.setAttribute('aDepth', new THREE.Float32BufferAttribute(D, 1)); wg.setAttribute('aSlope', new THREE.Float32BufferAttribute(new Float32Array(n), 1))
       wg.setAttribute('aFoam', new THREE.Float32BufferAttribute(new Float32Array(n), 1))
       for (const nm of Object.keys(geo.attributes)) if (!wg.attributes[nm]) wg.setAttribute(nm, new THREE.Float32BufferAttribute(new Float32Array(n * geo.attributes[nm].itemSize), geo.attributes[nm].itemSize))
-      wg.setIndex(I); wg.computeBoundingSphere()
+      wg.setAttribute('aDd', new THREE.Float32BufferAttribute(DD, 1))
+      wg.setIndex(I); wg.computeBoundingSphere(); wg.boundingSphere.radius += 1
       const wmir = g.userData.wetMirror   // 跟夕陽潟湖共用同一張倒影（同一個水面高度；兩片水接起來的地方才不會一邊亮一邊暗）
       const westM = waterM.clone(); westM.uniforms = wmir ? { ...waterM.uniforms, uRefl: wmir.uRefl, uReflMat: wmir.uReflMat, uReflOn: wmir.uReflOn } : waterM.uniforms
       westM.defines = { ...(waterM.defines || {}), LAKE: 1, WESTLAG: 1, ...(wmir ? { MIRROR: 1 } : {}) }
+      westM.uniforms = { ...westM.uniforms, uTide: tideU }
       const wm = new THREE.Mesh(wg, westM); wm.renderOrder = 2; wm.name = 'westLagoon'; g.add(wm)
       if (g.userData.wetMirror) g.userData.wetMirror.hide.push(wm)
     }

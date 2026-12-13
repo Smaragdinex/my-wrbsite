@@ -3,12 +3,12 @@
 // 更外面四塊大平面接到 7 km 外。不透明（底下的海底、遠山都蓋掉）；顏色：近岸淺綠藍 → 外海深藍；
 // 浪：幾組正弦波疊的法線＋天空反射（菲涅耳）＋太陽閃光；沙洲外側沙灘前一道道往岸上推的白浪。
 import * as THREE from 'three'
-import { WEST, EAST, westBarX } from './layout.js'
+import { WEST, EAST, westBarX, tideU } from './layout.js'
 import { dayLight, duskLight, weatherU } from './structures.js'
 
 export function createWestSea({ scene, sun }) {
   const Y = EAST.W
-  const u = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uTime: { value: 0 }, uSun: { value: new THREE.Vector3(0.3, 0.8, 0.2) } }])
+  const u = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uTime: { value: 0 }, uTide: tideU, uSun: { value: new THREE.Vector3(0.3, 0.8, 0.2) } }])
   u.uDay = dayLight; u.uDusk = duskLight; u.uHaze = weatherU.haze; u.uRain = weatherU.rain
   const mat = new THREE.ShaderMaterial({
     fog: true, uniforms: u,
@@ -17,7 +17,7 @@ export function createWestSea({ scene, sun }) {
       void main(){ vShore = aShore; vec4 wp = modelMatrix * vec4(position, 1.0); vW = wp.xyz; vec4 mvPosition = viewMatrix * wp; gl_Position = projectionMatrix * mvPosition;
         #include <fog_vertex>
       }`,
-    fragmentShader: `uniform float uTime; uniform vec3 uSun; uniform float uDay; uniform float uDusk; uniform float uHaze; uniform float uRain; varying float vShore; varying vec3 vW;
+    fragmentShader: `uniform float uTime; uniform float uTide; uniform vec3 uSun; uniform float uDay; uniform float uDusk; uniform float uHaze; uniform float uRain; varying float vShore; varying vec3 vW;
       #include <fog_pars_fragment>
       float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -36,7 +36,7 @@ export function createWestSea({ scene, sun }) {
         vec3 V = normalize(cameraPosition - vW);
         float fres = 0.02 + 0.98 * pow(1.0 - max(dot(N, V), 0.0), 5.0);
         // 水色：近岸（沙地上的淺水）偏青綠、外海深藍
-        float off = 28.0 * (1.0 - smoothstep(255.0, 290.0, abs(vW.z)));   // 沙洲那段：沙灘水線在中線外約 28 m；格子外的海岸線就在 SEA_X
+        float off = (28.0 - uTide / 0.06) * (1.0 - smoothstep(255.0, 290.0, abs(vW.z)));   // 2026-12-13 潮汐：沙灘坡度 6%，漲 0.35 m 水線往岸上推約 6 m   // 沙洲那段：沙灘水線在中線外約 28 m；格子外的海岸線就在 SEA_X
         float ds = max(vShore - off, 0.0);
         vec3 shallow = vec3(0.06, 0.2, 0.18), deep = vec3(0.012, 0.045, 0.085);
         vec3 col = mix(shallow, deep, smoothstep(2.0, 90.0, ds));
@@ -86,7 +86,7 @@ export function createWestSea({ scene, sun }) {
   }
   g.traverse((o) => { if (o.isMesh) { o.receiveShadow = false; o.castShadow = false } })
   const _s = new THREE.Vector3()
-  g.children[0].onBeforeRender = () => { u.uTime.value = performance.now() / 1000; if (sun) u.uSun.value.copy(_s.copy(sun.position).sub(sun.target.position).normalize()) }
+  g.children[0].onBeforeRender = () => { g.position.y = tideU.value; g.updateMatrixWorld(true); u.uTime.value = performance.now() / 1000; if (sun) u.uSun.value.copy(_s.copy(sun.position).sub(sun.target.position).normalize()) }
   scene.add(g)
   return g
 }

@@ -868,13 +868,22 @@ export function westH(x, z) {
   // 沙洲內側的沙灘蓋在潟湖上
   h = Math.max(h, lerp(-99, db < HW ? bar : beachIn, bk))
   // 高潮停棲沙洲
-  { const I = WEST.island, e = Math.hypot((x - I.x) / I.rx, (z - I.z) / I.rz); if (e < 1.6) h = Math.max(h, W + 0.1 + 0.5 * (1 - Math.min(1, e) ** 2) - 0.25 * Math.max(0, e - 1)) }
+  { const I = WEST.island, e = Math.hypot((x - I.x) / I.rx, (z - I.z) / I.rz); if (e < 3.4) h = Math.max(h, W + 0.1 + 0.5 * (1 - Math.min(1, e) ** 2) - 0.55 * Math.max(0, e - 1)) }   // 2026-12-13 潮汐：以前 e 1.6 處一道 0.3～0.5 m 的斷崖藏在水下，乾潮露出成鋸齒 → 坡一路延伸到潟湖底
   // 賞鳥屋的小路、屋子底下：鋪平
   { const [dp, pi, pt] = polyDist(x, z, WEST.path); if (dp < 6) { const ph = Math.max(W + 0.4, h); h = lerp(Math.max(ph, W + 0.4), h, smoothstep(1.2, 5, dp)) } }
   { const dd = Math.hypot(x - WEST.hide[0], z - WEST.hide[1]); if (dd < 5) h = lerp(Math.max(W + 0.55, Math.min(h, W + 0.9)), h, smoothstep(3, 5, dd)) }
   return h
 }
 export const westTrailD = (x, z) => polyDist(x, z, WEST.path)[0]
+// 2026-12-13 使用者「海邊加潮汐」：西海岸（外海＋沙洲內的大潟湖）的水面跟著遊戲時鐘漲退，一天兩次（半日潮，週期配合 24 小時鐘 → 每天同一時間同一潮位）
+// 滿潮 6 點、18 點（黃昏滿潮）；乾潮 0 點、12 點。潮差 ±TIDE.A 公尺：乾潮泥灘整片露出、潮溝見底一半；滿潮淹過泥灘、只剩沙洲頂、停棲沙洲、高潮線
+// 接夕陽潟湖那頭（x -130 → -85）漸變回不漲退（夕陽潟湖有木棧道、觀察屋，水位固定）。?tide=0 關；?tideh=時 固定在某個時刻的潮位
+const _tq = typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams()
+export const TIDE = { A: 0.35, on: _tq.get('tide') !== '0', fixH: _tq.has('tideh') ? +_tq.get('tideh') : null, y: 0 }
+export const tideU = { value: 0 }
+export const tideAt = (h) => TIDE.on ? TIDE.A * Math.cos((h - 6) / 12 * 2 * Math.PI) : 0
+export function setTideHour(h) { TIDE.y = tideAt(TIDE.fixH ?? h); tideU.value = TIDE.y }
+export const tideK = (x) => 1 - smoothstep(-130, -85, x)
 
 // 2026-12-13 水田農地（西北角，新地圖 L1～P4；草稿 docs/farmland/farmland_layout_draft_1213.jpg）。參考宜蘭冬季浸水田、池上伯朗大道。
 // 西接西海岸潟湖北端、南接北邊大草原。田水面一樣高（WY），水深由田底高低決定：泥面（剛退水）／淺水 3～10 cm／深水 >10 cm／割過的稻樁田（乾）
@@ -1902,7 +1911,7 @@ export function addRailSeg(x0, z0, x1, z1, y) { railSegs.push({ x0, z0, x1, z1, 
 // 2026-11-13 使用者：「不要讓玩家過去邊界、那邊有破圖」→ 濕地的水不能走進去（以前從岸邊、木道都能下水走到湖對岸山腳）；
 // 湖對岸（南岸 x>39.5,z<-150、東岸 x>97,z<-80）的岸上也擋——那邊只有木棧道之外的地，沒有路
 function wetBlock(x, z) {
-  if (x < WEST.X + 2 || (x < -40 && z < -80 && z > -215 && sdPoly(WEST.water, x, z) < 3)) return alpineHeight(x, z) < EAST.W - 0.15 && westTrailD(x, z) > 1.3   // 2026-12-01 西海岸：水深超過 15 公分才擋（使用者：泥灘、沙灘要能走，不要空氣牆）；小路上都可以
+  if (x < WEST.X + 2 || (x < -40 && z < -80 && z > -215 && sdPoly(WEST.water, x, z) < 3)) return alpineHeight(x, z) < EAST.W + TIDE.y * tideK(x) - 0.15 && westTrailD(x, z) > 1.3   // 2026-12-01 西海岸：水深超過 15 公分才擋（使用者：泥灘、沙灘要能走，不要空氣牆）；小路上都可以
   const [a, b, c, d] = EAST.wetBox
   if (x < a - 10 || x > b + 10 || z < c - 10 || z > d + 10) return false
   if (walkAt(x, z) != null || deckAt(x, z) != null) return false
