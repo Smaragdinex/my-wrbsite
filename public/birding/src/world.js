@@ -25,12 +25,13 @@ import { loadAnimalModels, placeAnimal, REAL_CM, gameLen, ensureModel, modelsFor
 import { BIRDS } from './birdinfo.js'
 import { foliageTime } from './fju-foliage.js'
 import { windUniforms } from './wind.js'
-import { yieldPaint, STORE, inStoreXZ, SPAWN, MTN, POOL, terrainHeight, poolQ, mtnR, insideGarden, COAST_ON, inAlpine, alpineHeight, ALP_POND, PATHS, alpineTrailDist, addCollider, pathClearAt, FIG_FORCED, EAST, wetSD , walkAt, deckAt, BURROW } from './layout.js'
+import { yieldPaint, STORE, inStoreXZ, SPAWN, MTN, POOL, terrainHeight, poolQ, mtnR, insideGarden, COAST_ON, inAlpine, alpineHeight, ALP_POND, PATHS, alpineTrailDist, addCollider, pathClearAt, FIG_FORCED, EAST, wetSD , walkAt, deckAt, BURROW, FARM_ON } from './layout.js'
 const FOG_D0 = 0.0034   // 白天的霧（2026-11-08 拿掉溫室：0.0052→0.0034，看得到遠景）；晚上、清晨照 mistLevel 加濃（setTime）
 import { softDotTex } from './textures.js'
 import { createCloudSea } from './cloudsea.js'
 import { buildOwlNest } from './owlnest.js'
 import { buildEast, loadHideKit } from './east.js'
+import { buildFarm } from './farm.js'   // 2026-12-13 水田農地
 import { buildSavanna, loadSavannaKit } from './savanna.js'
 import { buildCamp } from './camp.js'
 import { buildPondLife } from './pondlife.js'
@@ -164,6 +165,7 @@ export async function buildWorld(canvas, { onProgress, extraReserve = [], extraM
   const alpine = createAlpine({ scene, lib: plantLib, avoid: alpAvoid })
   await step(0.1)
   scene.add(buildEast({ avoid: alpAvoid, lib: plantLib, hideKit, walkKit }))
+  if (FARM_ON) scene.add(buildFarm({ lib: plantLib }))
   await step(0.2)
   scene.add(buildSavanna({ avoid: alpAvoid, kit: savKit, nestNear: BIRDS.find((d) => d.id === 'yhornbill')?.spot }))   // 2026-11-16 東北稀樹草原
   // 2026-11-15 小剪尾站的溪中大石（def.boulder）：平頂的苔石，鳥站的那一點（spot 正上方往下打）剛好在 def.y
@@ -683,6 +685,7 @@ export async function buildWorld(canvas, { onProgress, extraReserve = [], extraM
   { const r0 = water.reflect; let fr = 0
     water.reflect = (renderer, sc, cam, scale, every) => {
       const p = cam.position; if (inStoreXZ(p.x, p.z, 0.5)) return   // 人在相機行裡：牆擋住，水面看不到（出生點就在店裡）
+      alpine.farmMirror?.reflect(renderer, sc, cam, scale, every)   // 2026-12-13 水田（離花園水池、濕地都超過倒影範圍，不會同時畫）
       const wm = alpine.wetMirror, poolOn = cam.position.distanceTo(_poolC) <= 90 && cam.position.y > POOL.water + 0.05, wetOn = !!wm?.active(cam)
       if (!(poolOn && wetOn)) { r0(renderer, sc, cam, scale, every); wm?.reflect(renderer, sc, cam, scale, every); return }
       const k = fr++ % (2 * every)

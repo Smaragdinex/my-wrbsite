@@ -11,7 +11,7 @@ import { canopyGeometry, canopyBump, leafify, barkify, leafCardGeometry, leafCar
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { buildSummit } from './summit.js'
 import { WATER_FX } from './waterfx.js'
-import { ALP_WALKS, AS, CABIN, CAMP, ALP, ALP_S, savK, DELTA, deltaK, LOBES, lobeSweep, ALP_STREAM, ALP_STREAMS, RIVER_BRIDGES, bridgeLanterns, ALP_POND, ALP_TRAIL, ALP_BRIDGE, ALP_GRID, ALP_HEIGHTS, ALP_PEAK, BRIDGE_DIM, alpineHeight, alpineTrailDist, alpineStreamDist, alpineStreamS, streamWater, streamLatOff, inAlpine, domeY, domeRho, outerR, addCollider, gardenRho, pathClearAt, terrainHeight, YOSE, FIG_FORCED, eastZone, EAST, wetSD, inLagoon, grassSD, WEST, westBarX, westH, westWaterSD, westMudSD, inStoreXZ } from './layout.js'
+import { ALP_WALKS, AS, CABIN, CAMP, ALP, ALP_S, savK, DELTA, deltaK, LOBES, lobeSweep, ALP_STREAM, ALP_STREAMS, RIVER_BRIDGES, bridgeLanterns, ALP_POND, ALP_TRAIL, ALP_BRIDGE, ALP_GRID, ALP_HEIGHTS, ALP_PEAK, BRIDGE_DIM, alpineHeight, alpineTrailDist, alpineStreamDist, alpineStreamS, streamWater, streamLatOff, inAlpine, domeY, domeRho, outerR, addCollider, gardenRho, pathClearAt, terrainHeight, YOSE, FIG_FORCED, eastZone, EAST, wetSD, inLagoon, grassSD, WEST, westBarX, westH, westWaterSD, westMudSD, inStoreXZ , FARM, FARM_ON, farmIn, farmPlot, farmRoadD, farmDitchD } from './layout.js'
 import { scatter, parts } from './plants.js'
 import { lampLit, LAMP_U } from './walkway.js'
 import { nearGiant, forestK } from './giants.js'
@@ -378,6 +378,26 @@ function buildInterior(lib, avoid = []) {
           c.lerp(new THREE.Color().setHSL(0.17 + n * 0.04, 0.34, 0.2 + n * 0.05), ss(6, 2.5, wd) * (1 - tr))   // 岸上的矮草
           c.lerp(mud, Math.max(ss(2.6, 0.5, wd), ss(EAST.W + 0.5, EAST.W + 0.1, y)) * (1 - tr))
           if (inLagoon(x, z)) c.lerp(new THREE.Color().setHSL(0.09 + stone * 0.02, 0.22, 0.27 + stone * 0.06 + n * 0.04), ss(4, 0.5, wd) * 0.75 * (1 - tr))   // 2026-11-11 潟湖：岸邊、沙洲是淺色的鹽灘沙（不是沼澤的深色泥）
+        } else if (ez === 'farm') {
+          // 2026-12-13 水田農地：田底濕泥（稻樁田是金黃的稻草茬）、田埂和田邊綠草、農路土黃、晒穀場水泥、南邊花田（油菜花黃／波斯菊粉夾綠葉）
+          const y = pos[k * 3 + 1], r = y - FARM.WY, n1 = fbm2(x * 0.07 + 3, z * 0.07 - 8, 3), n2 = fbm2(x * 0.45, z * 0.45 + 2, 2)
+          const grassC = new THREE.Color().setHSL(0.21 + 0.03 * n1, 0.45, 0.22 + 0.05 * n1)
+          const g0 = grassC.clone(), P = farmPlot(x, z)
+          if (P && P.e > 0.7) {
+            if (P.kind === 'stub') { g0.setHSL(0.11 + 0.015 * n2, 0.48, 0.36 + 0.06 * n2); g0.lerp(new THREE.Color().setHSL(0.08, 0.3, 0.2), ss(0.3, 0.0, Math.abs(Math.sin(x * Math.PI / 0.3))) * 0.45) }   // 一行行稻樁
+            else g0.setHSL(0.075 + 0.01 * n2, 0.28, 0.13 + 0.03 * n2 + 0.02 * n1)   // 浸水田的田底：深色濕泥
+            if (P.kind === 'mud') g0.lerp(new THREE.Color().setHSL(0.2, 0.35, 0.18), ss(0.6, 0.75, n1) * 0.5)   // 剛退水的泥面：一塊塊冒出來的再生稻、雜草
+          } else if (P) g0.lerp(new THREE.Color().setHSL(0.18, 0.4, 0.2), ss(0.6, 0.3, n2) * 0.5)   // 田埂：雜草
+          if (z > 151 && z < 165.5) {   // 花田
+            const fl = FARM.flowers.find((f) => x > f[0] && x < f[1])
+            if (fl) { const leaf = new THREE.Color().setHSL(0.24, 0.5, 0.22), bloom = fl[2] === 'y' ? new THREE.Color().setHSL(0.14, 0.85, 0.5) : new THREE.Color().setHSL(0.93 + 0.04 * n1, 0.55, 0.62)
+              g0.copy(leaf).lerp(new THREE.Color().setHSL(0.08, 0.3, 0.2), 0.35 * ss(0.2, -0.5, Math.cos(z * Math.PI * 2 / 1.1))).lerp(bloom, 0.12 * ss(0.4, 0.7, n2)) }   // 花叢底下：綠葉、畦溝露出土（花本身是 farm.js 的花叢）
+          }
+          if (r < -0.02) g0.lerp(new THREE.Color().setHSL(0.08, 0.25, 0.11), 0.5)   // 水底再暗一點
+          const rd = farmRoadD(x, z); if (x > FARM.X0 - 4) g0.lerp(new THREE.Color().setHSL(0.09, 0.3, 0.42 + 0.05 * n2), ss(2.0, 1.4, rd))   // 農路：土黃
+          { const [a, b, c2, d] = FARM.yard; if (x > a && x < b && z > c2 && z < d) g0.setHSL(0.1, 0.06, 0.46 + 0.04 * n2) }   // 晒穀場
+          const out = Math.max(FARM.X0 - x, x - FARM.X1, FARM.Z0 - z, z - FARM.Z1)
+          c.lerp(g0, 1 - ss(0, 4, out))
         } else if (ez === 'westc') {
           // 2026-12-01 西海岸：草地 → 耐鹽草（金黃綠、一叢叢紅色海蓬子）→ 泥灘（深色濕泥）／沙灘（濕沙 → 乾沙）→ 水底
           const y = pos[k * 3 + 1], r = y - EAST.W, bx = westBarX(z), onBar = Math.abs(x - bx) < 34
@@ -621,7 +641,12 @@ function buildInterior(lib, avoid = []) {
           col += vec3(0.006, 0.014, 0.01) * (h0 - 0.5);
           #ifdef MIRROR
             // 2026-11-11 夕陽潟湖（x < 30）：鹹水的顏色——很淺的地方透出粉橘（鹽水裡的藻、像七股鹽田），往深一點是乳白帶綠的青綠色，深處藍綠
+            #ifdef FARMW
+            float lagK = 0.0;   // 2026-12-13 水田不是潟湖：不要粉色
+            col = mix(vec3(0.085, 0.075, 0.045), vec3(0.045, 0.05, 0.035), smoothstep(0.03, 0.35, vDepth));   // 田水：混濁的黃褐、深一點偏橄欖
+            #else
             float lagK = smoothstep(31.5, 28.5, vW.x);
+            #endif
             vec3 lagCol = mix(vec3(0.30, 0.14, 0.12), vec3(0.2, 0.15, 0.14), smoothstep(0.4, 1.6, vDepth));   // 深水道只比淺灘暗一點、偏灰玫瑰（以前一條硬邊的藍綠帶）
             lagCol = mix(lagCol, vec3(0.08, 0.1, 0.105), smoothstep(1.7, 2.6, vDepth));
             col = mix(col, lagCol, lagK);
@@ -861,6 +886,29 @@ function buildInterior(lib, avoid = []) {
       westM.defines = { ...(waterM.defines || {}), LAKE: 1, WESTLAG: 1, ...(wmir ? { MIRROR: 1 } : {}) }
       const wm = new THREE.Mesh(wg, westM); wm.renderOrder = 2; wm.name = 'westLagoon'; g.add(wm)
       if (g.userData.wetMirror) g.userData.wetMirror.hide.push(wm)
+    }
+    if (FARM_ON) {   // 2026-12-13 水田農地的田水＋水圳：同一個水面高度 FARM.WY，水深照地形算（田埂、農路比水高 → 自然切出一格格的田）；自己一張倒影（像池上的鏡面水田）
+      const x0 = FARM.X0, x1 = FARM.X1, z0 = FARM.ditch - 2, z1 = FARM.rows[2][1] + 1, cs = 0.5, nxw = Math.ceil((x1 - x0) / cs), nzw = Math.ceil((z1 - z0) / cs)
+      const P = [], U = [], D = [], I = []
+      for (let j = 0; j <= nzw; j++) for (let i = 0; i <= nxw; i++) {
+        const x = x0 + i * cs, z = z0 + j * cs, dd = FARM.WY - alpineHeight(x, z)
+        P.push(x, FARM.WY, z); U.push(x * 0.35, z * 0.35); D.push(dd > 0 ? dd * 2.2 + 0.04 : dd)   // 田水混濁一點、反光多一點
+      }
+      for (let j = 0; j < nzw; j++) for (let i = 0; i < nxw; i++) {
+        const a = j * (nxw + 1) + i, b = a + 1, c2 = a + nxw + 1, d = c2 + 1
+        if (Math.max(D[a], D[b], D[c2], D[d]) > -0.03) I.push(a, c2, b, b, c2, d)
+      }
+      const n = D.length, wg = new THREE.BufferGeometry()
+      wg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); wg.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2))
+      wg.setAttribute('aDepth', new THREE.Float32BufferAttribute(D, 1)); wg.setAttribute('aSlope', new THREE.Float32BufferAttribute(new Float32Array(n), 1))
+      wg.setAttribute('aFoam', new THREE.Float32BufferAttribute(new Float32Array(n), 1))
+      for (const nm of Object.keys(geo.attributes)) if (!wg.attributes[nm]) wg.setAttribute(nm, new THREE.Float32BufferAttribute(new Float32Array(n * geo.attributes[nm].itemSize), geo.attributes[nm].itemSize))
+      wg.setIndex(I); wg.computeBoundingSphere()
+      const fm = createMirror({ Y: FARM.WY, center: [(x0 + x1) / 2, (z0 + z1) / 2], maxDist: 110, radius: Math.hypot(x1 - x0, z1 - z0) / 2 + 2, box: [x0, z0, x1, z1] })
+      const farmM = waterM.clone(); farmM.uniforms = { ...waterM.uniforms, uRefl: fm.uRefl, uReflMat: fm.uReflMat, uReflOn: fm.uReflOn }
+      farmM.defines = { ...(waterM.defines || {}), LAKE: 1, MIRROR: 1, FARMW: 1 }
+      const fw = new THREE.Mesh(wg, farmM); fw.renderOrder = 2; fw.name = 'farmWater'; g.add(fw)
+      fm.hide.push(fw); g.userData.farmMirror = fm
     }
     // 溪（2026-11-07 改成階梯式：一個個水潭、潭和潭之間一道跌水，layout.js buildSteps）
     // 沿著溪中線每 0.25 公尺一個斷面；水面高度照沿溪距離查（潭裡平的、跌水往下彎）。
@@ -2213,7 +2261,7 @@ function buildInterior(lib, avoid = []) {
       }
     }
   }
-  return { g, mist, spray, fallFx, waterU, updateMist, wetMirror: g.userData.wetMirror }
+  return { g, mist, spray, fallFx, waterU, updateMist, wetMirror: g.userData.wetMirror, farmMirror: g.userData.farmMirror }
 }
 
 // 2026-11-11 使用者：太陽出來的光要很漂亮（ChatGPT 光照 V2「陽光斑駁比雲隙光更重要」：樹冠間隙讓 10～25% 的林地有光斑）
@@ -2257,6 +2305,7 @@ export function createAlpine({ scene, lib, avoid = [] }) {
     build() { if (!interior) { interior = buildInterior(lib, avoid); scene.add(interior.g); interior.g.userData.adoptOutRivers?.(scene) } return interior.g },
     get group() { return interior?.g },
     get wetMirror() { return interior?.wetMirror },
+    get farmMirror() { return interior?.farmMirror },
     terrainLod(cam) { TERRAIN_LOD.fn?.(cam) },   // 濕地鏡面倒影（world.js 跟花園水池一起更新）
     animate(t, dt, camera) {
       if (!interior) return

@@ -101,7 +101,7 @@ function lobeFar(L, x, z, a) {   // 這塊離得夠遠、smin 不會改變 a（�
   return ex * ex + ez * ez > T * T * (1 + 1e-8)
 }
 const sminLobe = (a, L, x, z) => lobeFar(L, x, z, a) ? a : smin(a, lobeSweep(L, x, z), 0.3)
-export const domeRho = (x, z) => smin(sminLobe(sminLobe(sminLobe(sminLobe(sminLobe(sminLobe(domeRho0(x, z), LOBES.grass, x, z), LOBES.wet, x, z), LOBES.lagoon, x, z), LAG_FILL[0], x, z), LAG_FILL[1], x, z), LOBES.sav, x, z), westRho(x, z), 0.3)
+export const domeRho = (x, z) => smin(sminLobe(sminLobe(sminLobe(sminLobe(sminLobe(sminLobe(domeRho0(x, z), LOBES.grass, x, z), LOBES.wet, x, z), LOBES.lagoon, x, z), LAG_FILL[0], x, z), LAG_FILL[1], x, z), LOBES.sav, x, z), Math.min(westRho(x, z), farmRho(x, z)), 0.3)
 // 同一個方位上「最外面」的邊界半徑（outside.js 的草地從這裡往外鋪）：比它近、但在邊界外的凹口，山區地形網格要自己畫（不然是一個洞）
 const OUTER_N = 1440, outerTab = new Float32Array(OUTER_N).fill(-1)
 export function outerR(x, z) {
@@ -875,6 +875,61 @@ export function westH(x, z) {
   return h
 }
 export const westTrailD = (x, z) => polyDist(x, z, WEST.path)[0]
+
+// 2026-12-13 水田農地（西北角，新地圖 L1～P4；草稿 docs/farmland/farmland_layout_draft_1213.jpg）。參考宜蘭冬季浸水田、池上伯朗大道。
+// 西接西海岸潟湖北端、南接北邊大草原。田水面一樣高（WY），水深由田底高低決定：泥面（剛退水）／淺水 3～10 cm／深水 >10 cm／割過的稻樁田（乾）
+function farmOn() { return farmOn.v ??= !/[?&]farm=0/.test(typeof location !== 'undefined' ? location.search : '') }   // 函式（會提升）：domeRho 在檔案前面就會用到
+export const FARM_ON = farmOn()
+export const FARM = {
+  X0: -58, X1: 88, Z0: 150, Z1: 260, WY: 0.06, B: 0.14,
+  cols: [-56, -28, 0, 28, 54], rows: [[172, 194], [194, 215.6], [220.4, 244]], road: 218,   // 田的格子（西→東、南→北）；中央農路 z 218 東西向直通潟湖
+  kinds: [['mud', 'sh', 'deep', 'sh'], ['mud', 'deep', 'sh', 'sh'], ['mud', 'deep', 'sh', 'stub']],
+  ditch: 168, flowers: [[-58, -15, 'y'], [-15, 30, 'p'], [30, 88, 'y']],   // 南邊冬季休耕花田（油菜花黃／波斯菊粉），田和花田中間一條水圳
+  yard: [68, 87, 232, 252], shed: [79, 246, 9, 6], bamboo: [80, 225, 7], tree: [14, 236], poles: 254, deck: [-58, 226],
+}
+FARM.kindAt = (ci, ri) => FARM.kinds[ri]?.[ci]
+FARM.FLOOR = { mud: 0.004, sh: -0.07, deep: -0.17, stub: 0.05 }
+export const farmIn = (x, z, m = 0) => farmOn() && x > FARM.X0 - 4 - m && x < FARM.X1 + 4 + m && z > FARM.Z0 - 4 - m && z < FARM.Z1 + 4 + m
+export function farmRho(x, z) { return farmOn() ? (Math.abs((x - 15) / 78) ** 8 + Math.abs((z - 205) / 61) ** 8) ** (1 / 8) : 9 }
+// 田埂不畫成尺畫的直線：座標先微微扭一下再找格子
+const farmWarp = (x, z) => [x + 1.1 * (fbm2(z * 0.025 + 3, 7.7, 2) - 0.5), z + 1.1 * (fbm2(x * 0.025 - 5, 2.2, 2) - 0.5)]
+// 這點在哪一塊田：{ci, ri, e（離田邊幾公尺）}；不在田裡回傳 null
+export function farmPlot(x, z) {
+  const [u, v] = farmWarp(x, z), C = FARM.cols
+  if (u < C[0] || u > C[C.length - 1]) return null
+  let ci = 0; while (ci < C.length - 2 && u > C[ci + 1]) ci++
+  let ri = -1; for (let r = 0; r < FARM.rows.length; r++) if (v >= FARM.rows[r][0] && v <= FARM.rows[r][1]) ri = r
+  if (ri < 0) return null
+  const e = Math.min(u - C[ci], C[ci + 1] - u, v - FARM.rows[ri][0], FARM.rows[ri][1] - v)
+  return { ci, ri, e, kind: FARM.kindAt(ci, ri) }
+}
+export const farmRoadD = (x, z) => Math.abs(z - FARM.road - 0.6 * Math.sin(x * 0.02))
+export const farmDitchD = (x, z) => Math.abs(z - FARM.ditch - 0.5 * Math.sin(x * 0.05 + 1))
+export function farmH(x, z) {
+  const F = FARM, WY = F.WY, n = fbm2(x * 0.08 + 1, z * 0.08 - 4, 2)
+  let h = F.B + 0.04 * (n - 0.5)
+  // 花田：一畦一畦（東西向）
+  if (z > 151 && z < 165.5 && x > F.X0 && x < F.X1) h = F.B + 0.04 + 0.035 * Math.cos(z * Math.PI * 2 / 1.1)
+  // 水圳：寬 0.8 m、深到水面下 0.3 m
+  { const d = farmDitchD(x, z); if (d < 1.8) h = Math.min(h, d < 0.45 ? WY - 0.3 : lerp(WY - 0.3, h, smoothstep(0.45, 1.5, d))) }
+  // 田：田底照種類；田邊 0.55 m 是田埂（頂比水面高 0.2 m、圓圓的）
+  const P = farmPlot(x, z)
+  if (P) {
+    const fl = WY + F.FLOOR[P.kind] + (P.kind === 'mud' ? 0.06 * (fbm2(x * 0.35, z * 0.35 + 9, 2) - 0.5) : 0.012 * (n - 0.5))
+    const top = WY + 0.2 + 0.03 * n
+    h = P.e < 0.45 ? top - 0.08 * (P.e / 0.45) ** 2 : P.e < 0.9 ? lerp(top - 0.08, fl, smoothstep(0.45, 0.9, P.e)) : fl
+  }
+  // 中央農路（寬 3.4 m，路面高出田水 0.25 m，兩邊斜下去）
+  { const d = farmRoadD(x, z); if (d < 2.6 && x > F.X0 - 4) h = Math.max(h, d < 1.7 ? WY + 0.25 : lerp(WY + 0.25, h, smoothstep(1.7, 2.6, d))) }
+  // 田中孤樹：一個小土墩
+  { const d = Math.hypot(x - F.tree[0], z - F.tree[1]); if (d < 3.4) h = Math.max(h, lerp(WY + 0.3, h, smoothstep(2.2, 3.4, d))) }
+  // 工寮晒穀場：平的水泥地
+  { const [a, b, c, dd] = F.yard; if (x > a && x < b && z > c && z < dd) h = F.B + 0.06 }
+  // 外圍：慢慢接回原本的地面（0）
+  const out = Math.max(F.X0 - x, x - F.X1, F.Z0 - z, z - F.Z1)
+  if (out > 0) h = lerp(h, 0, smoothstep(0, 4, out))
+  return h
+}
 // 觀景台：矩形（w 沿面向的左右、d 前後）；wetland.js 照這個蓋
 export function deckFrame(D) { const a = Math.atan2(D.look[0] - D.x, D.look[1] - D.z); return { a, c: Math.cos(a), s: Math.sin(a) } }
 export function deckAt(x, z) {
@@ -890,6 +945,7 @@ export const grassSD = (x, z) => sdPoly(EAST.grass, x, z) + 9 * (fbm2(x * 0.03 -
 // 東部的分區（植被用）：'wet'＝濕地（水、泥灘、岸邊 6 m 內）、'grass'＝草原；其他 null
 export function eastZone(x, z) {
   const [a, b, c, d] = EAST.wetBox, [e, f, g, h] = EAST.grassBox
+  if (farmIn(x, z)) return 'farm'   // 2026-12-13 水田農地（farm.js 自己佈置；山區的樹、石頭、草都不長）
   if (x < WEST.X + 4 || (x < -50 && z > -75 && z < 268) || (x < -40 && z < -80 && z > -215 && sdPoly(WEST.water, x, z) < 4)) return 'westc'   // 2026-12-01 西海岸（山區的樹、石頭、草都不長；alpine.js 另外上色）
   if (savK(x, z) > 0.05) return 'sav'   // 稀樹草原：山區的針葉樹、箭竹、蕨類都不長（savanna.js 自己種）
   if (EAST.hides.some(([hx, hz]) => Math.hypot(x - hx, z - hz) < 6)) return 'hide'
@@ -1374,6 +1430,10 @@ async function buildAlpine() {
     if (performance.now() - tY > 300) { globalThis.__terrainLd?.(j / AG.nz); await yieldPaint(); tY = performance.now() }
   for (let i = 0; i < AG.nx; i++) {
     const x = AG.x0 + i * AG.cell, z = AG.z0 + j * AG.cell, k = j * AG.nx + i
+    if (farmIn(x, z, 2)) {   // 2026-12-13 水田農地
+      aHeight[k] = farmIn(x, z) ? farmH(x, z) : 0; aTrail[k] = farmRoadD(x, z) - 1.7; aStream[k] = 1e9
+      continue
+    }
     if (x < WEST.X) {   // 2026-12-01 西海岸：整格照 westH（花園邊照舊從花園地面接過來）
       let hw = westH(x, z); const gr = gardenRho(x, z)
       if (z > -75 && x > -97) hw = lerp(hw, alpBase(x, z), smoothstep(-97, -92, x))   // 跟東邊（照原本規則算的）格子接平
@@ -1554,7 +1614,7 @@ const agrid = (arr, x, z) => {
   const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, k = j * AG.nx + i
   return (arr[k] * (1 - u) + arr[k + 1] * u) * (1 - v) + (arr[k + AG.nx] * (1 - u) + arr[k + AG.nx + 1] * u) * v
 }
-export const inAlpine = (x, z, m = 0) => (x > 30 || (x < WEST.X + 2 && z > -268 && z < 268) || (x < -40 && z > -75 && z < 268) || lobeSweep(LOBES.grass, x, z) < 1.3 || lobeSweep(LOBES.wet, x, z) < 1.3 || lobeSweep(LOBES.lagoon, x, z) < 1.9) && x > ALP.X0 + 1 && gardenRho(x, z) > 1.03 + m / 60 && x < ALP.X1 && Math.abs(z) < ALP.HZ   /* 2026-12-03 使用者截圖「移除障礙、讓地形平順下坡」：x -50 改 -40──花園西北角外面（x -50～-44、z 44～54）有一塊三角形不算山區，照花園地面（1.3～1.9 m）畫，旁邊山區地形只有 0.3～0.6 m → 一道草皮直牆 */
+export const inAlpine = (x, z, m = 0) => (x > 30 || farmIn(x, z, 2) || (x < WEST.X + 2 && z > -268 && z < 268) || (x < -40 && z > -75 && z < 268) || lobeSweep(LOBES.grass, x, z) < 1.3 || lobeSweep(LOBES.wet, x, z) < 1.3 || lobeSweep(LOBES.lagoon, x, z) < 1.9) && x > ALP.X0 + 1 && gardenRho(x, z) > 1.03 + m / 60 && x < ALP.X1 && Math.abs(z) < ALP.HZ   /* 2026-12-03 使用者截圖「移除障礙、讓地形平順下坡」：x -50 改 -40──花園西北角外面（x -50～-44、z 44～54）有一塊三角形不算山區，照花園地面（1.3～1.9 m）畫，旁邊山區地形只有 0.3～0.6 m → 一道草皮直牆 */
 export const alpineHeight = (x, z) => inAlpine(x, z) ? agrid(aHeight, x, z) : 0
 export const alpineTrailDist = (x, z) => agrid(aTrail, x, z)
 export const alpineStreamDist = (x, z) => agrid(aStream, x, z)
