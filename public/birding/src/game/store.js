@@ -737,7 +737,7 @@ totalEmissiveRadiance = mix( totalEmissiveRadiance, totalEmissiveRadiance * vec3
       x.fillRect(10, 196, w - 20, 2); ui(x, 'TOTAL', 10, 222, 14, '#111', '700'); ui(x, '31,437', w - 10, 222, 14, '#111', '700', 'right')
       for (let k = 0; k < 30; k++) x.fillRect(14 + k * 3.4, 234, k % 3 ? 1.4 : 2.4, 16)   // 條碼
     })
-    const pr = new THREE.Group(); pr.position.set(-81.2, ch + 0.03, cz + 0.12); pr.rotation.y = Math.PI; g.add(pr)
+    const pr = new THREE.Group(); pr.position.set(-81.2, ch + 0.03, cz + 0.12); pr.rotation.y = 0; g.add(pr)   // 12-13 使用者：出紙口原本朝客人（反了）→ 朝老闆（+z）
     const pb = new THREE.Mesh(new RoundedBoxGeometry(0.13, 0.1, 0.16, 3, 0.02), new THREE.MeshStandardMaterial({ color: 0x2b2d31, roughness: 0.45 })); pb.position.y = 0.05; pr.add(pb); pb.castShadow = true
     const slot = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.006, 0.01), devM); slot.position.set(0, 0.085, 0.08); pr.add(slot)
     const paper = new THREE.Mesh(new THREE.PlaneGeometry(0.075, 0.15, 1, 8), new THREE.MeshStandardMaterial({ map: rcT, roughness: 0.9, side: THREE.DoubleSide }))
