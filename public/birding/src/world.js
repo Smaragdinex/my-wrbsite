@@ -25,7 +25,7 @@ import { loadAnimalModels, placeAnimal, REAL_CM, gameLen, ensureModel, modelsFor
 import { BIRDS } from './birdinfo.js'
 import { foliageTime } from './fju-foliage.js'
 import { windUniforms } from './wind.js'
-import { yieldPaint, STORE, inStoreXZ, SPAWN, MTN, POOL, terrainHeight, poolQ, mtnR, insideGarden, COAST_ON, inAlpine, alpineHeight, ALP_POND, PATHS, alpineTrailDist, addCollider, pathClearAt, FIG_FORCED, EAST, wetSD , walkAt, deckAt, BURROW } from './layout.js'
+import { yieldPaint, STORE, inStoreXZ, SPAWN, MTN, POOL, terrainHeight, poolQ, mtnR, insideGarden, COAST_ON, inAlpine, alpineHeight, ALP_POND, PATHS, alpineTrailDist, addCollider, pathClearAt, FIG_FORCED, EAST, wetSD , walkAt, deckAt, BURROW, WEST } from './layout.js'
 const FOG_D0 = 0.0034   // 白天的霧（2026-11-08 拿掉溫室：0.0052→0.0034，看得到遠景）；晚上、清晨照 mistLevel 加濃（setTime）
 import { softDotTex } from './textures.js'
 import { createCloudSea } from './cloudsea.js'
@@ -133,6 +133,17 @@ export async function buildWorld(canvas, { onProgress, extraReserve = [], extraM
   }
   // 停在神木上的鳥（茶腹鳾）要等神木蓋好、量到樹皮表面才能擺，先跳過（也不能進 alpAvoid，不然神木會躲開牠、換位置）
   const birds = BIRDS.filter((d) => d.perch !== 'sacred' && !d.onFig && !d.cliffRay).map(placeDef)   // cliffRay：岩壁上的鳥，等岩壁蓋好再量（下面）
+  // 2026-12-13 西海岸潟湖：先用公園現有的水鳥，在賞鳥屋／小路前的泥灘、潮溝再放一群（extra：不當導覽站、圖鑑照舊一種一筆）。?westbirds=0 關
+  if (!/[?&]westbirds=0/.test(location.search)) {
+    const VIEW = [WEST.hide, ...WEST.path]   // 鳥面向最近的觀察點（賞鳥屋、小路）
+    const gW = (x, z) => Math.max(inAlpine(x, z) ? alpineHeight(x, z) : terrainHeight(x, z), EAST.W - 0.25)   // 潮溝比 25 cm 深的地方當作站在水裡，不往下沉
+    for (const [id, x, z] of [['spoonbill', -148, 64], ['spoonbill', -153, 61], ['spoonbill', -144, 67], ['avocet', -125, 74], ['stilt', -132, 40], ['egret', -135, 28], ['cegret', -118, 20]]) {
+      const d = BIRDS.find((b) => b.id === id); if (!d) continue
+      let q = VIEW[0]; for (const p of VIEW) if (Math.hypot(p[0] - x, p[1] - z) < Math.hypot(q[0] - x, q[1] - z)) q = p
+      birds.push(placeDef({ ...d, spot: [x, z], y: gW(x, z), view: THREE.MathUtils.radToDeg(Math.atan2(q[0] - x, q[1] - z)), water: EAST.W, groundFn: gW, swim: undefined, extra: true }))
+    }
+    globalThis.__westBirds = birds.filter((b) => b.def.extra && b.def.spot[0] < WEST.X).length
+  }
   // 2026-11-10 吃果實的鳥：雀榕直接種在鳥的站點（FIG_FORCED），樹種好之後再到這棵樹真正的枝條上找位置站（下面 findFigPerch）
   const figDefs = BIRDS.filter((d) => d.onFig)
   for (const d of figDefs) FIG_FORCED.push({ x: d.spot[0], z: d.spot[1], y: alpineHeight(...d.spot), def: d })
