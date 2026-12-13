@@ -1,13 +1,14 @@
 // 2026-12-13 水田農地的佈置（地形、田水在 layout.js farmH／alpine.js farmWater）。草稿 docs/farmland/farmland_layout_draft_1213.jpg
 // 田中孤樹、竹叢、工寮＋晒穀場、北邊一排電線桿（電線往下垂）、稻樁田的一叢叢稻樁、田埂雜草、剛退水泥面冒出來的再生稻、南邊花田（油菜花黃／日日春粉）、西端木棧台
 import * as THREE from 'three'
-import { FARM, farmPlot, alpineHeight, addCollider } from './layout.js'
+import { FARM, farmPlot, farmRoadD, alpineHeight, addCollider } from './layout.js'
 import { scatter } from './plants.js'
-import { canopyGeometry, leafify, barkify } from './fju-foliage.js'
+import { canopyGeometry, leafify, barkify, leafCardGeometry, leafCardMaterial } from './fju-foliage.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
 const TAU = Math.PI * 2
 const V = (x, y, z) => new THREE.Vector3(x, y, z)
+const SKIP = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('farmx') || '' : ''   // 量效能用：?farmx=rice,grass,flow 拿掉某一層
 export function buildFarm({ lib }) {
   const g = new THREE.Group(); g.name = 'farm'
   let seed = 1213; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
@@ -21,8 +22,10 @@ export function buildFarm({ lib }) {
     const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.5, 4.6, 12).translate(0, 2.3, 0), barkify(new THREE.MeshStandardMaterial({ color: 0x5e4a3c, roughness: 0.92 })))
     trunk.position.set(tx, y - 0.15, tz); trunk.rotation.z = 0.05; trunk.castShadow = true; trunk.receiveShadow = true; g.add(trunk)
     const crown = canopyGeometry(), leafM = leafify(new THREE.MeshStandardMaterial({ color: 0x4f7a3a, roughness: 0.85, vertexColors: !!crown.attributes.color }))
+    const cardsG = leafCardGeometry(260), cardsM = leafCardMaterial(0x58843f)
     for (const [dx, dy, dz, sx, sy] of [[0, 6.4, 0, 5.4, 3.2], [2.2, 5.3, 1.0, 3.4, 2.2], [-2.0, 5.6, -0.9, 3.3, 2.1], [0.6, 5.0, -2.2, 3.0, 2.0]]) {
       const m = new THREE.Mesh(crown, leafM); m.position.set(tx + dx, y + dy, tz + dz); m.scale.set(sx, sy, sx); m.rotation.y = rnd() * TAU; m.castShadow = true; m.receiveShadow = true; g.add(m)
+      const lc = new THREE.Mesh(cardsG, cardsM); lc.position.copy(m.position); lc.scale.set(sx * 1.04, sy * 1.06, sx * 1.04); lc.rotation.y = rnd() * TAU; lc.castShadow = true; g.add(lc)   // 樹冠外緣一圈葉片卡：輪廓不再是一顆光滑的花椰菜
     }
     addCollider(tx, tz, 0.55, y + 4, y - 0.5)
   }
@@ -111,6 +114,64 @@ export function buildFarm({ lib }) {
     im.receiveShadow = true; im.layers.set(1); im.computeBoundingSphere(); g.add(im)
   }
 
+  // ── 草叢貼圖（canvas）：一束從底部散開的細長草葉，深淺不一；秧苗、田埂草、路肩草共用，各自用 instance 顏色調色
+  const tuftTex = (() => {
+    const cv = document.createElement('canvas'); cv.width = 256; cv.height = 256; const x2 = cv.getContext('2d')
+    for (let i = 0; i < 40; i++) {
+      const bx = 128 + (rnd() - 0.5) * 50, a = (rnd() - 0.5) * 1.5, L = 120 + rnd() * 130, w = 3 + rnd() * 4, bend = (rnd() - 0.5) * 50
+      x2.fillStyle = `hsl(${88 + rnd() * 30},${38 + rnd() * 25}%,${20 + rnd() * 22}%)`
+      x2.beginPath(); x2.moveTo(bx - w, 256); x2.quadraticCurveTo(bx + Math.sin(a) * L * 0.5, 256 - L * 0.55, bx + Math.sin(a) * L + bend, 256 - L * Math.cos(a * 0.6)); x2.quadraticCurveTo(bx + Math.sin(a) * L * 0.5 + w, 256 - L * 0.55, bx + w, 256); x2.fill()
+    }
+    const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t
+  })()
+  const tuftM = new THREE.MeshStandardMaterial({ map: tuftTex, alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.9 })
+  tuftM.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n#ifdef DOUBLE_SIDED\n normal *= faceDirection;\n#endif') }
+  tuftM.customProgramCacheKey = () => 'farmTuft'
+  const tuftG = mergeGeometries([0, 1, 2].map((i) => new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0).rotateY(i * Math.PI / 3)))
+  // 分塊（24 m 一格）＋距離剔除：一整片 4 萬株的 InstancedMesh 永遠整片畫；切塊後看不到的塊不畫、遠處的塊（看不出一株株）也不畫
+  const chunked = (geo, mat, list, far, put) => {
+    const cells = new Map(), CS = 24
+    for (const it of list) { const k = Math.floor(it[0] / CS) + ',' + Math.floor(it[2] / CS); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(it) }
+    for (const items of cells.values()) {
+      const im = new THREE.InstancedMesh(geo, mat, items.length)
+      items.forEach((it, i) => put(im, it, i))
+      im.receiveShadow = true; im.layers.set(1); im.computeBoundingSphere()
+      const lod = new THREE.LOD(), c = im.boundingSphere.center.clone(); im.position.set(0, 0, 0)
+      lod.position.copy(c); im.position.sub(c); lod.addLevel(im, 0); lod.addLevel(new THREE.Object3D(), far); g.add(lod)
+    }
+  }
+  const tufts = (list, far = 70) => {   // list: [x, y, z, 寬, 高, 顏色]
+    const m4 = new THREE.Matrix4()
+    chunked(tuftG, tuftM, list, far, (im, [x, y, z, w, h, c], i) => { im.setMatrixAt(i, m4.compose(V(x, y, z), qY(rnd() * TAU), V(w, h, w))); im.setColorAt(i, c) })
+  }
+
+  // ── 秧田：剛插秧一兩個月，一行行（行距 30 cm、株距 22 cm）小小的秧苗叢站在水裡；遠看是一片淡綠的條紋，水面還看得到倒影
+  {
+    const L = [], c = new THREE.Color()
+    for (let x = F.X0; x < F.X1; x += 0.3) for (let z = F.rows[0][0]; z < F.rows[2][1]; z += 0.22) {
+      const P = farmPlot(x, z); if (!P || P.kind !== 'rice' || P.e < 0.75 || rnd() < 0.04) continue   // 偶爾缺一株
+      const xx = x + (rnd() - 0.5) * 0.04, zz = z + (rnd() - 0.5) * 0.04
+      L.push([xx, F.WY - 0.07, zz, 0.16 + rnd() * 0.08, 0.3 + rnd() * 0.12, c.clone().setHSL(0, 0, 1).lerp(new THREE.Color(0.95, 1.15, 0.65), 0.5 + rnd() * 0.3)])
+    }
+    if (!SKIP.includes('rice')) tufts(L, 90); globalThis.__farmRice = L.length
+  }
+
+  // ── 田埂、農路路肩的草：一叢叢深淺不一（田埂寬 0.9 m，兩側長得比中間高）
+  {
+    const L = [], c = new THREE.Color()
+    for (let i = 0; i < 230000; i++) {
+      const x = F.X0 + rnd() * (F.X1 - F.X0), z = F.rows[0][0] - 1 + rnd() * (F.rows[2][1] - F.rows[0][0] + 2), P = farmPlot(x, z), rd = farmRoadD(x, z)
+      const onRidge = P && P.e < 0.6, onShoulder = rd > 1.3 && rd < 2.2
+      if (!onRidge && !onShoulder) continue
+      if (onRidge && rd < 2.2) continue
+      // 大部分是貼地的短草（連成一片），少數高草叢、偶爾一叢枯黃的
+      const tall = rnd() < 0.07, k = tall ? 0.45 + rnd() * 0.3 : 0.2 + rnd() * 0.18
+      const hue = rnd() < 0.08 ? 0.12 : 0.19 + rnd() * 0.09, li = rnd() < 0.08 ? 0.62 : 0.42 + rnd() * 0.2
+      L.push([x, H(x, z) - 0.02, z, k * (1 + rnd() * 0.6), k * (0.7 + rnd() * 0.5), c.clone().setHSL(hue, 0.45, li).multiplyScalar(1.6)])
+    }
+    if (!SKIP.includes('grass')) tufts(L); globalThis.__farmGrass = L.length
+  }
+
   // ── 冬季休耕花田：程式做的花叢（畫在 canvas 上的葉叢、油菜花總狀花序、波斯菊花朵，做成交叉的透明卡片），每平方公尺約 10 叢、沿著畦長
   {
     const cv = document.createElement('canvas'); cv.width = 512; cv.height = 256; const x2 = cv.getContext('2d')
@@ -132,9 +193,14 @@ export function buildFarm({ lib }) {
     // 384～512：波斯菊（兩朵：八片粉紅花瓣＋黃心，細莖）
     for (const [cx, cy, r] of [[430, 70, 34], [478, 130, 26]]) {
       x2.strokeStyle = 'hsl(100,45%,32%)'; x2.lineWidth = 3; x2.beginPath(); x2.moveTo(cx, cy); x2.lineTo(cx + R(-6, 6), 256); x2.stroke()
-      const hue = R(318, 345), li = R(70, 82)
-      for (let k = 0; k < 8; k++) { x2.save(); x2.translate(cx, cy); x2.rotate(k * TAU / 8 + R(-0.1, 0.1)); x2.fillStyle = `hsl(${hue},${R(55, 75)}%,${li + R(-6, 4)}%)`; x2.beginPath(); x2.ellipse(r * 0.55, 0, r * 0.5, r * 0.2, 0, 0, TAU); x2.fill(); x2.restore() }
-      x2.fillStyle = 'hsl(48,90%,50%)'; x2.beginPath(); x2.arc(cx, cy, r * 0.2, 0, TAU); x2.fill()
+      for (let k = 0; k < 8; k++) {   // 花瓣：很淡的粉白（實際顏色由每株的 instance 顏色染：粉、桃紅、白），基部深一點、尖端有缺刻
+        x2.save(); x2.translate(cx, cy); x2.rotate(k * TAU / 8 + R(-0.12, 0.12))
+        const gr = x2.createLinearGradient(0, 0, r, 0); gr.addColorStop(0, 'hsl(335,45%,62%)'); gr.addColorStop(0.35, `hsl(335,40%,${R(84, 90)}%)`); gr.addColorStop(1, `hsl(330,30%,${R(90, 95)}%)`)
+        x2.fillStyle = gr; x2.beginPath(); x2.moveTo(r * 0.12, 0); x2.quadraticCurveTo(r * 0.5, -r * 0.24, r * 0.98, -r * 0.16); x2.lineTo(r * 0.9, -r * 0.05); x2.lineTo(r, 0.02 * r); x2.lineTo(r * 0.9, r * 0.08); x2.lineTo(r * 0.98, r * 0.17); x2.quadraticCurveTo(r * 0.5, r * 0.24, r * 0.12, 0); x2.fill()
+        x2.strokeStyle = 'rgba(160,60,100,0.25)'; x2.lineWidth = 1; for (const v of [-0.06, 0, 0.06]) { x2.beginPath(); x2.moveTo(r * 0.15, 0); x2.lineTo(r * 0.85, v * r); x2.stroke() }   // 花瓣上的細脈
+        x2.restore()
+      }
+      x2.fillStyle = 'hsl(45,85%,45%)'; x2.beginPath(); x2.arc(cx, cy, r * 0.17, 0, TAU); x2.fill(); x2.fillStyle = 'hsl(40,70%,32%)'; for (let k = 0; k < 14; k++) { const a = rnd() * TAU, d = rnd() * r * 0.14; x2.fillRect(cx + Math.cos(a) * d - 1, cy + Math.sin(a) * d - 1, 2, 2) }
     }
     const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4
     const mat = new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.85 })
@@ -149,20 +215,20 @@ export function buildFarm({ lib }) {
     }
     const geos = { y: plant('y'), p: plant('p') }
     const m4 = new THREE.Matrix4(), c = new THREE.Color()
-    for (const [a, b, kind] of F.flowers) {
+    for (const [a, b, kind] of SKIP.includes('flow') ? [] : F.flowers) {
       const list = []
       for (let i = 0, n = Math.round((b - a) * 14 * 9); i < n; i++) {
         const x = a + 0.5 + rnd() * (b - a - 1.0), z = 151.8 + rnd() * 13.4, ph = Math.cos((z - 152) * Math.PI * 2 / 1.1)
         if (ph < -0.4 && rnd() < 0.8) continue   // 畦溝裡少
         list.push([x, z])
       }
-      const im = new THREE.InstancedMesh(geos[kind], mat, list.length)
-      list.forEach(([x, z], i) => {
+      chunked(geos[kind], mat, list.map(([x, z]) => [x, 0, z]), 200, (im, [x, , z], i) => {
         const k = 0.8 + rnd() * 0.45
         im.setMatrixAt(i, m4.compose(V(x, H(x, z) - 0.03, z), qY(rnd() * TAU), V(k, k * (0.85 + rnd() * 0.3), k)))
-        im.setColorAt(i, c.setHSL(0, 0, 0.85 + rnd() * 0.25))
+        if (kind === 'p') { const t = rnd(); c.setRGB(1, 1, 1); if (t < 0.5) c.setRGB(1, 0.78, 0.88); else if (t < 0.85) c.setRGB(0.95, 0.5, 0.72); c.multiplyScalar(0.85 + rnd() * 0.2) }   // 波斯菊：粉、桃紅、白混種
+        else c.setHSL(0, 0, 0.85 + rnd() * 0.25)
+        im.setColorAt(i, c)
       })
-      im.receiveShadow = true; im.layers.set(1); im.computeBoundingSphere(); g.add(im)
     }
   }
 

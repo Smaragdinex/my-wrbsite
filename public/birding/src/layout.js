@@ -883,12 +883,12 @@ export const FARM_ON = farmOn()
 export const FARM = {
   X0: -58, X1: 88, Z0: 150, Z1: 260, WY: 0.06, B: 0.14,
   cols: [-56, -28, 0, 28, 54], rows: [[172, 194], [194, 215.6], [220.4, 244]], road: 218,   // 田的格子（西→東、南→北）；中央農路 z 218 東西向直通潟湖
-  kinds: [['mud', 'sh', 'deep', 'sh'], ['mud', 'deep', 'sh', 'sh'], ['mud', 'deep', 'sh', 'stub']],
+  kinds: [['mud', 'rice', 'deep', 'rice'], ['rice', 'deep', 'sh', 'rice'], ['mud', 'deep', 'rice', 'stub']],   // 2026-12-13 使用者「更真實漂亮」：加五塊剛插秧的綠秧田（池上那種一行行秧苗倒映在水裡）
   ditch: 168, flowers: [[-58, -15, 'y'], [-15, 30, 'p'], [30, 88, 'y']],   // 南邊冬季休耕花田（油菜花黃／波斯菊粉），田和花田中間一條水圳
   yard: [68, 87, 232, 252], shed: [79, 246, 9, 6], bamboo: [80, 225, 7], tree: [14, 236], poles: 254, deck: [-58, 226],
 }
 FARM.kindAt = (ci, ri) => FARM.kinds[ri]?.[ci]
-FARM.FLOOR = { mud: 0.004, sh: -0.07, deep: -0.17, stub: 0.05 }
+FARM.FLOOR = { mud: 0.004, sh: -0.07, deep: -0.17, stub: 0.05, rice: -0.05 }
 export const farmIn = (x, z, m = 0) => farmOn() && x > FARM.X0 - 4 - m && x < FARM.X1 + 4 + m && z > FARM.Z0 - 4 - m && z < FARM.Z1 + 4 + m
 export function farmRho(x, z) { return farmOn() ? (Math.abs((x - 15) / 78) ** 8 + Math.abs((z - 205) / 61) ** 8) ** (1 / 8) : 9 }
 // 田埂不畫成尺畫的直線：座標先微微扭一下再找格子

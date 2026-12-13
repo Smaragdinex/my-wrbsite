@@ -7,7 +7,7 @@
 //   遠山：三層山脊（640、760、880 公尺），自己算空氣透視（不吃場景的霧），顏色跟著日夜
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { TAU, domeRho, inAlpine, alpineHeight, terrainHeight, smoothstep, lerp, LOBES, lobeSweep, DELTA, deltaK, afRidgeAdd, WEST, EAST } from './layout.js'
+import { TAU, domeRho, inAlpine, alpineHeight, terrainHeight, smoothstep, lerp, LOBES, lobeSweep, DELTA, deltaK, afRidgeAdd, WEST, EAST, FARM_ON } from './layout.js'
 // 2026-12-01 西海岸：海岸線（x = WEST.SEA_X）以西整片是海——外面的草地往下沉到海面下、靠海那段是沙灘；樹林、遠山都不放在海上
 const seaDip = (x, y) => x > WEST.SEA_X + 45 ? y : Math.min(y, x > WEST.SEA_X ? EAST.W + 0.15 + (x - WEST.SEA_X) * 0.035 : EAST.W - 0.4 - (WEST.SEA_X - x) * 0.05)
 
@@ -502,7 +502,8 @@ for (let k = 0; k < NR - 1; k++) { const a = i * NR + k, b = j * NR + k; idx.pus
       const n = fbm3(x * 0.025, 1.7, z * 0.025, 4) - 0.5, n2 = fbm3(x * 0.08, 4.4, z * 0.08, 3) - 0.5
       const spur = 0.18 * Math.sin(x * 0.11 + n * 3) * Math.exp(-((dz / w) ** 2) * 0.6)               // 山腹的支稜和山溝（從稜線往下，不是同心圓）
       let h = H * Math.exp(-((dz / w) ** 2) * 1.6) * (1 + spur) + 9 * n + 2.2 * n2
-      const ex = Math.min(1, (x - X0) / 30, (X1 - x) / 30), ez = Math.min(1, (z - Z0) / 22)               // 邊上收到地面下（不會看到一片懸空的邊）
+      // 2026-12-13 水田農地（x −58～88）緊貼這道山稜的西端：近看是一座光滑的綠色圓錐 → 有農地時西端退到 x 150 以東
+      const ex = Math.min(1, (x - X0) / 30, (X1 - x) / 30, FARM_ON ? (x - 150) / 45 : 1), ez = Math.min(1, (z - Z0) / 22)               // 邊上收到地面下（不會看到一片懸空的邊）
       h = h * Math.max(0, ex) * Math.max(0, ez) - 12 * (1 - Math.min(ex, ez))
       P.push(x, 4 + h, z)
       // 顏色：大部分是林子（深綠、遠一點偏藍灰），稜線附近、陡的地方露出米灰花崗岩和黑色水痕

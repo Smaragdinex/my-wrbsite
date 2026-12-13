@@ -685,7 +685,7 @@ export async function buildWorld(canvas, { onProgress, extraReserve = [], extraM
   { const r0 = water.reflect; let fr = 0
     water.reflect = (renderer, sc, cam, scale, every) => {
       const p = cam.position; if (inStoreXZ(p.x, p.z, 0.5)) return   // 人在相機行裡：牆擋住，水面看不到（出生點就在店裡）
-      alpine.farmMirror?.reflect(renderer, sc, cam, scale, every)   // 2026-12-13 水田（離花園水池、濕地都超過倒影範圍，不會同時畫）
+      if (!/farmx=[^&]*mirror/.test(location.search)) alpine.farmMirror?.reflect(renderer, sc, cam, scale, every)   // 2026-12-13 水田（離花園水池、濕地都超過倒影範圍，不會同時畫）
       const wm = alpine.wetMirror, poolOn = cam.position.distanceTo(_poolC) <= 90 && cam.position.y > POOL.water + 0.05, wetOn = !!wm?.active(cam)
       if (!(poolOn && wetOn)) { r0(renderer, sc, cam, scale, every); wm?.reflect(renderer, sc, cam, scale, every); return }
       const k = fr++ % (2 * every)

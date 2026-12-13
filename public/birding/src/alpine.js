@@ -381,20 +381,27 @@ function buildInterior(lib, avoid = []) {
         } else if (ez === 'farm') {
           // 2026-12-13 水田農地：田底濕泥（稻樁田是金黃的稻草茬）、田埂和田邊綠草、農路土黃、晒穀場水泥、南邊花田（油菜花黃／波斯菊粉夾綠葉）
           const y = pos[k * 3 + 1], r = y - FARM.WY, n1 = fbm2(x * 0.07 + 3, z * 0.07 - 8, 3), n2 = fbm2(x * 0.45, z * 0.45 + 2, 2)
-          const grassC = new THREE.Color().setHSL(0.21 + 0.03 * n1, 0.45, 0.22 + 0.05 * n1)
+          const grassC = new THREE.Color().setHSL(0.24 + 0.03 * n1, 0.5, 0.14 + 0.04 * n1)   // 比公園草坪深、綠（第一版跟周圍一樣淡黃綠，田埂和路肩看起來像沙地）
           const g0 = grassC.clone(), P = farmPlot(x, z)
           if (P && P.e > 0.7) {
             if (P.kind === 'stub') { g0.setHSL(0.11 + 0.015 * n2, 0.48, 0.36 + 0.06 * n2); g0.lerp(new THREE.Color().setHSL(0.08, 0.3, 0.2), ss(0.3, 0.0, Math.abs(Math.sin(x * Math.PI / 0.3))) * 0.45) }   // 一行行稻樁
             else g0.setHSL(0.075 + 0.01 * n2, 0.28, 0.13 + 0.03 * n2 + 0.02 * n1)   // 浸水田的田底：深色濕泥
+            if (P.kind === 'rice') g0.lerp(new THREE.Color().setHSL(0.22, 0.4, 0.16), 0.45)   // 秧田：遠看（秧苗 LOD 前）偏綠
             if (P.kind === 'mud') g0.lerp(new THREE.Color().setHSL(0.2, 0.35, 0.18), ss(0.6, 0.75, n1) * 0.5)   // 剛退水的泥面：一塊塊冒出來的再生稻、雜草
-          } else if (P) g0.lerp(new THREE.Color().setHSL(0.18, 0.4, 0.2), ss(0.6, 0.3, n2) * 0.5)   // 田埂：雜草
+          } else if (P) g0.setHSL(0.24 + 0.03 * n2, 0.5, 0.12 + 0.04 * n1).lerp(new THREE.Color().setHSL(0.09, 0.25, 0.2), ss(0.62, 0.8, n2) * 0.5)   // 田埂：深綠雜草（上面還有 farm.js 的草叢），偶爾露出泥
           if (z > 151 && z < 165.5) {   // 花田
             const fl = FARM.flowers.find((f) => x > f[0] && x < f[1])
             if (fl) { const leaf = new THREE.Color().setHSL(0.24, 0.5, 0.22), bloom = fl[2] === 'y' ? new THREE.Color().setHSL(0.14, 0.85, 0.5) : new THREE.Color().setHSL(0.93 + 0.04 * n1, 0.55, 0.62)
               g0.copy(leaf).lerp(new THREE.Color().setHSL(0.08, 0.3, 0.2), 0.35 * ss(0.2, -0.5, Math.cos(z * Math.PI * 2 / 1.1))).lerp(bloom, 0.12 * ss(0.4, 0.7, n2)) }   // 花叢底下：綠葉、畦溝露出土（花本身是 farm.js 的花叢）
           }
           if (r < -0.02) g0.lerp(new THREE.Color().setHSL(0.08, 0.25, 0.11), 0.5)   // 水底再暗一點
-          const rd = farmRoadD(x, z); if (x > FARM.X0 - 4) g0.lerp(new THREE.Color().setHSL(0.09, 0.3, 0.42 + 0.05 * n2), ss(2.0, 1.4, rd))   // 農路：土黃
+          const rd = farmRoadD(x, z); if (x > FARM.X0 - 4) {   // 農路：中間 2.6 m 水泥（舊、有點髒、兩條輪胎磨亮的痕、中間一線草），兩邊路肩是草
+            const crete = new THREE.Color().setHSL(0.1, 0.07, 0.4 + 0.05 * n2 + 0.03 * n1)
+            crete.lerp(new THREE.Color().setHSL(0.09, 0.12, 0.36), ss(0.55, 0.75, fbm2(x * 0.6, z * 0.6 + 5, 2)) * 0.6)   // 一塊塊泥漬
+            crete.lerp(new THREE.Color().setHSL(0.1, 0.05, 0.48), ss(0.3, 0.05, Math.abs(rd - 0.68)) * 0.35)   // 輪胎痕：磨得比較亮
+            crete.lerp(grassC, ss(0.22, 0.05, rd) * 0.55)   // 路中間一線草
+            g0.lerp(crete, ss(1.42, 1.25, rd))
+          }
           { const [a, b, c2, d] = FARM.yard; if (x > a && x < b && z > c2 && z < d) g0.setHSL(0.1, 0.06, 0.46 + 0.04 * n2) }   // 晒穀場
           const out = Math.max(FARM.X0 - x, x - FARM.X1, FARM.Z0 - z, z - FARM.Z1)
           c.lerp(g0, 1 - ss(0, 4, out))
