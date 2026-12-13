@@ -890,7 +890,9 @@ export const FARM = {
 FARM.kindAt = (ci, ri) => FARM.kinds[ri]?.[ci]
 FARM.FLOOR = { mud: 0.004, sh: -0.07, deep: -0.17, stub: 0.05, rice: -0.05 }
 export const farmIn = (x, z, m = 0) => farmOn() && x > FARM.X0 - 4 - m && x < FARM.X1 + 4 + m && z > FARM.Z0 - 4 - m && z < FARM.Z1 + 4 + m
-export function farmRho(x, z) { return farmOn() ? (Math.abs((x - 15) / 78) ** 8 + Math.abs((z - 205) / 61) ** 8) ** (1 / 8) : 9 }
+// 2026-12-13 使用者圈農地東南角：農地和主園區中間夾一塊三角形的園外地（x 46～90、z 105～145），籬笆把農地和東南邊的林子隔開
+// → 再加一塊橢圓把那個凹口補進園區，籬笆自動退到外面，農地可以直接走進林子
+export function farmRho(x, z) { return farmOn() ? Math.min((Math.abs((x - 15) / 78) ** 8 + Math.abs((z - 205) / 61) ** 8) ** (1 / 8), (Math.abs((x - 68) / 34) ** 4 + Math.abs((z - 127) / 28) ** 4) ** (1 / 4)) : 9 }
 // 田埂不畫成尺畫的直線：座標先微微扭一下再找格子
 const farmWarp = (x, z) => [x + 1.1 * (fbm2(z * 0.025 + 3, 7.7, 2) - 0.5), z + 1.1 * (fbm2(x * 0.025 - 5, 2.2, 2) - 0.5)]
 // 這點在哪一塊田：{ci, ri, e（離田邊幾公尺）}；不在田裡回傳 null
