@@ -12,7 +12,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { buildSummit } from './summit.js'
 import { WATER_FX } from './waterfx.js'
 import { TERRAIN_COL, ALP_WALKS, AS, CABIN, CAMP, ALP, ALP_S, savK, DELTA, deltaK, LOBES, lobeSweep, ALP_STREAM, ALP_STREAMS, RIVER_BRIDGES, bridgeLanterns, ALP_POND, ALP_TRAIL, ALP_BRIDGE, ALP_GRID, ALP_HEIGHTS, ALP_PEAK, BRIDGE_DIM, alpineHeight, alpineTrailDist, alpineStreamDist, alpineStreamS, streamWater, streamLatOff, inAlpine, domeY, domeRho, outerR, addCollider, gardenRho, pathClearAt, terrainHeight, YOSE, FIG_FORCED, eastZone, EAST, wetSD, inLagoon, grassSD, WEST, westBarX, westH, westWaterSD, westMudSD, tideU, TIDE, inStoreXZ , FARM, FARM_ON, farmIn, farmPlot, farmRoadD, farmDitchD } from './layout.js'
-import { scatter, parts } from './plants.js'
+import { scatter, parts, thinCards } from './plants.js'
 import { lampLit, LAMP_U } from './walkway.js'
 import { nearGiant, forestK } from './giants.js'
 import { barkMaterial } from './bark.js'
@@ -159,6 +159,9 @@ export function coniferR(kind) {
   let r = 0; for (const n of [kind, kind + '_lo']) { const g = CONIFER_KIT[n]; if (!g) continue; if (!g.boundingBox) g.computeBoundingBox(); const b = g.boundingBox; r = Math.max(r, -b.min.x, b.max.x, -b.min.z, b.max.z) }
   return r || (kind === 'fir' ? 0.19 : 0.29)
 }
+// 2026-12-15 針葉樹中距離版（50～144 m）：完整樹冠留一半的針葉簇、各自放大 1.4 倍補滿（3,500 面 → 約 1,750 面；留 1/3 試過，樹看起來變瘦、一層層有空隙）。
+// 以前 144 m 內都畫完整樹冠，紅杉林一個畫面七百多棵 = 260 萬面；更遠照舊用 420 面的輕量版
+export function coniferMidGeo(kind) { const K = CONIFER_KIT?.[kind], t = K ? thinCards(K, 2, 1.4) : null; return t ? shadeConifer(t.toNonIndexed(), kind === 'fir') : null }
 export function coniferLoGeo(kind) { const K = CONIFER_KIT?.[kind + '_lo']; return K ? shadeConifer(K.clone().toNonIndexed(), kind === 'fir') : null }
 export function coniferGeo(kind, tiersN) {
   if (CONIFER_KIT) { const K = CONIFER_KIT[(tiersN != null && tiersN <= 10) ? kind + '_lo' : kind]; if (K) return shadeConifer(K.clone().toNonIndexed(), kind === 'fir') }
@@ -1648,7 +1651,9 @@ function buildInterior(lib, avoid = []) {
       // 遠處換輕量版的立體樹冠（同樣的擺放、顏色）
       const lo = coniferLoGeo(kind); let lows = []
       if (lo) { const lm = new THREE.InstancedMesh(lo, needleM, list.length); lm.instanceMatrix.array.set(ms[0].instanceMatrix.array); if (ms[0].instanceColor) lm.instanceColor = ms[0].instanceColor.clone(); lm.castShadow = true; lm.receiveShadow = true; lm.count = 0; g.add(lm); lows = [lm, null, null] }
-      lodRegister(ms, 12, lows)   // 視野外的樹不畫（山區變大，樹多了一倍）
+      const mg = lo ? coniferMidGeo(kind) : null; let lodOpt = {}
+      if (mg) { const mm2 = new THREE.InstancedMesh(mg, needleM, list.length); mm2.instanceMatrix.array.set(ms[0].instanceMatrix.array); if (ms[0].instanceColor) mm2.instanceColor = ms[0].instanceColor.clone(); mm2.castShadow = true; mm2.receiveShadow = true; mm2.count = 0; mm2.name = 'coniferMid'; g.add(mm2); lodOpt = { dL: 60, far2: [lows, 144] }; lows = [mm2, null, null] }
+      lodRegister(ms, 12, lows, lodOpt)   // 視野外的樹不畫（山區變大，樹多了一倍）
     }
     // 山頂一圈：玉山圓柏（矮、往旁邊爬的針葉灌叢，跟鐵杉同一套卡片壓扁）、玉山杜鵑（革質葉＋粉紅花，葉片卡片）
     {

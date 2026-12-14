@@ -9,7 +9,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { YOSE, alpineHeight, alpineStreamDist, addCollider } from './layout.js'
 import { mulberry32, fbm2 } from './noise.js'
-import { coniferGeo, needleMaterial } from './alpine.js'
+import { coniferGeo, needleMaterial, coniferMidGeo } from './alpine.js'
+import { lodRegister } from './lod.js'
 import { scatter, lowGeo } from './plants.js'
 import { bladeMesh } from './flora.js'
 import { waterNormalTex } from './textures.js'
@@ -259,11 +260,16 @@ export function buildSummit(scene, kit, lib) {
     const crown = noBud(coniferGeo('fir', 14)), trunk = new THREE.CylinderGeometry(0.006, 0.026, 0.86, 6).translate(0, 0.43, 0)
     const core = new THREE.ConeGeometry(0.085, 0.76, 8, 1, true).translate(0, 0.5, 0)
     const mats = [needleMaterial(), new THREE.MeshStandardMaterial({ color: 0x5a4636, roughness: 0.95 }), new THREE.MeshStandardMaterial({ color: 0x1f3522, roughness: 1 })]
+    const ims = []
     ;[crown, trunk, core].forEach((geo, gi) => {
       const im = new THREE.InstancedMesh(geo, mats[gi], trees.length)
       trees.forEach((t, i) => { im.setMatrixAt(i, m4.compose(V(t.x, t.y, t.z), q.setFromAxisAngle(V(0, 1, 0), t.c * 40), V(t.H * t.w, t.H, t.H * t.w))); if (gi === 0) im.setColorAt(i, c.setHSL(0.27 + (t.c - 0.5) * 0.06, 0.22 + t.c * 0.15, 0.62 + t.c * 0.25)) })
-      im.castShadow = gi !== 1; im.receiveShadow = true; im.computeBoundingSphere(); g.add(im)
+      im.castShadow = gi !== 1; im.receiveShadow = true; im.computeBoundingSphere(); g.add(im); ims.push(im)
     })
+    // 2026-12-15 山頂的冷杉以前沒有遠距離版本（從螺旋步道看過去三百棵 × 3,300 面）：60 m 外換中距離版（針葉簇留一半）
+    const mk = (geo) => { if (!geo) return null; const lm = new THREE.InstancedMesh(geo, mats[0], trees.length); lm.instanceMatrix.array.set(ims[0].instanceMatrix.array); lm.instanceColor = ims[0].instanceColor.clone(); lm.castShadow = true; lm.receiveShadow = true; lm.count = 0; lm.name = 'summitFirLow'; g.add(lm); return lm }
+    const mid = trees.length ? mk(coniferMidGeo('fir')) : null
+    if (mid) lodRegister(ims, 12, [mid, null, null], { dL: 60 })   // 不再換 420 面的輕量版：試過，山頂的樹從步道看過去變得稀稀瘦瘦
   }
   // （山腰的大塊掃描岩石拿掉：陡坡上一半懸空；露岩改在山體 shader 裡畫）
 

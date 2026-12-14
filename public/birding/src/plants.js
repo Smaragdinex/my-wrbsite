@@ -24,6 +24,37 @@ let simp = null
 const LOW_RATIO = 0.25, LOW_ERR = 0.04, LOW_MIN_TRIS = 1200
 const lowCache = new Map()
 // opt：{ ratio, border }——2026-12-14 狗牙根草皮：鎖邊只減到 65%（草葉全是邊），改成不鎖邊、減到 12%（10 m 外 8 公分的草看不出差）
+// 2026-12-15 一片片分開的葉片（山區針葉樹：一棵 3,500 面、雙面去背）meshoptimizer 減不動（每片都是邊）→ 以前沒有遠距離版本，再遠都畫全部，
+// 紅杉林一個畫面 260 萬面都是它。改成：把連在一起的面算一片，四片留一片、留下的以自己的中心放大 1.9 倍補回份量（面數剩 1/4）。
+// 2026-12-15 實測：螺旋步道只快約 4%（誤差範圍內），但山頂、遠處的針葉樹看得出變稀變胖 → 預設關，?cardlow=1 才開（留著給之後比較）
+const CARDLOW = typeof location !== 'undefined' && /[?&]cardlow=1/.test(location.search)
+function cardLow(geo, P, idx, keep = 4, grow = 1.9) {
+  const attrs = Object.entries(geo.attributes)
+  if (attrs.some(([, a]) => a.isInterleavedBufferAttribute)) return null
+  const nv = P.length / 3, par = new Int32Array(nv); for (let i = 0; i < nv; i++) par[i] = i
+  const find = (a) => { while (par[a] !== a) { par[a] = par[par[a]]; a = par[a] } return a }
+  for (let i = 0; i < idx.length; i += 3) { const a = find(idx[i]), b = find(idx[i + 1]), c = find(idx[i + 2]); if (b !== a) par[b] = a; if (c !== a) par[c] = a }
+  const comp = new Int32Array(nv).fill(-1); let nc = 0
+  for (let i = 0; i < idx.length; i++) { const r = find(idx[i]); if (comp[r] < 0) comp[r] = nc++ }
+  if (nc < 24) return null   // 不是葉片堆（整塊連在一起的東西）
+  const cen = new Float64Array(nc * 3), cnt = new Int32Array(nc)
+  for (let v = 0; v < nv; v++) { const c = comp[find(v)]; if (c < 0) continue; cen[c * 3] += P[v * 3]; cen[c * 3 + 1] += P[v * 3 + 1]; cen[c * 3 + 2] += P[v * 3 + 2]; cnt[c]++ }
+  const map = new Int32Array(nv).fill(-1); let n2 = 0
+  for (let v = 0; v < nv; v++) { const c = comp[find(v)]; if (c >= 0 && c % keep === 0) map[v] = n2++ }
+  const out = new THREE.BufferGeometry()
+  for (const [k, a] of attrs) {
+    const sz = a.itemSize, arr = new a.array.constructor(n2 * sz)
+    for (let v = 0; v < nv; v++) { const m = map[v]; if (m < 0) continue; for (let j = 0; j < sz; j++) arr[m * sz + j] = a.array[v * sz + j] }
+    if (k === 'position') for (let v = 0; v < nv; v++) { const m = map[v]; if (m < 0) continue; const c = comp[find(v)]; for (let j = 0; j < 3; j++) { const o = cen[c * 3 + j] / cnt[c]; arr[m * 3 + j] = o + (P[v * 3 + j] - o) * grow } }
+    out.setAttribute(k, new THREE.BufferAttribute(arr, sz, a.normalized))
+  }
+  const I = []
+  for (let i = 0; i < idx.length; i += 3) { const a = map[idx[i]]; if (a >= 0) I.push(a, map[idx[i + 1]], map[idx[i + 2]]) }
+  out.setIndex(I)
+  if (!geo.boundingSphere) geo.computeBoundingSphere()
+  out.boundingSphere = geo.boundingSphere.clone(); out.boundingSphere.radius *= 1.1; out.boundingBox = geo.boundingBox?.clone() ?? null
+  return out
+}
 export function lowGeo(geo, opt = null) {
   if (!opt && lowCache.has(geo)) return lowCache.get(geo)
   let out = null
@@ -40,10 +71,17 @@ export function lowGeo(geo, opt = null) {
       out.setIndex(new THREE.BufferAttribute(res, 1))
       if (!geo.boundingSphere) geo.computeBoundingSphere()
       out.boundingSphere = geo.boundingSphere.clone(); out.boundingBox = geo.boundingBox?.clone() ?? null
-    }
+    } else if (!opt && CARDLOW) out = cardLow(geo, P, idx)
   }
   if (!opt) lowCache.set(geo, out)
   return out
+}
+// 給有索引的葉片堆幾何做更遠一級（alpine.js 的針葉樹）：留 1/keep 的葉片、各自放大 grow 倍
+export function thinCards(geo, keep = 4, grow = 1.9) {
+  if (!CARDLOW || !geo.index) return null
+  const pos = geo.attributes.position, P = new Float32Array(pos.count * 3)
+  for (let i = 0; i < pos.count; i++) { P[i * 3] = pos.getX(i); P[i * 3 + 1] = pos.getY(i); P[i * 3 + 2] = pos.getZ(i) }
+  return cardLow(geo, P, geo.index.array, keep, grow)
 }
 lodSetLowGen(lowGeo)
 // 2026-11-17 使用者「紅杉林、非洲區很卡」：量到走路每 24 m 陰影搬家重畫時，陰影要畫 960 萬個三角形（紅杉林），那一格卡 50～500 ms。
