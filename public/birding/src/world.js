@@ -300,26 +300,34 @@ export async function buildWorld(canvas, { onProgress, extraReserve = [], extraM
   window.__worldTier = TIER
   const TEXCAP = { full: 4096, mid: 1024, lite: 512 }[TIER], BIRD_RANGE = { full: 1e9, mid: 170, lite: 110 }[TIER]
   const capped = new WeakSet(), memStat = { tier: TIER, shrunk: 0, savedMB: 0 }
-  const capTextures = (root = scene) => {
+  // 12-15 平板／手機：鳥、手上的相機以外的貼圖（植物、石頭、地面、店）再縮到 256（iPad 顯示記憶體不夠，lite 還有 430 MB 貼圖）
+  const ENVCAP = (PHONE || TABLET) && TIER === 'lite' ? 256 : TEXCAP
+  const capOne = (t, cap) => {
+    if (!t || !t.isTexture || capped.has(t) || t.isCompressedTexture || t.isDataTexture || t.isRenderTargetTexture || t.isCubeTexture) return
+    const im = t.image; if (!im || !(im instanceof ImageBitmap || im instanceof HTMLImageElement || im instanceof HTMLCanvasElement)) return
+    const w = im.width, h = im.height; if (!w || !h) return   // 還沒載完：下次掃到再處理
+    capped.add(t); if (Math.max(w, h) <= cap) return
+    const k2 = cap / Math.max(w, h), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w * k2)); c.height = Math.max(1, Math.round(h * k2))
+    c.getContext('2d').drawImage(im, 0, 0, c.width, c.height)
+    t.image = c; t.needsUpdate = true; im.close?.()
+    memStat.shrunk++; memStat.savedMB += (w * h - c.width * c.height) * 4 * 1.33 / 1e6
+  }
+  const capTextures = (root = scene, cap = null) => {
     if (TEXCAP >= 4096) return
-    root.traverse((o) => {
+    const walk = (o, c) => {
+      if (c === ENVCAP && (o.isCamera || /_rig$/.test(o.name) || o.userData.bird)) c = TEXCAP   // 鳥、相機（手上拿的）近看：保留
       const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []
-      for (const m of ms) for (const k in m) {
-        const t = m[k]; if (!t || !t.isTexture || capped.has(t) || t.isCompressedTexture || t.isDataTexture || t.isRenderTargetTexture || t.isCubeTexture) continue
-        const im = t.image; if (!im || !(im instanceof ImageBitmap || im instanceof HTMLImageElement || im instanceof HTMLCanvasElement)) continue
-        const w = im.width, h = im.height; if (!w || !h) continue   // 還沒載完：下次掃到再處理
-        capped.add(t); if (Math.max(w, h) <= TEXCAP) continue
-        const k2 = TEXCAP / Math.max(w, h), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w * k2)); c.height = Math.max(1, Math.round(h * k2))
-        c.getContext('2d').drawImage(im, 0, 0, c.width, c.height)
-        t.image = c; t.needsUpdate = true; im.close?.()
-        memStat.shrunk++; memStat.savedMB += (w * h - c.width * c.height) * 4 * 1.33 / 1e6
-      }
-    })
+      for (const m of ms) for (const k in m) capOne(m[k], c)
+      for (const ch of o.children) walk(ch, c)
+    }
+    walk(root, cap ?? (root === scene ? ENVCAP : TEXCAP))
   }
   // 2026-11-13 貼圖斜著看（石板路、地面、樹皮）不要糊：所有貼圖開到這張顯示卡能給的最大各向異性過濾（輕量等級 4 倍）。代價很小
   const ANI = TIER === 'lite' ? 4 : renderer.capabilities.getMaxAnisotropy(), aniDone = new WeakSet()
   const sharpen = (root = scene) => root.traverse((o) => { const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []; for (const m of ms) for (const k in m) { const t = m[k]; if (t && t.isTexture && !aniDone.has(t) && !t.isRenderTargetTexture && !t.isDataTexture && t.anisotropy < ANI && t.minFilter !== THREE.NearestFilter) { aniDone.add(t); t.anisotropy = ANI; t.needsUpdate = true } } })
   for (const ms of [2500, 8000, 20000, 45000]) setTimeout(() => { lodSweep(); capTextures(); sharpen() }, ms)
+  // 12-15 中間才載好的貼圖（店裡的相機、手、晚到的模型）也要在第一次畫之前縮：前兩分鐘每 3 秒掃一次
+  if (TEXCAP < 4096) { let k = 0; const iv = setInterval(() => { capTextures(); if (++k > 40) clearInterval(iv) }, 3000) }
   setTimeout(() => lodInit({ renderer, sun, hemi }), 1500)   // 遠景替身：等場景建好、進場後才開始烘
   const walkRoot = buildWalkways(scene, walkKit)   // 2026-11-11 吊橋橋面、橋頭平台、巨木林木棧道（Blender 零件）
   // 2026-11-10 果樹上的鳥：在掃描的雀榕（不含葉子）上，從上往下打射線找「上面有空間、左右各一段差不多水平的直枝」，
@@ -801,7 +809,7 @@ export async function buildWorld(canvas, { onProgress, extraReserve = [], extraM
   const groundAt = (x, z) => inAlpine(x, z) ? alpineHeight(x, z) : terrainHeight(x, z)   // 相機對焦用（camera.js aim）
   // lodSync：截圖／錄影工具（tools/record/helpers.js still）直接把鏡頭擺到某處就畫，沒跑 tick → LOD、遠處小東西剔除還停在玩家的位置（石橋的石塊會被當成太遠不畫）。畫之前先照這台鏡頭更新一次
   const lodSync = (cam = camera) => { cam.getWorldPosition(_occP); occUpdate(_occP); occObjects(scene); lodUpdate(cam, true); bigLodUpdate(cam, renderer.domElement.height); tinyCull(scene, cam, 0); alpine.terrainLod?.(cam) }
-  return { setBloom: (v) => { bloom.on = !!v }, occ, lodStats, bigLodStats, shadows, cumulus, get climate() { return climateNow }, groundAt, memStat, streamBirds, streamState, renderer, scene, camera, sun, hemi, birds, flora, water, clouds, tick, render, time, weather, quality, plantLib, halls, alpine, shadows, lodSync }   // plantLib：相機行的植物牆、花槽也用同一批寫實植物
+  return { setBloom: (v) => { bloom.on = !!v }, occ, lodStats, bigLodStats, shadows, cumulus, get climate() { return climateNow }, groundAt, memStat, capTextures, streamBirds, streamState, renderer, scene, camera, sun, hemi, birds, flora, water, clouds, tick, render, time, weather, quality, plantLib, halls, alpine, shadows, lodSync }   // plantLib：相機行的植物牆、花槽也用同一批寫實植物
 }
 
 /* ---------- 日夜 ---------- */

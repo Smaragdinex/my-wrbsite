@@ -236,6 +236,7 @@ window.__pinnedLights = pinLights(scene)
 window.__twoPass = twoPass(scene); window.__twoPassToggle = twoPassToggle   // 2026-11-20 透明雙面材質拆成背面＋正面兩個物件（省每格兩次 needsUpdate），見 twopass.js
 window.__whiteColor = unifyVariants(scene); window.__variantsToggle = (on) => variantsToggle(scene, on)   // 2026-11-20 共用材質的 InstancedMesh 都給 instanceColor（白），不用每個換 shader，見 matvariants.js
 // 預熱：先畫一張，著色器編譯完再拿掉載入畫面
+world.capTextures?.()   // 2026-12-15 iPad 卡 84%：以前縮貼圖只靠 2.5/8/20/45 秒的計時器，預熱時還有 83 張原尺寸（多 667 MB）一起送進顯示卡 → 預熱前先縮
 world.tick(0, 0.016)
 await renderer.compileAsync(scene, camera)
 // 再到店裡、店門口、回頭看店、水池邊各預熱一次：每個地方的霧、燈、看得到的東西不一樣，著色器版本也不同；
@@ -246,7 +247,7 @@ const WARM = [[-77.4, 0, 90], [-74, 0, -90], [-55, 2, 90], [-15, -25, 60], [103,
 // 紅杉林、東邊林道、稀樹草原、三角洲、濕地木棧道也先預熱
 WARM.push([200, -40, -60], [292, 60, 0], [330, 86, -60], [400, 125, -60], [447, 181, -120], [-6, -142, 180], [60, -100, 180])
 for (const [wi, [x, z, yaw]] of WARM.entries()) {
-  setLoad(0.8 + 0.18 * wi / WARM.length, tr('準備畫面…'))
+  setLoad(0.8 + 0.18 * wi / WARM.length, tr('準備畫面…')); world.capTextures?.()
   camera.position.set(x, supportAt(x, z, 99).y + 1.7, z); camera.rotation.set(0, yaw * Math.PI / 180, 0, 'YXZ'); camera.updateMatrixWorld()
   world.tick(0, 0.016); store.tick(0, 0.016, camera, { play: false, look: false })
   await renderer.compileAsync(scene, camera)
