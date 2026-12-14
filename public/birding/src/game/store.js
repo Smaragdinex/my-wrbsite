@@ -84,6 +84,7 @@ export function preloadStore() {
   return Promise.all(urls.map((u) => fetch(u).then((r) => r.arrayBuffer()).catch(() => null)))
 }
 export async function buildStore(scene, state, plantLib, { getSound = () => true } = {}) {
+  const UE_SHOP = typeof location === 'undefined' || !/[?&]oldshop=1/.test(location.search)   // 12-14 跟 UE 版同一個樣子（見最後「跟 UE 版同步」）；?oldshop=1 回舊版
   const VER = new URL(import.meta.url).searchParams.get('v') ?? ''
   const loader = new GLTFLoader()
   const load = (p) => loader.loadAsync(`${p}?v=${VER}`).then((r) => r.scene)
@@ -786,7 +787,7 @@ totalEmissiveRadiance = mix( totalEmissiveRadiance, totalEmissiveRadiance * vec3
     const ms = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.345), scrMat(monT, 0.9)); ms.position.set(0, 0.006, 0.0115); panel.add(ms)
     mon.traverse((m) => { if (m.isMesh) m.castShadow = true })
   }
-  {
+  if (!UE_SHOP) {   // 12-13 UE 版使用者「桌子上白綠那個袋子移除」
     const bagT = canvasTex(256, 256, (x, w, h) => {
       x.fillStyle = '#f3efe6'; x.fillRect(0, 0, w, h); x.fillStyle = '#2f7d4f'; x.fillRect(0, h * 0.55, w, h * 0.12)
       x.fillStyle = '#1f2a24'; x.font = `bold 40px ${FONT_SANS}`; x.textAlign = 'center'; x.fillText(tr('相機行'), w / 2, h * 0.4, w - 24)
@@ -1910,6 +1911,88 @@ ${NIGHT_FIX(LNK, SKY, +(new URLSearchParams(location.search).get('sofad') ?? 1.2
     })
     for (const m of [hM, iM, lM]) { m.name = 'downlights'; m.userData.noGrid = true; g.add(m) }
     g.userData.bakeSpots = spots
+  }
+  /* ---------- 12-14 跟 UE 版同步（使用者：「相機店也改成新的」＝ UE 那邊 12-13 改過的樣子；birdwatch-unreal/Tools/store_*.py、ue_store_*.py） ----------
+     刪：西半圈四座 S 形鏡頭牆（w_*）、雕塑的金色緞帶、白綠產品盒、紙袋（上面）、花瓶細枝＋葉子、玻璃帷幕＋柱子＋外圈飾帶、舊弧牆、屋頂圓錐、平天窗
+     切：天花板弧形板中間挖空（留兩邊 0.35 m 白邊）、屋頂 r 3.3～11.55 拿掉、舊帷幕的窗框窗台（m_white／m_dark／m_glow）
+     加：models/store-ue/ 三個檔（UE 那邊 Python 產的，座標就是這裡的世界座標）：弧牆＋一條連續波浪長窗、波浪長櫃、玻璃屋頂＋微拱天井玻璃
+         烘焙間接光在 UV1～3（storeexport.js 的換算：線性 = giB² × sb × π）→ 換回 giB／giS，不用重烘 */
+  if (UE_SHOP && !GREY) {
+    const allM = new Set(); g.traverse((o) => { if (o.isMesh) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => m && allM.add(m)) })
+    const lin = (c) => [c.r, c.g, c.b]
+    const near = (a, b, e = 0.012) => a.every((v, i) => Math.abs(v - b[i]) < e)
+    const findM = (rgb, rough, metal = 0, emi = null) => [...allM].find((m) => m.isMeshStandardMaterial && near(lin(m.color), rgb) && Math.abs(m.roughness - rough) < 0.03 && Math.abs(m.metalness - metal) < 0.03 && (!emi || near(lin(m.emissive), emi, 0.03)))
+    const twig = (m) => m.isMeshStandardMaterial && m.color.getHex() === 0x5a4632 && m.roughness === 0.8
+    const kill = []
+    g.traverse((o) => {
+      if (!o.isMesh || o.parent !== g && o.parent?.name === 'twoPassFront') return
+      const n = o.name, m = o.material
+      if (/^w_/.test(n) || /^(h_ribbon|h_ribcore|roof_cone|columns|ext_bands|m_wall|skylight)$/.test(n) || m === boxM || m === leafM || (m && !Array.isArray(m) && twig(m))) kill.push(o)
+      else if (m === glassM && !n) { const s = new THREE.Box3().setFromObject(o).getSize(V(0, 0, 0)); if (s.x > 10) kill.push(o) }   // 玻璃帷幕（沒名字那片）
+    })
+    for (const o of kill) o.removeFromParent()
+    // 切三角形：drop(重心, 法線, 三頂點離圓心最近/最遠) → true 就拿掉；屬性（含 giB／giS）照搬
+    const cut = (o, drop) => {
+      const geo = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry, p = geo.attributes.position, nT = p.count / 3, keep = []
+      o.updateWorldMatrix(true, false)
+      const a = V(0, 0, 0), b = V(0, 0, 0), c = V(0, 0, 0), ce = V(0, 0, 0), nn = V(0, 0, 0), e = V(0, 0, 0)
+      for (let t = 0; t < nT; t++) {
+        a.fromBufferAttribute(p, 3 * t).applyMatrix4(o.matrixWorld); b.fromBufferAttribute(p, 3 * t + 1).applyMatrix4(o.matrixWorld); c.fromBufferAttribute(p, 3 * t + 2).applyMatrix4(o.matrixWorld)
+        ce.copy(a).add(b).add(c).divideScalar(3); nn.subVectors(b, a).cross(e.subVectors(c, a)).normalize()
+        const ra = Math.hypot(a.x - CX, a.z), rb = Math.hypot(b.x - CX, b.z), rc = Math.hypot(c.x - CX, c.z)
+        if (!drop(ce, nn, Math.min(ra, rb, rc), Math.max(ra, rb, rc))) keep.push(t)
+      }
+      const out = new THREE.BufferGeometry()
+      for (const [k, at] of Object.entries(geo.attributes)) {
+        const sz = at.itemSize, arr = new at.array.constructor(keep.length * 3 * sz)
+        keep.forEach((t, i) => arr.set(at.array.subarray(t * 3 * sz, (t + 1) * 3 * sz), i * 3 * sz))
+        out.setAttribute(k, new THREE.BufferAttribute(arr, sz, at.normalized))
+      }
+      o.geometry = out
+    }
+    const BANDS = [[4.25, 5.7], [5.95, 7.6], [7.85, 9.6], [9.85, 11.45]], EDGE = 0.35
+    const deg = (q) => { const d = THREE.MathUtils.radToDeg(Math.atan2(q.z, q.x - CX)); return d < 0 ? d + 360 : d }
+    const a0 = THREE.MathUtils.radToDeg(Math.acos(11.2 / 12)), a1 = THREE.MathUtils.radToDeg(Math.asin(9.5 / 12)), ARCS = [[a0, a1], [180 - a1, 360 - a0]]
+    g.traverse((o) => {
+      if (!o.isMesh) return
+      if (o.name === 'ceil_rings') cut(o, (c, n, rmin, rmax) => Math.abs(n.y) > 0.5 && BANDS.some(([x0, x1]) => rmin > x0 + EDGE - 0.08 && rmax < x1 - EDGE + 0.08))
+      else if (o.name === 'roof_layers') cut(o, (c) => { const r = Math.hypot(c.x - CX, c.z); return r > 3.3 && r < 11.55 })
+      else if (/^m_(white|dark|glow)$/.test(o.name)) cut(o, (c) => { const d = deg(c); return Math.hypot(c.x - CX, c.z) > 11.74 && c.y < 5.75 && ARCS.some(([x0, x1]) => d >= x0 - 0.5 && d <= x1 + 0.5) })
+    })
+    // UE 材質編號 → 這裡同一個材質（顏色／粗糙度／金屬度對得上的那個）
+    const roofGlassM = new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(0.02, 0.025, 0.03), transparent: true, opacity: 0.08, roughness: 0.03, metalness: 0, side: THREE.DoubleSide, depthWrite: false })   // UE MI_RoofGlass：淺色玻璃晚上被店裡的光照成一片白
+    const MM = {
+      ring_wall: findM([0.88, 0.823, 0.738], 0.48), ring_seam: findM([0.521, 0.558, 0.584], 0.4, 0.55), ring_glass: glassM, ring_mullion: [...allM].find((m) => m.name === 'shell_white'),
+      wave_body: findM([0.863, 0.791, 0.687], 0.42), wave_top: findM([0.922, 0.871, 0.791], 0.3), wave_led: findM([0, 0, 0], 1, 0, [1, 0.397, 0.068]), wave_glass: glassM, wave_seam: findM([0.521, 0.558, 0.584], 0.4, 0.55),
+      roof_glass: roofGlassM, roof_steel: findM([0.521, 0.546, 0.571], 0.36, 0.9) ?? findM([0.521, 0.558, 0.584], 0.4, 0.55),
+    }
+    const gk = Math.PI * (GI.k ?? 1)
+    const files = await Promise.all(['ring_wall', 'wave_counter', 'roof_glass', 'sun_shell'].map((f) => new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/')).loadAsync(`models/store-ue/${f}.glb?v=${VER}`).catch((e) => (console.warn('store-ue', f, e), null))))   // Draco（Blender 重存，4.6→0.5 MB）
+    for (const gl of files) {
+      if (!gl) continue
+      const list = []; gl.scene.traverse((o) => { if (o.isMesh) list.push(o) })
+      for (const o of list) {
+        if (o.material?.name === 'sun_shell') {   // UE BWStoreDoor 的 SunShell：店外一圈看不到的殼（r 12.3、0～6.3 m＋頂蓋 y 7.9、r 2.9～12.3）只投影子 → 太陽不會從玻璃屋頂、高窗直射進店（天井圓洞照舊）
+          const sh = new THREE.Mesh(o.geometry, new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide })); sh.name = 'ue_sun_shell'
+          sh.castShadow = true; sh.receiveShadow = false; sh.userData.noGrid = true; sh.userData.probeHide = true; sh.frustumCulled = false; g.add(sh); continue
+        }
+        const m = MM[o.material?.name]
+        if (!m) { console.warn('store-ue 沒對到材質', o.material?.name); continue }
+        const geo = o.geometry, ms = new THREE.Mesh(geo, m); o.updateWorldMatrix(true, false); ms.applyMatrix4(o.matrixWorld)
+        ms.name = 'ue_' + o.material.name; ms.castShadow = !m.transparent; ms.receiveShadow = true
+        if (m.transparent) ms.renderOrder = 5
+        if (m.userData.gi && GI.ok) {
+          const n = geo.attributes.position.count, B = new Uint8Array(n * 3), S = new Uint8Array(n * 3), u1 = geo.attributes.uv1, u2 = geo.attributes.uv2, u3 = geo.attributes.uv3
+          const q = (v, s) => Math.round(Math.sqrt(Math.min(1, Math.max(0, v) / (s * gk))) * 255)
+          if (u1 && u2 && u3) for (let i = 0; i < n; i++) {
+            B[i * 3] = q(u1.getX(i), GI.sb); B[i * 3 + 1] = q(u1.getY(i), GI.sb); B[i * 3 + 2] = q(u2.getX(i), GI.sb)
+            S[i * 3] = q(u2.getY(i), GI.ss); S[i * 3 + 1] = q(u3.getX(i), GI.ss); S[i * 3 + 2] = q(u3.getY(i), GI.ss)
+          }
+          geo.setAttribute('giB', new THREE.BufferAttribute(B, 3, true)); geo.setAttribute('giS', new THREE.BufferAttribute(S, 3, true))
+        }
+        g.add(ms)
+      }
+    }
   }
   // 店裡一盞燈（晚上外面很暗，店裡還是亮的）＋層架那邊一盞
   const l1 = new THREE.PointLight(HYB ? 0xffdcab : 0xfff1e0, 26, 20, 1.6); l1.position.set(CX, H, 0); g.add(l1)

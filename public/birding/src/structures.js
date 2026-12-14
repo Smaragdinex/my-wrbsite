@@ -11,6 +11,7 @@ import {
 import { fbm3, noise3, mulberry32 } from './noise.js'
 import * as T from './textures.js'
 import { lodHideFar } from './lod.js'   // 2026-11-14 倒影只畫水池附近
+import { buildWalkwayGeo, walkDeckMaterial, walkSteelMaterial } from './walkway2.js'   // 2026-12-14 寫實步道（同 UE 版）
 
 const tmpM = new THREE.Matrix4()
 
@@ -1265,6 +1266,8 @@ export function rockGeometry(detail = 1, seed = 0) {
 
 /* ---------- 環山空中步道 ---------- */
 export function buildRamp(scene) {
+  const WK2 = typeof location === 'undefined' || !/[?&]oldwalk=1/.test(location.search)   // 2026-12-14 寫實版步道（walkway2.js）；?oldwalk=1 回舊版白色鋼構
+  const wkS = [], wkSup = []
   const N = 900
   const deckP = [], deckU = [], deckI = []
   const sideP = [], sideI = []
@@ -1301,6 +1304,7 @@ export function buildRamp(scene) {
     // 側板上的 LED 燈條（內外兩側）
     const Ao = at(s, p.ri - 0.012), Bo = at(s, p.ro + 0.012)
     ledP.push(Ao.x, Ao.y - 0.09, Ao.z, Ao.x, Ao.y - 0.06, Ao.z, Bo.x, Bo.y - 0.09, Bo.z, Bo.x, Bo.y - 0.06, Bo.z)
+    { const Bc = at(s, p.ro - 0.06); wkS.push({ th: p.th, y: p.y, ri: p.ri, ro: p.ro, len, outCut: inRing(Bc.x, Bc.z, Bc.y) }) }
     railIn.push(new THREE.Vector3(Ai.x, Ai.y + GH + 0.03, Ai.z))
     railOut.push(new THREE.Vector3(Bi.x, Bi.y + GH + 0.03, Bi.z))
   }
@@ -1337,8 +1341,8 @@ export function buildRamp(scene) {
   const wood = T.woodDeckTex()
   const deckMat = new THREE.MeshStandardMaterial({ map: wood, roughness: 0.72, metalness: 0.05, side: THREE.DoubleSide })
   lampLit(deckMat)   // 2026-11-17 地腳燈照在木板上（lamps.js）
-  const steel = new THREE.MeshStandardMaterial({ color: 0xd9dddd, roughness: 0.5, metalness: 0.35, side: THREE.DoubleSide })
-  const stainless = new THREE.MeshStandardMaterial({ color: 0xf2f5f5, roughness: 0.28, metalness: 0.55, envMapIntensity: 1.6 })
+  const steel = WK2 ? walkSteelMaterial() : new THREE.MeshStandardMaterial({ color: 0xd9dddd, roughness: 0.5, metalness: 0.35, side: THREE.DoubleSide })
+  const stainless = WK2 ? steel : new THREE.MeshStandardMaterial({ color: 0xf2f5f5, roughness: 0.28, metalness: 0.55, envMapIntensity: 1.6 })
   // 玻璃：正面幾乎全透明，斜看越來越反光（菲涅耳），反射天空和周圍的綠
   const glassMat = new THREE.MeshPhysicalMaterial({ color: 0xdff0ee, transparent: true, opacity: 0.08, roughness: 0.03, metalness: 0, envMapIntensity: 2.2, clearcoat: 1, clearcoatRoughness: 0.02, side: THREE.DoubleSide, depthWrite: false })
   glassMat.onBeforeCompile = (sh) => {
@@ -1360,7 +1364,8 @@ export function buildRamp(scene) {
   glass.renderOrder = 4
   const edge = new THREE.Mesh(mk(edgeP, edgeI), edgeMat)
   edge.renderOrder = 5
-  scene.add(deck, side, glass, edge, new THREE.Mesh(mk(ledP, ledI), ledMat))
+  if (WK2) scene.add(new THREE.Mesh(mk(ledP, ledI), ledMat))
+  else scene.add(deck, side, glass, edge, new THREE.Mesh(mk(ledP, ledI), ledMat))
 
   // 扶手（不鏽鋼圓管，壓在玻璃頂上）
   const startK = railIn.findIndex((v) => v.y - GH - RAMP.y0 > 0.6)
@@ -1383,7 +1388,7 @@ export function buildRamp(scene) {
       for (const g of [postGeo, shoe]) posts.push(g.clone().rotateY(-p.th).translate(q.x, q.y, q.z))
     }
   }
-  scene.add(new THREE.Mesh(mergeGeometries([...rails, ...posts.map((g) => g.toNonIndexed())].map((g) => (g.index ? g.toNonIndexed() : g))), stainless))
+  if (!WK2) scene.add(new THREE.Mesh(mergeGeometries([...rails, ...posts.map((g) => g.toNonIndexed())].map((g) => (g.index ? g.toNonIndexed() : g))), stainless))
 
   // 2026-11-17 使用者：「公園那個旋轉步道加入燈」。步道兩側只有側板上的 LED 燈條（自己發光、照不到地板，晚上走起來是暗的）→
   // 玻璃欄杆立柱腳下加嵌入式地腳燈：不鏽鋼小燈盒、朝步道那面一條琥珀色發光縫，光只往下往前打在木板上（跟木棧道矮燈同一套 lamps.js，
@@ -1440,7 +1445,7 @@ export function buildRamp(scene) {
     }
     const m = new THREE.Mesh(mergeGeometries(list), steel)
     m.castShadow = true
-    scene.add(m)
+    if (!WK2) scene.add(m)
   }
 
   // 支撐：第一圈用落地柱（混凝土基座＋底板＋柱頭托架），上面幾圈用一對斜撐插進山壁（壁上有錨定鋼板），
@@ -1474,7 +1479,8 @@ export function buildRamp(scene) {
       if (p.y - RAMP.y0 < 0.9) continue
       // 內外各一根柱子，柱頭用一支橫向托架撐住整個步道寬
       const mid = at(s, (p.ri + p.ro) / 2)
-      plates.push(capArm.clone().rotateY(-p.th + Math.PI / 2).rotateY(0).translate(mid.x, mid.y - TH - 0.28, mid.z))
+      const wkCols = []; wkSup.push({ type: 'col', th: p.th, cap: [mid.x, mid.y, mid.z], cols: wkCols })
+      if (!WK2) plates.push(capArm.clone().rotateY(-p.th + Math.PI / 2).rotateY(0).translate(mid.x, mid.y - TH - 0.28, mid.z))
       for (const r of [p.ro - 0.3, p.ri + 0.3]) {
         const q = at(s, r)
         if (poolQ(q.x, q.z) < 1.15) continue           // 池子裡不立柱
@@ -1482,33 +1488,39 @@ export function buildRamp(scene) {
         const gy = terrainHeight(q.x, q.z)
         const h = q.y - TH - 0.34 - gy
         if (h < 0.3) continue
+        wkCols.push({ x: q.x, z: q.z, gy })
+        if (!WK2) {
         beams.push(col.clone().scale(1, h, 1).translate(q.x, gy, q.z))
         concrete.push(footing.clone().translate(q.x, gy, q.z))
         plates.push(basePlate.clone().translate(q.x, gy, q.z))
+        }
         addCollider(q.x, q.z, 0.3, q.y - 0.5)
       }
     } else if (waterfall) {
       // 吊桿：外緣、內緣各一根，往上掛在上一圈步道的底樑
       if (s * RAMP.turns + 1 > RAMP.turns) continue
+      const wkRods = []; wkSup.push({ type: 'hang', th: p.th, rods: wkRods })
       for (const r of [p.ro - 0.25, p.ri + 0.25]) {
         const q = at(s, r); q.y -= TH
         const top = q.clone(); top.y = q.y + turnRise - 0.15
+        wkRods.push([[q.x, q.y, q.z], [top.x, top.y, top.z]]); if (WK2) continue
         beams.push(beamBetween(q, top, 0.035))
         plates.push(new THREE.BoxGeometry(0.14, 0.1, 0.14).translate(q.x, q.y, q.z), new THREE.BoxGeometry(0.14, 0.1, 0.14).translate(top.x, top.y, top.z))
       }
     } else {
       // 一對斜撐：外緣往下斜插進山壁、內緣水平拉到山壁；兩端都有鋼板
+      const wkBr = []
       for (const dth of [-0.035, 0.035]) {
         const th = p.th + dth
         const top = at(s, p.ro - 0.3); top.y -= TH
         const bot = wallPoint(th, p.y - 3.4)
-        beams.push(beamBetween(top, bot, 0.1))
-        addAnchor(bot, th)
+        wkBr.push({ top: [top.x, top.y, top.z], bot: [bot.x, bot.y, bot.z], th })
+        if (!WK2) { beams.push(beamBetween(top, bot, 0.1)); addAnchor(bot, th) }
       }
       const top2 = at(s, p.ri + 0.2); top2.y -= TH
       const w2 = wallPoint(p.th, p.y - TH)
-      beams.push(beamBetween(top2, w2, 0.09))
-      addAnchor(w2, p.th)
+      wkSup.push({ type: 'brace', th: p.th, br: wkBr, tie: { top: [top2.x, top2.y, top2.z], bot: [w2.x, w2.y, w2.z], th: p.th } })
+      if (!WK2) { beams.push(beamBetween(top2, w2, 0.09)); addAnchor(w2, p.th) }
     }
   }
 
@@ -1571,11 +1583,23 @@ export function buildRamp(scene) {
     }
   }
   const flat = (list) => mergeGeometries(list.map((b) => (b.index ? b.toNonIndexed() : b)))
-  const plateMesh = new THREE.Mesh(flat([...plates, ...bolts]), new THREE.MeshStandardMaterial({ color: 0x9aa2a3, roughness: 0.45, metalness: 0.6 }))
+  const boltMat = new THREE.MeshStandardMaterial({ color: 0x9aa2a3, roughness: 0.45, metalness: 0.6 }), concMat = new THREE.MeshStandardMaterial({ color: 0xb8b4aa, roughness: 0.95 })
+  if (!WK2) {
+  const plateMesh = new THREE.Mesh(flat([...plates, ...bolts]), boltMat)
   plateMesh.castShadow = true
-  const conc = new THREE.Mesh(flat(concrete), new THREE.MeshStandardMaterial({ color: 0xb8b4aa, roughness: 0.95 }))
+  const conc = new THREE.Mesh(flat(concrete), concMat)
   conc.receiveShadow = true
   scene.add(plateMesh, conc)
+  } else {
+    // 寫實版：一次產生整條步道＋支撐（walkway2.js，跟 UE 版同一套幾何）
+    const G = buildWalkwayGeo(wkS, wkSup, MTN, TH, GH)
+    const railMat = new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(0.13, 0.072, 0.038), roughness: 0.4 })
+    const wkGlass = new THREE.MeshPhysicalMaterial({ color: 0xdff0ee, transparent: true, opacity: 0.08, roughness: 0.03, metalness: 0, envMapIntensity: 2.2, side: THREE.DoubleSide, depthWrite: false })
+    wkGlass.onBeforeCompile = glassMat.onBeforeCompile; wkGlass.customProgramCacheKey = glassMat.customProgramCacheKey
+    const add = (g, m, cast = true, order) => { if (!g) return; const o = new THREE.Mesh(g, m); o.castShadow = cast; o.receiveShadow = true; if (order) o.renderOrder = order; scene.add(o) }
+    add(G.deck, lampLit(walkDeckMaterial())); add(G.steel, steel); add(G.rail, railMat); add(G.bolt, boltMat); add(G.concrete, concMat)
+    add(G.glass, wkGlass, false, 4)
+  }
   const beamMesh = new THREE.Mesh(flat(beams), steel)
   beamMesh.castShadow = true
   scene.add(beamMesh)
