@@ -3,6 +3,7 @@ import './fogzone.js'   // 一定要在任何材質編譯前（改霧的 shader�
 import * as THREE from 'three'
 const _camFwd = new THREE.Vector3(), _camTo = new THREE.Vector3()   // 長鏡頭時遠處鳥要不要動（tick 裡用）
 import { lodUpdate, lodRegister, lodInit, lodAutoRegister, tinyCull, lodStats } from './lod.js'
+import { bigLodTick, bigLodUpdate, bigLodStats } from './biglod.js'   // 12-14 大網格（山頂岩壁、地形、合併塊）距離 LOD
 import { staticBatch } from './batch.js'
 import { createAlpine , loadConiferKit } from './alpine.js'
 import { createHalls } from './halls.js'
@@ -580,6 +581,7 @@ export async function buildWorld(canvas, { onProgress, extraReserve = [], extraM
     if ((autoLodT += dt) > 2.5) { autoLodT = 0; if (lodAutoRegister(scene)) shadows.dirty(); if (!/nobatch/.test(location.search) && staticBatch(scene)) shadows.dirty() }   // 2026-11-14 FPS：不會動的同材質網格合併（batch.js）   // 2026-11-14 FPS：沒登記 LOD 的石頭、岩廊牆、石橋…自動登記（lod.js）
     camera.getWorldPosition(_occP); occUpdate(_occP)
     lodUpdate(camera)
+    bigLodTick(scene, camera, dt, renderer.domElement.height)
     if ((occT += dt) > 0.1) { occT = 0; if (occObjects(scene)) shadows.dirty() }   // 2026-11-17 紅杉屏障後面整組看不到的東西（occlude.js）
     // 2026-11-15 使用者「瀑布這裡的效能，不減美術、提高 FPS」：
     // 1. 鏡頭在瀑布峽谷裡（石階、凹洞、兩層岩廊）時，四面是岩壁：花園池塘、東邊濕地、濕地道具、草鴞巢那幾組根本看不到（7 個視角逐像素比對，差異跟兩格之間的雜訊一樣）→ 不畫
@@ -782,8 +784,8 @@ export async function buildWorld(canvas, { onProgress, extraReserve = [], extraM
   }
   const groundAt = (x, z) => inAlpine(x, z) ? alpineHeight(x, z) : terrainHeight(x, z)   // 相機對焦用（camera.js aim）
   // lodSync：截圖／錄影工具（tools/record/helpers.js still）直接把鏡頭擺到某處就畫，沒跑 tick → LOD、遠處小東西剔除還停在玩家的位置（石橋的石塊會被當成太遠不畫）。畫之前先照這台鏡頭更新一次
-  const lodSync = (cam = camera) => { cam.getWorldPosition(_occP); occUpdate(_occP); occObjects(scene); lodUpdate(cam, true); tinyCull(scene, cam, 0); alpine.terrainLod?.(cam) }
-  return { setBloom: (v) => { bloom.on = !!v }, occ, lodStats, shadows, cumulus, get climate() { return climateNow }, groundAt, memStat, streamBirds, streamState, renderer, scene, camera, sun, hemi, birds, flora, water, clouds, tick, render, time, weather, quality, plantLib, halls, alpine, shadows, lodSync }   // plantLib：相機行的植物牆、花槽也用同一批寫實植物
+  const lodSync = (cam = camera) => { cam.getWorldPosition(_occP); occUpdate(_occP); occObjects(scene); lodUpdate(cam, true); bigLodUpdate(cam, renderer.domElement.height); tinyCull(scene, cam, 0); alpine.terrainLod?.(cam) }
+  return { setBloom: (v) => { bloom.on = !!v }, occ, lodStats, bigLodStats, shadows, cumulus, get climate() { return climateNow }, groundAt, memStat, streamBirds, streamState, renderer, scene, camera, sun, hemi, birds, flora, water, clouds, tick, render, time, weather, quality, plantLib, halls, alpine, shadows, lodSync }   // plantLib：相機行的植物牆、花槽也用同一批寫實植物
 }
 
 /* ---------- 日夜 ---------- */

@@ -813,7 +813,7 @@ export function buildFlora(scene, lib, { stopsFor, reserve = [], woodKit = null 
       o.material.customProgramCacheKey = () => 'turfNoFlip'
       o.material.needsUpdate = true
     })
-    for (const [k, list] of Object.entries(turfs)) if (list.length) scatter(scene, lib[k], list, { wind: 0, cast: false })   // wind > 0 會 clone 材質、蓋掉上面的背面修正；3～8 公分的草坪草本來就幾乎不晃
+    for (const [k, list] of Object.entries(turfs)) if (list.length) scatter(scene, lib[k], list, { wind: 0, cast: false, low: { ratio: 0.12, err: 0.2, border: false } })   // wind > 0 會 clone 材質、蓋掉上面的背面修正；3～8 公分的草坪草本來就幾乎不晃
   }
   if (typeof window !== 'undefined') window.__turf = Object.values(turfs).reduce((a, l) => a + l.length, 0)
 

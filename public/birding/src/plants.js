@@ -23,8 +23,9 @@ const VER = new URL(import.meta.url).searchParams.get('v') ?? ''
 let simp = null
 const LOW_RATIO = 0.25, LOW_ERR = 0.04, LOW_MIN_TRIS = 1200
 const lowCache = new Map()
-export function lowGeo(geo) {
-  if (lowCache.has(geo)) return lowCache.get(geo)
+// opt：{ ratio, border }——2026-12-14 狗牙根草皮：鎖邊只減到 65%（草葉全是邊），改成不鎖邊、減到 12%（10 m 外 8 公分的草看不出差）
+export function lowGeo(geo, opt = null) {
+  if (!opt && lowCache.has(geo)) return lowCache.get(geo)
   let out = null
   const pos = geo.attributes.position
   if (simp && geo.index && geo.index.count / 3 >= LOW_MIN_TRIS) {
@@ -32,7 +33,7 @@ export function lowGeo(geo) {
     for (let i = 0; i < pos.count; i++) { P[i * 3] = pos.getX(i); P[i * 3 + 1] = pos.getY(i); P[i * 3 + 2] = pos.getZ(i) }
     const idx = new Uint32Array(geo.index.array)
     // LockBorder：葉子是一片片開放的面，邊緣鎖住，葉形（去背的輪廓）才不會被吃掉
-    const [res] = simp.simplify(idx, P, 3, Math.floor(idx.length * LOW_RATIO / 3) * 3, LOW_ERR, ['LockBorder'])
+    const [res] = simp.simplify(idx, P, 3, Math.floor(idx.length * (opt?.ratio ?? LOW_RATIO) / 3) * 3, opt?.err ?? LOW_ERR, opt?.border === false ? [] : ['LockBorder'])
     if (res.length < idx.length * 0.7) {
       out = new THREE.BufferGeometry()
       for (const [k, a] of Object.entries(geo.attributes)) out.setAttribute(k, a)
@@ -41,7 +42,7 @@ export function lowGeo(geo) {
       out.boundingSphere = geo.boundingSphere.clone(); out.boundingBox = geo.boundingBox?.clone() ?? null
     }
   }
-  lowCache.set(geo, out)
+  if (!opt) lowCache.set(geo, out)
   return out
 }
 lodSetLowGen(lowGeo)
@@ -137,7 +138,7 @@ export function parts(node) {
 // list: [{ p: Vector3, q: Quaternion, s: Vector3, c?: Color }]
 // wind：樹梢（模型最高處）擺動幾公尺
 const _m = new THREE.Matrix4()
-export function scatter(scene, node, list, { wind = 0, cast = true, receive = true } = {}) {
+export function scatter(scene, node, list, { wind = 0, cast = true, receive = true, low = null } = {}) {
   if (!node || !list.length) return []
   const meshes = [], lows = []
   const box = new THREE.Box3().setFromObject(node)
@@ -159,7 +160,7 @@ export function scatter(scene, node, list, { wind = 0, cast = true, receive = tr
     scene.add(im)
     meshes.push(im)
     // 遠處的低面數版本：同一份材質、同樣的擺放，一開始 0 株（lod.js 分配）
-    const lg = lowGeo(geo)
+    const lg = lowGeo(geo, low)
     if (lg) {
       const lo = new THREE.InstancedMesh(lg, m, list.length)
       lo.instanceMatrix.array.set(im.instanceMatrix.array)
