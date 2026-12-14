@@ -4,7 +4,7 @@
 // 操作：滾輪放大縮小（以游標為中心）、拖曳移動、按「我的位置」置中；M 或 Esc 關掉。開著的時候遊戲暫停（main.js panelOpen）
 import { t as tr, LANG } from '../i18n.js'
 import { regionOf } from './phone.js'
-import { terrainHeight, STORE } from '../layout.js'
+import { demoOn, demoClosed, terrainHeight, STORE } from '../layout.js'
 
 // 底圖涵蓋的世界範圍（公尺；跟 map3.js 一樣）
 export const MAP = { X0: -340, X1: 684, Z0: -280, Z1: 296, src: 'models/map/park.webp?v=1' }
@@ -27,6 +27,13 @@ const nm = (k) => NAMES[k]?.[LANG] ?? NAMES[k]?.en ?? k
 
 // 每一區放字的位置：8 m 一格分區，算每格到「別的區」的距離，取最大的那格（形狀怪的區也不會把字放到別區去）
 let LABELS = null
+let CLOSED = null
+function closedMask() {
+  const S = 4, nx = Math.ceil((MAP.X1 - MAP.X0) / S), nz = Math.ceil((MAP.Z1 - MAP.Z0) / S), c = document.createElement('canvas'); c.width = nx; c.height = nz
+  const g = c.getContext('2d'), im = g.createImageData(nx, nz)
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) if (demoClosed(MAP.X0 + (i + 0.5) * S, MAP.Z1 - (j + 0.5) * S)) im.data.set([28, 32, 30, 170], (j * nx + i) * 4)
+  g.putImageData(im, 0, 0); return c
+}
 function computeLabels() {
   const S = 8, nx = Math.ceil((MAP.X1 - MAP.X0) / S), nz = Math.ceil((MAP.Z1 - MAP.Z0) / S)
   const reg = new Array(nx * nz), dist = new Float32Array(nx * nz).fill(1e9)
@@ -87,6 +94,10 @@ export function createMapView({ camera, onClose }) {
     if (ready) {
       ctx.imageSmoothingQuality = 'high'
       ctx.drawImage(img, sx(MAP.X0), sy(MAP.Z1), (MAP.X1 - MAP.X0) * view.s, (MAP.Z1 - MAP.Z0) * view.s)
+      if (demoOn()) {   // 2026-12-14 網頁 Demo：關閉的區域蓋一層灰（4 m 一格的遮罩，第一次畫時算）
+        CLOSED ??= closedMask()
+        ctx.imageSmoothingEnabled = true; ctx.drawImage(CLOSED, sx(MAP.X0), sy(MAP.Z1), (MAP.X1 - MAP.X0) * view.s, (MAP.Z1 - MAP.Z0) * view.s)
+      }
     }
     // 分區名稱
     LABELS ??= computeLabels()

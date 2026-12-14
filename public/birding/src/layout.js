@@ -887,7 +887,17 @@ export const tideK = (x) => 1 - smoothstep(-130, -85, x)
 
 // 2026-12-13 水田農地（西北角，新地圖 L1～P4；草稿 docs/farmland/farmland_layout_draft_1213.jpg）。參考宜蘭冬季浸水田、池上伯朗大道。
 // 西接西海岸潟湖北端、南接北邊大草原。田水面一樣高（WY），水深由田底高低決定：泥面（剛退水）／淺水 3～10 cm／深水 >10 cm／割過的稻樁田（乾）
-function farmOn() { return farmOn.v ??= !/[?&]farm=0/.test(typeof location !== 'undefined' ? location.search : '') }   // 函式（會提升）：domeRho 在檔案前面就會用到
+function farmOn() { return farmOn.v ??= !/[?&]farm=0/.test(typeof location !== 'undefined' ? location.search : '') && !demoOn() }   // 2026-12-14 Demo 版不蓋農地
+// 2026-12-14 網頁 Demo（使用者：只開相機行、公園、山區、瀑布、濕地；其他地方看得到但不能去）。網頁預設就是 Demo，?full=1 才是完整版
+// 關閉區＝西海岸、北邊大草原（草鴞、穴鴞）、非洲稀樹草原、奧卡萬戈三角洲、農地（不蓋）。分區照 phone.js regionOf（Irene 講的地名同一套）
+export function demoOn() { return demoOn.v ??= typeof location !== 'undefined' && !/[?&]full=1/.test(location.search) && /game/.test(location.pathname) }   // 只有遊戲頁（game.html）
+export function demoClosed(x, z) {
+  if (!demoOn()) return false
+  if (x < -88 && z > -268 && z < 268 && !(z < -80 && x > -150) && !inStoreXZ(x, z, 1.5)) return true   // 西海岸（相機行本身在 x -76 ～ -99，不算）
+  if (savK(x, z) > 0.3) return true   // 稀樹草原＋三角洲
+  const g = lobeRho(LOBES.grass, x, z)
+  return g < 1.05 && g < lobeRho(LOBES.wet, x, z) && g < lobeRho(LOBES.lagoon, x, z)   // 北邊大草原（兩塊濕地的橢圓比較近就不算）
+}   // 函式（會提升）：domeRho 在檔案前面就會用到
 export const FARM_ON = farmOn()
 export const FARM = {
   X0: -58, X1: 88, Z0: 150, Z1: 260, WY: 0.06, B: 0.14,
@@ -1262,6 +1272,45 @@ const yieldPaint = () => new Promise((res) => {
   else { requestAnimationFrame(go); setTimeout(go, 150) }
 })
 export { yieldPaint }
+// 烘焙檔格式：'BWT3'、nx、nz（uint32）＋高度、離步道、離溪三張 int32（高度 0.1 mm、距離 1 mm；2147483647＝很遠 1e9）。
+// 每列存跟前一格的差、再把各位元組分段放，gzip 壓得比較小（公分精度會讓後面修地形的門檻翻掉）。gzip 由瀏覽器 DecompressionStream 解（伺服器已經幫忙解過就直接用）
+const fetchBake = async (name) => {   // models/bake/ 底下的 gzip 檔 → Uint8Array（伺服器已經解過壓就直接用）；沒有就 null
+  try {
+    const v = new URL(import.meta.url).searchParams.get('v') ?? ''
+    const r = await fetch(new URL(`../models/bake/${name}?v=${v}`, import.meta.url)); if (!r.ok) return null
+    let buf = new Uint8Array(await r.arrayBuffer())
+    if (buf[0] === 0x1f && buf[1] === 0x8b) buf = new Uint8Array(await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
+    return buf
+  } catch (e) { console.warn('bake', name, e); return null }
+}
+// 2026-12-14 山區地形網格的頂點顏色（alpine.js buildInterior 那段上色，約 3 秒）也烘好：'BWC1'、nx、nz＋R、G、B 三段 sRGB 8 位元（每列存差）
+// 沒用到的頂點是 0。alpine.js 有這張表就不現場算
+export let TERRAIN_COL = null
+async function loadColBake() {
+  const buf = await fetchBake('terrain-col-demo.bin'); if (!buf) return
+  const dv = new DataView(buf.buffer, buf.byteOffset), N = AG.nx * AG.nz
+  if (dv.getUint32(0, true) !== 0x31435742 || dv.getUint32(4, true) !== AG.nx || dv.getUint32(8, true) !== AG.nz || buf.length !== 12 + N * 3) return
+  const lut = new Float32Array(256); for (let i = 0; i < 256; i++) { const c = i / 255; lut[i] = c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4 }
+  const col = new Float32Array(N * 3)
+  for (let ch = 0; ch < 3; ch++) { const P = buf.subarray(12 + ch * N, 12 + (ch + 1) * N); for (let j = 0; j < AG.nz; j++) { let acc = 0; for (let i = 0, k = j * AG.nx; i < AG.nx; i++, k++) { acc = (acc + P[k]) & 255; col[k * 3 + ch] = lut[acc] } } }
+  TERRAIN_COL = col
+}
+async function loadTerrainBake() {
+  try {
+    const t0 = performance.now(), colP = loadColBake()
+    const fail = async () => { await colP; TERRAIN_COL = null; return false }   // 地形沒烘好，顏色也不能用烘好的
+    const buf = await fetchBake('terrain-demo.bin'); if (!buf) return fail()
+    const dv = new DataView(buf.buffer, buf.byteOffset), N = AG.nx * AG.nz
+    if (dv.getUint32(0, true) !== 0x33545742 || dv.getUint32(4, true) !== AG.nx || dv.getUint32(8, true) !== AG.nz || buf.length !== 12 + N * 12) return fail()
+    for (const [t, arr, U] of [[0, aHeight, 10000], [1, aTrail, 1000], [2, aStream, 1000]]) {   // int32（高度 0.1 mm、距離 1 mm），四個位元組分四段放；每列跟前一格的差
+      const o = 12 + t * N * 4, b0 = buf.subarray(o, o + N), b1 = buf.subarray(o + N, o + 2 * N), b2 = buf.subarray(o + 2 * N, o + 3 * N), b3 = buf.subarray(o + 3 * N, o + 4 * N)
+      for (let j = 0; j < AG.nz; j++) { let acc = 0; for (let i = 0, k = j * AG.nx; i < AG.nx; i++, k++) { acc = (acc + (b0[k] | b1[k] << 8 | b2[k] << 16 | b3[k] << 24)) | 0; arr[k] = acc === 2147483647 ? 1e9 : acc / U } }
+    }
+    await colP
+    globalThis.__terrainBakeMs = Math.round(performance.now() - t0)
+    return true
+  } catch (e) { console.warn('terrain bake', e); return false }
+}
 async function buildAlpine() {
   // 步道高度：沿線取底層地形再平滑，坡度不超過 30%（走得上去）
   const tr = ALP_TRAIL, prof = tr.map(([x, z]) => alpBase(x, z))
@@ -1436,6 +1485,9 @@ async function buildAlpine() {
     if (ds > half) h = Math.max(h, Math.min(bank, wl + 0.1 + (ds - half) * 0.6))   // 岸一定比水面高（水才不會溢出去）
     return [h, ds]
   }
+  // 2026-12-14 網頁 Demo：地形格子（高度、離步道、離溪）事先烘焙好（tools/bake-terrain.py），下載約 1.6 MB 取代現場算 6 秒多。
+  // 檔案沒有／壞掉／?nobake=1 就照舊現場算。改了地形規則要重烘（不然 Demo 版的地形還是舊的）
+  if (demoOn() && !/[?&]nobake=1/.test(location.search) && await loadTerrainBake()) { globalThis.__terrainLd?.(1); return }
   let tY = performance.now()
   for (let j = 0; j < AG.nz; j++) {
     if (performance.now() - tY > 300) { globalThis.__terrainLd?.(j / AG.nz); await yieldPaint(); tY = performance.now() }
@@ -1617,6 +1669,7 @@ async function buildAlpine() {
     aHeight[k] = lerp(0, aHeight[k], t)
   }
   globalThis.__terrainLd?.(1)
+  if (/[?&]bakedump=1/.test(location.search)) globalThis.__bakeSnap = { aHeight: aHeight.slice(), aTrail: aTrail.slice(), aStream: aStream.slice() }   // 烘焙要的是這一刻（後面還有很多修地形的步驟，每次載入照常跑）
 }
 await buildAlpine()
 const agrid = (arr, x, z) => {
@@ -1631,6 +1684,7 @@ export const alpineTrailDist = (x, z) => agrid(aTrail, x, z)
 export const alpineStreamDist = (x, z) => agrid(aStream, x, z)
 export const ALP_GRID = AG
 export { aHeight as ALP_HEIGHTS }
+export const __bakeArrays = () => ({ aHeight, aTrail, aStream, AG })   // 2026-12-14 烘焙地形格子用（tools/record/bake-terrain）
 // 2026-12-03 使用者「移除障礙、讓地形平順下坡」：花園東邊出口外，山區步道貼著花園邊往北走、路面壓到 0，
 // 花園的種植坡還在 1.5 m → 一道草皮直牆。山區那側（同一條半徑、rho 1.04 那點）比花園低的地方，花園外圈 rho 0.86～1.02 慢慢降下去接它
 for (let j = 0; j < G.nz; j++) for (let i = 0; i < G.nx; i++) {
@@ -2003,6 +2057,7 @@ export let coastDoors = { a: 1, b: 1 }   // coast.js 每格更新   // alpine.js
 // 原地也算擋住，player.js 就放行「卡住的人自己走出來」——結果空中完全不擋牆，從小木屋的窗戶、牆都跳得出去）
 export function blocked(x, z, feet, ref = feet) {
   if (storeWallHit(x, z) || storeBoxHit(x, z, feet)) return true   // 相機行四周的牆、店裡的家具
+  if (demoClosed(x, z)) return true   // 2026-12-14 Demo：關閉區走不進去（邊界有告示牌，world.js demoSigns）
   if (inAlpine(x, z, 0.45)) {
     // 2026-12-01 使用者「地圖擴大有些地方要可以過，不要空氣牆」：西邊（x < -30）不再用舊的園區邊界（domeRho），
     // 有畫地形的地方都能走（跟 alpine.js 畫地形的條件一樣，邊緣留 1 m），海、深水由下面的水深擋

@@ -1,7 +1,7 @@
 // 園區裡的鳥：介紹文字沿用 fju-animals（拿掉校園相關的字），位置改成溫室裡的棲地。
 // spot：園區座標（公尺；水池的 6 種 2026-11-08 跟著水池放大，照原本在池裡的相對位置往外挪）；perch：ground 地上、branch 停在樹枝上；view 不填就自動讓鏡頭背對雲霧山拍
 // （背景是山），填了就是鏡頭的方位角（度，0 = 從 +z 那邊看）。
-import { POOL, AM, ALP_POND, EAST, YOSE, alpineHeight, ALP_RIVER, smoothstep, BURROW, wetSD, DELTA } from './layout.js'
+import { demoClosed, POOL, AM, ALP_POND, EAST, YOSE, alpineHeight, ALP_RIVER, smoothstep, BURROW, wetSD, DELTA } from './layout.js'
 const lerp = (a, b, t) => a + (b - a) * t
 import { birdText } from './i18n.js'
 
@@ -1229,4 +1229,6 @@ const ORDER = ['sparrow', 'dove', 'heron', 'whiteeye', 'oriole', 'babbler', 'bar
   'liocichla', 'whitebrow', 'bullfinch', 'barwing', 'islandthrush', 'tit', 'rustylt', 'whitethroat', 'hwamei', 'styan', 'scimitar', 'fulvetta', 'bamboo', 'flowing', 'bushwarbler', 'cupwing', 'shortwing', 'scopsowl', 'mtscops', 'jacana', 'psnipe', 'woodcock', 'shelduck', 'pheron', 'stilt', 'harrier', 'rnpheasant', 'skylark', 'cisticola', 'wbwood', 'nutcracker',
   'shoebill', 'flamingo', 'ajacana', 'gallinule', 'rspoonbill', 'sarus', 'skimmer', 'redcrowned', 'ruff', 'grebe', 'peregrine', 'blackswift', 'greatgreyowl', 'lapwing', 'dipper', 'forktail', 'redstart', 'harlequin', 'avocet', 'pratincole', 'bwkite', 'shrike', 'burrowowl', 'smew', 'fduck', 'cegret', 'pelican', 'cormorant', 'secretarybird', 'sbstork', 'bccrane', 'ahoopoe', 'yhornbill']
 for (const b of ALL) Object.assign(b, birdText(b))   // 換成玩家選的語言（名字、棲地、介紹、小知識）
-export const BIRDS = ORDER.map((id) => ALL.find((b) => b.id === id))
+// 2026-12-14 網頁 Demo：關閉區（西海岸、大草原、非洲）的鳥不放、模型不載（layout.js demoClosed；mikado 圖鑑扉頁要用，留著）
+export const BIRDS = ORDER.map((id) => ALL.find((b) => b.id === id)).filter((b) => b.id === 'mikado' || !demoClosed(b.spot[0], b.spot[1]))
+export const DEMO_HIDDEN = ORDER.filter((id) => !BIRDS.some((b) => b.id === id))   // Demo 版看不到的鳥（圖鑑可以標「完整版」）

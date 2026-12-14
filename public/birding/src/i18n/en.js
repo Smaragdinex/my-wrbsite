@@ -594,6 +594,7 @@ export const UI = {
  "我的位置": "Where am I",
  "關閉（M）": "Close (M)",
  "載入地圖中…": "Loading map…",
+ "前面是完整版的區域，Demo 先開放到這裡": "Beyond here is the full version — the demo stops here",
  "地圖載入失敗": "Map failed to load",
  "你在這裡": "You are here",
  "全園地圖（看自己在哪）": "Park map (see where you are)",

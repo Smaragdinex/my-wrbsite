@@ -26,7 +26,7 @@ import { loadAnimalModels, placeAnimal, REAL_CM, gameLen, ensureModel, modelsFor
 import { BIRDS } from './birdinfo.js'
 import { foliageTime } from './fju-foliage.js'
 import { windUniforms } from './wind.js'
-import { yieldPaint, STORE, inStoreXZ, SPAWN, MTN, POOL, terrainHeight, poolQ, mtnR, insideGarden, COAST_ON, inAlpine, alpineHeight, ALP_POND, PATHS, alpineTrailDist, addCollider, pathClearAt, FIG_FORCED, EAST, wetSD , walkAt, deckAt, BURROW, FARM_ON } from './layout.js'
+import { demoOn, demoClosed, yieldPaint, STORE, inStoreXZ, SPAWN, MTN, POOL, terrainHeight, poolQ, mtnR, insideGarden, COAST_ON, inAlpine, alpineHeight, ALP_POND, PATHS, alpineTrailDist, addCollider, pathClearAt, FIG_FORCED, EAST, wetSD , walkAt, deckAt, BURROW, FARM_ON } from './layout.js'
 const FOG_D0 = 0.0034   // 白天的霧（2026-11-08 拿掉溫室：0.0052→0.0034，看得到遠景）；晚上、清晨照 mistLevel 加濃（setTime）
 import { softDotTex } from './textures.js'
 import { createCloudSea } from './cloudsea.js'
@@ -180,7 +180,7 @@ export async function buildWorld(canvas, { onProgress, extraReserve = [], extraM
     rk.name = 'birdBoulder_' + def.id; scene.add(rk)
   }
   // 2026-11-16 穴鴞的洞（tools/make-owl-burrow.py）：土丘＋洞口＋往下的短通道；地形在 layout.js 已經挖好坑。原點＝土丘中心的地面，洞口朝 BURROW.dir
-  {
+  if (!demoOn()) {   // 2026-12-14 Demo：穴鴞在大草原（關閉區），洞不載
     const B = BURROW, VERN = new URL(import.meta.url).searchParams.get('v') ?? ''
     new GLTFLoader().loadAsync(`models/props/owl_burrow.glb?v=${VERN}`).then((gl) => {
       gl.scene.traverse((o) => { if (o.isMesh) { if (o.geometry.attributes.color_1) o.geometry.setAttribute('color', o.geometry.attributes.color_1); o.material.vertexColors = true; o.material.side = THREE.DoubleSide; o.castShadow = o.name !== 'owl_burrow'; o.receiveShadow = true } })

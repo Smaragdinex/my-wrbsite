@@ -79,6 +79,7 @@ let vmFillK = 0
 const flight = createFlight(world, player)
 world.shotOf = flight.shotOf
 const hud = createHud(document.getElementById('hud'))
+{ let t0 = -1e9; globalThis.__demoEdge = () => { const t = performance.now(); if (t - t0 > 5000) { t0 = t; hud.toast(tr('前面是完整版的區域，Demo 先開放到這裡'), 3.2) } } }   // 2026-12-14 網頁 Demo 的邊界（layout.js demoClosed）
 
 // 存檔：錢、裝備；照片從 IndexedDB 讀回來
 const state = loadState()

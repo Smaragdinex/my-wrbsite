@@ -11,7 +11,7 @@ import { canopyGeometry, canopyBump, leafify, barkify, leafCardGeometry, leafCar
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { buildSummit } from './summit.js'
 import { WATER_FX } from './waterfx.js'
-import { ALP_WALKS, AS, CABIN, CAMP, ALP, ALP_S, savK, DELTA, deltaK, LOBES, lobeSweep, ALP_STREAM, ALP_STREAMS, RIVER_BRIDGES, bridgeLanterns, ALP_POND, ALP_TRAIL, ALP_BRIDGE, ALP_GRID, ALP_HEIGHTS, ALP_PEAK, BRIDGE_DIM, alpineHeight, alpineTrailDist, alpineStreamDist, alpineStreamS, streamWater, streamLatOff, inAlpine, domeY, domeRho, outerR, addCollider, gardenRho, pathClearAt, terrainHeight, YOSE, FIG_FORCED, eastZone, EAST, wetSD, inLagoon, grassSD, WEST, westBarX, westH, westWaterSD, westMudSD, tideU, TIDE, inStoreXZ , FARM, FARM_ON, farmIn, farmPlot, farmRoadD, farmDitchD } from './layout.js'
+import { TERRAIN_COL, ALP_WALKS, AS, CABIN, CAMP, ALP, ALP_S, savK, DELTA, deltaK, LOBES, lobeSweep, ALP_STREAM, ALP_STREAMS, RIVER_BRIDGES, bridgeLanterns, ALP_POND, ALP_TRAIL, ALP_BRIDGE, ALP_GRID, ALP_HEIGHTS, ALP_PEAK, BRIDGE_DIM, alpineHeight, alpineTrailDist, alpineStreamDist, alpineStreamS, streamWater, streamLatOff, inAlpine, domeY, domeRho, outerR, addCollider, gardenRho, pathClearAt, terrainHeight, YOSE, FIG_FORCED, eastZone, EAST, wetSD, inLagoon, grassSD, WEST, westBarX, westH, westWaterSD, westMudSD, tideU, TIDE, inStoreXZ , FARM, FARM_ON, farmIn, farmPlot, farmRoadD, farmDitchD } from './layout.js'
 import { scatter, parts } from './plants.js'
 import { lampLit, LAMP_U } from './walkway.js'
 import { nearGiant, forestK } from './giants.js'
@@ -288,7 +288,8 @@ function buildInterior(lib, avoid = []) {
       for (let j = 0; j < nz; j++) { let last = -1e9; for (let i = 0; i < nx; i++) { if (keep[j * nx + i]) last = i; if (i - last <= R) tmp[j * nx + i] = 1 } last = 1e9; for (let i = nx - 1; i >= 0; i--) { if (keep[j * nx + i]) last = i; if (last - i <= R) tmp[j * nx + i] = 1 } }
       for (let i = 0; i < nx; i++) { let last = -1e9; for (let j = 0; j < nz; j++) { if (tmp[j * nx + i]) last = j; if (j - last <= R) near[j * nx + i] = 1 } last = 1e9; for (let j = nz - 1; j >= 0; j--) { if (tmp[j * nx + i]) last = j; if (last - j <= R) near[j * nx + i] = 1 } }
     }
-    for (let k = 0; k < nx * nz; k++) {
+    if (TERRAIN_COL && !/[?&]bakedump=1/.test(location.search)) col.set(TERRAIN_COL)   // 2026-12-14 網頁 Demo：顏色事先烘好（layout.js loadColBake、tools/bake-terrain-col.py）
+    else for (let k = 0; k < nx * nz; k++) {
       if (!near[k]) continue
       const x = pos[k * 3], z = pos[k * 3 + 2], ny = nrm.getY(k)
       const n = fbm2(x * 0.15, z * 0.15, 3)
@@ -432,6 +433,7 @@ function buildInterior(lib, avoid = []) {
       }
       col.set([c.r, c.g, c.b], k * 3)
     }
+    if (/[?&]bakedump=1/.test(location.search)) globalThis.__bakeCol = { col: col.slice(), near: near.slice() }
     geo.setAttribute('color', new THREE.BufferAttribute(col, 3))
     const detail = canvasTex(256, 256, (x, w, h) => {
       x.fillStyle = '#d0d0d0'; x.fillRect(0, 0, w, h)

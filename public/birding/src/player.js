@@ -1,7 +1,7 @@
 // 第一人稱：WASD 走、Shift 跑、C 蹲低慢慢走（鳥比較不會被嚇跑）、空白鍵跳、滑鼠看
 import * as THREE from 'three'
 import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js'
-import { supportAt, blocked, SPAWN, domeRho, YOSE } from './layout.js'
+import { supportAt, blocked, SPAWN, domeRho, YOSE, demoClosed } from './layout.js'
 
 // 速度照「不會 3D 暈」調：走路 3.2 m/s（原本 4.2 太快）、跑 6.2
 const EYE = 1.65, EYE_LOW = 1.05, WALK = 3.2, RUN = 6.2, SNEAK = 1.3, GRAV = 22, JUMP = 7
@@ -41,6 +41,7 @@ export function createPlayer(camera, dom) {
   // 萬一已經卡在不該站的地方（舊存檔、從外面掉進來），原地本身就算「擋住」：那就放行，讓人自己走出來。
   function tryMove(nx, nz) {
     const cliffRef = st.grounded ? st.feet : Math.min(st.feet, st.takeoff ?? st.feet)   // 空中：懸崖照起跳點算（見 layout.js blocked）
+    if (demoClosed(nx, nz) && !demoClosed(st.x, st.z)) { globalThis.__demoEdge?.(); return false }   // 2026-12-14 Demo：走到關閉區邊上，提示一下（game/main.js）
     if (blocked(nx, nz, st.feet, cliffRef)) {
       if (!blocked(st.x, st.z, st.feet, cliffRef) || (domeRho(nx, nz) > 0.955 && YOSE.summitWalk?.(nx, nz) == null)) return false   // 原地是合法的、或前面是溫室的牆：照常擋
     }
