@@ -53,6 +53,7 @@ export function createPlayer(camera, dom) {
     return true
   }
 
+  const api = { controls, update, state: st, touch: null }
   function update(dt) {
     dt = Math.min(dt, 0.05)
     camera.getWorldDirection(fwd); fwd.y = 0; fwd.normalize()
@@ -64,8 +65,12 @@ export function createPlayer(camera, dom) {
       if (keys.has('KeyD') || keys.has('ArrowRight')) want.add(right)
       if (keys.has('KeyA') || keys.has('ArrowLeft')) want.sub(right)
     }
-    st.sneak = controls.isLocked && keys.has('KeyC')
-    if (want.lengthSq() > 0) want.normalize().multiplyScalar((st.sneak ? SNEAK : keys.has('ShiftLeft') || keys.has('ShiftRight') ? RUN : WALK) * 1)   /* 2026-11-13 使用者「步道上速度太慢」：以前石階上故意放慢（整條走完剛好 3 分鐘），拿掉 */   // 石階上走慢一點（ChatGPT：上樓約平地的 7 成；2026-11-10 使用者：石頭路很卡 → 0.65 → 0.8）
+    // 2026-12-15 觸控搖桿（game/touch.js）：類比量，推一半就走一半快；推到圈外＝跑
+    const tv = api.touch, analog = controls.isLocked && tv && (tv.x || tv.y) && want.lengthSq() === 0
+    if (analog) want.addScaledVector(fwd, tv.y).addScaledVector(right, tv.x)
+    const mag = analog ? Math.min(1, want.length()) : 1
+    st.sneak = controls.isLocked && (keys.has('KeyC') || !!tv?.sneak)
+    if (want.lengthSq() > 0) want.normalize().multiplyScalar((st.sneak ? SNEAK : keys.has('ShiftLeft') || keys.has('ShiftRight') || (analog && tv.run) ? RUN : WALK) * mag)   /* 2026-11-13 使用者「步道上速度太慢」：以前石階上故意放慢（整條走完剛好 3 分鐘），拿掉 */   // 石階上走慢一點（ChatGPT：上樓約平地的 7 成；2026-11-10 使用者：石頭路很卡 → 0.65 → 0.8）
     // 起步、停下都慢慢來（原本 12 幾乎是瞬間），停下比起步快一點，才不會覺得滑
     const k = !st.grounded ? 3 : want.lengthSq() > 0 ? 6 : 8
     vel.x += (want.x - vel.x) * Math.min(1, k * dt)
@@ -103,5 +108,5 @@ export function createPlayer(camera, dom) {
   }
 
   camera.position.set(st.x, st.feet + EYE, st.z)
-  return { controls, update, state: st }
+  return api
 }

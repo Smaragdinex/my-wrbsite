@@ -68,6 +68,8 @@ function grassGrid(m) {
   const g = m.geometry
   let G = _grassGrid.get(g)
   if (G && G.mw === m.matrixWorld.elements.join()) return G
+  // 2026-12-15 低記憶體模式（iPad、手機，flora.js）草的資料送進顯示卡後就丟掉了：這裡讀不到 → 當作沒有草擋（以前直接出錯，按快門拍不到照片）
+  if (!g.attributes.gA.array || !g.attributes.gB.array) { G = { empty: true, mw: m.matrixWorld.elements.join() }; _grassGrid.set(g, G); return G }
   const A = g.attributes.gA.array, B = g.attributes.gB.array, n = A.length / 4, e = m.matrixWorld.elements
   let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity, hMax = -Infinity
   for (let i = 0; i < n; i++) {

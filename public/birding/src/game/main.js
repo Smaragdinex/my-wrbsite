@@ -10,6 +10,7 @@ import { createPlayer } from '../player.js'
 import { createHud } from './hud.js'
 import { createCamera, BODIES, LENSES } from './camera.js'
 import { createPlayback } from './playback.js'
+import { createTouch } from './touch.js'
 import { createGuide, guideAniso } from './guide.js'
 import { createShop } from './shop.js'
 import { createAppraisal } from './appraise.js'
@@ -25,7 +26,7 @@ import { createMapView } from './mapview.js'
 import { priceFor } from './scoring.js'
 import { createViewmodel } from './viewmodel.js'
 import { createUiFx } from './ui-fx.js'
-import { controlsSvg } from './controls-help.js'
+import { controlsSvg, TOUCH_UI } from './controls-help.js'
 import { MENU_VIEW, terrainHeight, supportAt, ALP_TRAIL, ALP_SPURS, ALP_WALKS, inStoreXZ, demoClosed } from '../layout.js'
 import { t as tr, LANG, LANGS, setLang } from '../i18n.js'
 import { summitRests } from '../summit.js'
@@ -322,14 +323,23 @@ document.getElementById('btnHelp').onclick = () => showSheet(helpEl)
 startEl.hidden = false
 document.body.classList.add('in-menu')   // 首頁選單上不顯示右上的錢、時間（HUD）
 const goEl = document.getElementById('go')
+// 2026-12-15 觸控操作（iPad、手機；?touch=1 在電腦上測）：搖桿走路、拖曳轉頭、畫面上的按鈕。假的「鎖滑鼠」在 touch.js 裡換掉 controls.lock／unlock
+const tkey = (code) => dispatchEvent(new KeyboardEvent('keydown', { code, bubbles: true, cancelable: true }))
+const closeTop = () => {   // 面板右上的關閉鈕：照各面板原本的關法（不走 Esc：Esc 是「回選單」）
+  if (mapView.isOpen) return tkey('KeyM')
+  if (album.isOpen) return tkey('Tab')
+  if (guide.isOpen || cam.panelOpen || appraisal.watching || product.isOpen || shop.isOpen) return tkey('KeyE')
+  if (window.__phoneObj?.on) return window.__phoneObj.hang()
+}
+const touch = TOUCH_UI ? createTouch({ player, camera, cam, panelOpen, closeTop, ownClose: () => mapView.isOpen || guide.isOpen, isMenu: () => !startEl.hidden, phoneOn: () => window.__phoneObj?.on, tr }) : null
 goEl.onclick = () => player.controls.lock()
 // 2026-11-12 使用者：「不用 Enter park，載完直接進入」——從標題畫面按「開始遊戲」進來的，載完直接就在公園裡（不出選單、不用再按鈕）。
 // 鎖滑鼠瀏覽器規定要玩家「剛剛點過」才給：載入通常超過幾秒，自動鎖多半會被拒絕 → 那就先進場，玩家第一次點畫面（或按任何鍵）時再鎖，下面有一行小字提示
 if (fromTitle) {
   startEl.hidden = true; document.body.classList.remove('in-menu'); setMenuCam(false); goEl.textContent = tr('繼續')
   // 2026-12-15 使用者（iPad）：「移除不要有 click look around 那個」——iPad Safari 沒有鎖滑鼠，這行提示永遠不會消失 → 觸控裝置、不支援鎖滑鼠的瀏覽器都不顯示
-  const canLock = !PHONE && !TABLET && typeof document.body.requestPointerLock === 'function'
-  const tip = canLock ? document.createElement('div') : null; if (tip) { tip.id = 'clicktip'; tip.textContent = tr('點一下畫面開始操作'); document.body.append(tip) }
+  const canLock = !!touch || (!PHONE && !TABLET && typeof document.body.requestPointerLock === 'function')
+  const tip = canLock && !touch ? document.createElement('div') : null; if (tip) { tip.id = 'clicktip'; tip.textContent = tr('點一下畫面開始操作'); document.body.append(tip) }
   const grab = () => { if (canLock && !player.controls.isLocked && !panelOpen() && startEl.hidden) player.controls.lock() }
   const done = () => { tip?.remove(); removeEventListener('pointerdown', grab); removeEventListener('keydown', grab) }
   addEventListener('pointerdown', grab); addEventListener('keydown', grab)
@@ -362,6 +372,7 @@ world.streamBirds({ late: isRare, onReady: (b) => {
 } })
 function tick(dt, t) {
   presence.update(hour, dt); phone.update(dt)
+  touch?.update()
   if (!panelOpen() && !menuCam) player.update(dt)
   cam.update(dt)
   if (!panelOpen()) { hour = (hour + dt * 24 / DAY_SEC) % 24; world.time.setTime(hour) }
