@@ -1,6 +1,7 @@
 // 相機：右鍵按一下舉起／放下（觀景窗）、滾輪變焦、自動對焦（看機身對焦速度）、左鍵拍照；舉著相機按 E 開設定面板（模式、光圈、快門、ISO）。
 // 焦段用全片幅換算視角；照片是另外畫一張 3:2 的圖，照真的單眼算：
 // 光圈 → 景深（對焦誤差在景深外就糊）；快門 → 手震（慢於 1/焦距）、鳥在動的動態模糊；ISO → 雜訊；曝光不對 → 照片太亮／太暗（exposure.js）。
+import { LOWMEM } from '../device.js'
 import * as THREE from 'three'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
 import { measurePhoto, scorePhoto } from './scoring.js'
@@ -319,7 +320,7 @@ export function createCamera({ world, camera, controls, hud, gear, onShot, onPan
 
   // 拍照：另外畫一張 3:2 的照片（同一個視角）
   // 畫進貼圖時 three 不做色調映射和 sRGB 轉換（只有畫到螢幕才做），所以先畫到 HDR 貼圖、再用 OutputPass 轉成跟螢幕一樣的顏色（曝光在這一步乘上去）
-  const rt = new THREE.WebGLRenderTarget(PHOTO_W, PHOTO_H, { samples: 4, type: THREE.HalfFloatType })
+  const rt = new THREE.WebGLRenderTarget(PHOTO_W, PHOTO_H, { samples: LOWMEM ? 0 : 4, type: THREE.HalfFloatType })   // 12-15 省記憶體模式：照片畫布不開 4 倍抗鋸齒（少 46 MB 顯示記憶體）
   const rtOut = new THREE.WebGLRenderTarget(PHOTO_W, PHOTO_H)
   const outPass = new OutputPass()
   const canvas = document.createElement('canvas'); canvas.width = PHOTO_W; canvas.height = PHOTO_H
