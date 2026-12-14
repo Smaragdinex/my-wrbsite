@@ -55,6 +55,18 @@ export const TABLET = !PHONE && matchMedia('(pointer: coarse)').matches
 // night：要日夜（遊戲用；會多幾盞真的點光源，導覽頁不開就一直是白天）
 export async function buildWorld(canvas, { onProgress, extraReserve = [], extraModels = [], night = false, stream = false } = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: false })
+  // 2026-12-15 使用者 iPad 一直卡在 84%（預熱時把所有模型、貼圖送進顯示卡）：iPad 每個分頁的顯示記憶體有上限，超過 WebGL 就被收回，讀取永遠不會結束。
+  //   讀取還沒完成就被收回 → 換低一級的載入等級重新整理（每個等級只試一次），不要卡著
+  canvas.addEventListener('webglcontextlost', (e) => {
+    if (document.getElementById('loading')?.classList.contains('done')) return
+    let cur = null; try { cur = localStorage.getItem('birdpark.tier') } catch {}
+    const next = { full: 'mid', mid: 'lite' }[cur ?? (window.__worldTier || 'mid')]
+    const tried = sessionStorage.getItem('birdpark.lostRetry')
+    if (!next || tried === next) { const m = document.getElementById('ld-msg'); if (m) m.textContent = 'This device ran out of graphics memory. / 這台裝置的顯示記憶體不夠'; return }
+    try { localStorage.setItem('birdpark.tier', next); sessionStorage.setItem('birdpark.lostRetry', next) } catch {}
+    window.gtag?.('event', 'context_lost_loading', { next })
+    setTimeout(() => location.reload(), 300)
+  })
   renderer.setPixelRatio(Math.min(devicePixelRatio, PHONE ? 1.5 : 2))
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = THREE.PCFShadowMap   // PCF 才吃 shadow.radius，邊緣比較柔
@@ -280,10 +292,12 @@ export async function buildWorld(canvas, { onProgress, extraReserve = [], extraM
     try { const sv = localStorage.getItem('birdpark.tier'); if (sv === 'full' || sv === 'mid' || sv === 'lite') return sv } catch {}   // 玩家在主畫面選的（沒選＝自動）
     let name = ''; try { const gl = renderer.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info'); name = String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)) } catch {}
     const mem = navigator.deviceMemory ?? 8
-    if (PHONE || mem <= 4 || /swiftshader|llvmpipe|software|basic render|intel|uhd|iris|hd graphics|mali|adreno|powervr|vega \d/i.test(name)) return 'lite'
+    if (PHONE || TABLET || mem <= 4 ||   // 12-15 iPad 卡在 84%：Safari 不給記憶體／顯卡名稱，以前被判成 mid，顯示記憶體不夠
+       /swiftshader|llvmpipe|software|basic render|intel|uhd|iris|hd graphics|mali|adreno|powervr|vega \d/i.test(name)) return 'lite'
     if (/apple m\d|rtx|gtx 1[06-9]|gtx 16|radeon rx|radeon pro|arc a/i.test(name) && mem >= 8) return 'full'
     return 'mid'
   })()
+  window.__worldTier = TIER
   const TEXCAP = { full: 4096, mid: 1024, lite: 512 }[TIER], BIRD_RANGE = { full: 1e9, mid: 170, lite: 110 }[TIER]
   const capped = new WeakSet(), memStat = { tier: TIER, shrunk: 0, savedMB: 0 }
   const capTextures = (root = scene) => {

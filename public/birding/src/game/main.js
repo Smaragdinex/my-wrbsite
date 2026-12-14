@@ -1,6 +1,6 @@
 // 遊戲入口：同一個園區（world.js），第一人稱走動、拿相機拍鳥、拿照片去相機行換錢、買鏡頭
 import * as THREE from 'three'
-import { buildWorld, PHONE } from '../world.js'
+import { buildWorld, PHONE, TABLET } from '../world.js'
 import { pinLights } from '../lightpin.js'
 import { twoPass, twoPassToggle } from '../twopass.js'
 import { unifyVariants, variantsToggle } from '../matvariants.js'
@@ -120,7 +120,7 @@ const relock = () => player.controls.lock()
 const album = createPlayback({ photos, onDelete: (p) => { const i = photos.indexOf(p); if (i >= 0) photos.splice(i, 1); deletePhoto(p.time) }, onClose: relock })
 const store = await buildStore(scene, state, world.plantLib, { getSound: () => settings.state.sound })   // 自動門音效跟著設定的「音效」開關（只在玩的時候才會叫到，那時 settings 已經建好）   // 相機行：溫室門口外面那棟店，遊戲從店裡開始
 // 12-14 相機行 FPS：人在店裡時，窗外的公園換成全景貼圖（shopproxy.js）；world.render 包一層，量測工具直接叫 world.render 也算
-const shopProxy = createShopProxy(renderer, scene, store.group, { sync: world.lodSync })
+const shopProxy = createShopProxy(renderer, scene, store.group, { sync: world.lodSync, size: PHONE || TABLET ? 512 : 768 })   // 平板顯示記憶體少：全景 512（768 的一半不到）
 { const r0 = world.render; world.render = (c) => { shopProxy.begin(c ?? camera); try { r0(c) } finally { shopProxy.end() } }; world.shopProxy = shopProxy }
 const shop = createShop({ state, photos, comm, judge: judgePhoto, say: (t, s) => store.keeper.say?.(t, s),
   onClose: () => { appraisal.frame(false); relock() }, onView: (it, all) => { appraisal.frame(false); product.open(it, all) }, onAppraise: (list) => { appraisal.frame(false); appraisal.start(list) } })   // 2026-11-16 面板開著時鏡頭看老闆（appraisal.frame）
