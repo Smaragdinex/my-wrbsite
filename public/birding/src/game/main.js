@@ -327,12 +327,14 @@ goEl.onclick = () => player.controls.lock()
 // 鎖滑鼠瀏覽器規定要玩家「剛剛點過」才給：載入通常超過幾秒，自動鎖多半會被拒絕 → 那就先進場，玩家第一次點畫面（或按任何鍵）時再鎖，下面有一行小字提示
 if (fromTitle) {
   startEl.hidden = true; document.body.classList.remove('in-menu'); setMenuCam(false); goEl.textContent = tr('繼續')
-  const tip = document.createElement('div'); tip.id = 'clicktip'; tip.textContent = tr('點一下畫面開始操作'); document.body.append(tip)
-  const grab = () => { if (!player.controls.isLocked && !panelOpen() && startEl.hidden) player.controls.lock() }
-  const done = () => { tip.remove(); removeEventListener('pointerdown', grab); removeEventListener('keydown', grab) }
+  // 2026-12-15 使用者（iPad）：「移除不要有 click look around 那個」——iPad Safari 沒有鎖滑鼠，這行提示永遠不會消失 → 觸控裝置、不支援鎖滑鼠的瀏覽器都不顯示
+  const canLock = !PHONE && !TABLET && typeof document.body.requestPointerLock === 'function'
+  const tip = canLock ? document.createElement('div') : null; if (tip) { tip.id = 'clicktip'; tip.textContent = tr('點一下畫面開始操作'); document.body.append(tip) }
+  const grab = () => { if (canLock && !player.controls.isLocked && !panelOpen() && startEl.hidden) player.controls.lock() }
+  const done = () => { tip?.remove(); removeEventListener('pointerdown', grab); removeEventListener('keydown', grab) }
   addEventListener('pointerdown', grab); addEventListener('keydown', grab)
   player.controls.addEventListener('lock', done, { once: true })
-  try { player.controls.lock() } catch {}
+  if (canLock) try { player.controls.lock() } catch {}
 }
 player.controls.addEventListener('lock', () => { setMenuCam(false); startEl.hidden = true; document.body.classList.remove('in-menu'); goEl.textContent = tr('繼續') })
 player.controls.addEventListener('unlock', () => { if (!panelOpen()) { setMenuCam(true); showSheet(null); startEl.hidden = false; document.body.classList.add('in-menu') } })
