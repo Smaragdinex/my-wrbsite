@@ -23,10 +23,11 @@ const PRESETS = { auto: tr('自動'), high: tr('高'), mid: tr('中'), low: tr('
 const RMIN = PHONE ? Math.min(DPR, 1) * 0.8 : Math.min(DPR, 1)
 // 2026-12-15 使用者：網頁版是 Demo，要 iPad 也能輕鬆玩 → 多一級「最低」：平板／手機解析度再降、植物距離可以縮到五成五（以前植物最多只縮到八成，降級對它們幾乎沒用）
 const RLOW = PHONE || TABLET ? Math.min(DPR, 1) * 0.75 : RMIN
+const RCAP = TABLET ? 1.5 : 2   // 12-15 平板最高 1.5 倍（Retina 2 倍的畫布、抗鋸齒緩衝太吃顯示記憶體）
 const LADDER = [
-  { res: Math.min(DPR, 2), shadow: 4096, reflect: [1, 2], lights: 8, lod: 1, name: tr('高') },
-  { res: Math.min(DPR, 2), shadow: 2048, reflect: [0.7, 3], lights: 6, lod: 0.85, name: tr('高') },
-  { res: Math.max(RMIN, Math.min(DPR, 1.6)), shadow: 2048, reflect: [0.7, 3], lights: 6, lod: 0.7, name: tr('中') },
+  { res: Math.min(DPR, RCAP), shadow: 4096, reflect: [1, 2], lights: 8, lod: 1, name: tr('高') },
+  { res: Math.min(DPR, RCAP), shadow: 2048, reflect: [0.7, 3], lights: 6, lod: 0.85, name: tr('高') },
+  { res: Math.max(RMIN, Math.min(DPR, 1.6, RCAP)), shadow: 2048, reflect: [0.7, 3], lights: 6, lod: 0.7, name: tr('中') },
   { res: Math.max(RMIN, Math.min(DPR, 1.4)), shadow: 1024, reflect: [0.4, 4], lights: 4, lod: 0.6, name: tr('中') },
   { res: Math.max(RMIN, Math.min(DPR, 1.2)), shadow: 1024, reflect: [0.4, 4], lights: 4, lod: 0.5, name: tr('低') },
   { res: RMIN, shadow: 1024, reflect: [0.4, 4], lights: 4, lod: 0.42, name: tr('低') },
@@ -72,7 +73,7 @@ export function createSettings({ world, player }) {
       sun.shadow.map?.dispose(); sun.shadow.map = null   // 下一格用新的大小重建
     }
     ;[world.quality.reflScale, world.quality.reflEvery] = val('reflect')
-    world.quality.dof = !PHONE && (st.preset === 'auto' ? auto.level <= 2 : st.res !== 'low')   // 遠景柔焦：自動畫質前三級、手動解析度不是「低」才開
+    world.quality.dof = !PHONE && !TABLET && (st.preset === 'auto' ? auto.level <= 2 : st.res !== 'low')   // 遠景柔焦：自動畫質前三級、手動解析度不是「低」才開
     world.time.lights.forEach((l, i) => { l.userData.off = i >= val('lights') })   // 最近的燈排在前面，關後面的。只把亮度歸零、不設 visible：燈數一變全部材質要重新編譯（約 600 個著色器），自動畫質一調整畫面就整個卡住
     player.controls.userSens = st.sens   // camera.js 每格用它乘上焦段的比例（直接設 pointerSpeed 會被蓋掉）
     fpsEl.hidden = !st.fps

@@ -11,6 +11,7 @@ import { mulberry32, fbm2 } from './noise.js'
 import { sunDirU, duskLight } from './structures.js'
 import { addWind, windUniforms } from './wind.js'
 import { scatter, nodeHeight, parts } from './plants.js'
+import { LOWMEM } from './device.js'
 import { lodRegister, lodRegisterGrass } from './lod.js'
 import * as T from './textures.js'
 
@@ -101,6 +102,9 @@ export const grassPush = { value: [new THREE.Vector4(0, 0, 1, 0), new THREE.Vect
 // 2026-12-12 草坪草（lawn）第二版：原本兩段、法線幾乎朝上 → 一片片淡白的尖三角形。改成四段漸尖、會彎的細葉，法線側向一點（有明暗），顏色深淺差大一點。?lawn2=0 舊版
 const LAWN2 = !(typeof location !== 'undefined' && /[?&]lawn2=0/.test(location.search))
 export function bladeMesh(A, B, { width = [0.014, 0.016], sun = _sunDefault, lawn = false, cane = false } = {}) {
+  // 12-15 省記憶體模式（平板、手機）：草葉只留一半、葉子寬三成補回份量（每塊草的順序本來就是亂的，砍後半＝均勻變稀）。
+  //   全園草葉的資料約 115 MB，而且網頁、顯示卡各存一份
+  if (LOWMEM && A.length > 400) { const n = Math.ceil(A.length / 8) * 4; A = A.slice(0, n); B = B.slice(0, n); width = [width[0] * 1.3, width[1] * 1.3] }
   const L2 = lawn && LAWN2
   const ys = L2 ? [0, 0.32, 0.6, 0.84] : lawn ? [0, 0.5] : cane ? [0, 0.18, 0.42, 0.7] : [0, 0.3, 0.56, 0.78], ws = L2 ? [1, 0.82, 0.55, 0.26] : lawn ? [1, 0.55] : cane ? [0.3, 0.92, 1, 0.62] : [1, 0.85, 0.62, 0.36], P = [], I = []
   ys.forEach((y, i) => P.push(-0.5 * ws[i], y, 0, 0.5 * ws[i], y, 0))
@@ -114,6 +118,7 @@ export function bladeMesh(A, B, { width = [0.014, 0.016], sun = _sunDefault, law
   g.setAttribute('gA', new THREE.InstancedBufferAttribute(new Float32Array(A), 4))
   g.setAttribute('gB', new THREE.InstancedBufferAttribute(new Float32Array(B), 4))
   g.instanceCount = A.length / 4
+  if (LOWMEM) for (const k of ['gA', 'gB']) g.attributes[k].onUpload(function () { this.array = null })   // 送進顯示卡後網頁這邊的那一份就丟掉（之後只改 instanceCount，不會再讀）
   g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, 0), 100)
   const mat = new THREE.MeshStandardMaterial({ roughness: 0.85, side: THREE.DoubleSide })
   mat.onBeforeCompile = (sh) => {

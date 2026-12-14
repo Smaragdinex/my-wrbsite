@@ -1,6 +1,6 @@
 // 遊戲入口：同一個園區（world.js），第一人稱走動、拿相機拍鳥、拿照片去相機行換錢、買鏡頭
 import * as THREE from 'three'
-import { buildWorld, PHONE, TABLET } from '../world.js'
+import { buildWorld, PHONE, TABLET, LOWMEM } from '../world.js'
 import { pinLights } from '../lightpin.js'
 import { twoPass, twoPassToggle } from '../twopass.js'
 import { unifyVariants, variantsToggle } from '../matvariants.js'
@@ -26,7 +26,7 @@ import { priceFor } from './scoring.js'
 import { createViewmodel } from './viewmodel.js'
 import { createUiFx } from './ui-fx.js'
 import { controlsSvg } from './controls-help.js'
-import { MENU_VIEW, terrainHeight, supportAt, ALP_TRAIL, ALP_SPURS, ALP_WALKS, inStoreXZ } from '../layout.js'
+import { MENU_VIEW, terrainHeight, supportAt, ALP_TRAIL, ALP_SPURS, ALP_WALKS, inStoreXZ, demoClosed } from '../layout.js'
 import { t as tr, LANG, LANGS, setLang } from '../i18n.js'
 import { summitRests } from '../summit.js'
 import { createShopProxy } from './shopproxy.js'
@@ -246,7 +246,10 @@ const WARM = [[-77.4, 0, 90], [-74, 0, -90], [-55, 2, 90], [-15, -25, 60], [103,
 // 2026-11-17 使用者「紅杉林、非洲區很卡」：量到第一次走進這些地方時卡 40～500 ms（第二次走同一條路完全不卡）＝陰影的著色器第一次編譯。
 // 紅杉林、東邊林道、稀樹草原、三角洲、濕地木棧道也先預熱
 WARM.push([200, -40, -60], [292, 60, 0], [330, 86, -60], [400, 125, -60], [447, 181, -120], [-6, -142, 180], [60, -100, 180])
+// 2026-12-15 省記憶體模式（平板、手機）：Demo 進不去的區域不預熱——預熱會把那一帶的模型、貼圖全部送進顯示卡，iPad 的顯示記憶體就是這樣滿的
+const warmSkip = (x, z) => LOWMEM && demoClosed(x, z)
 for (const [wi, [x, z, yaw]] of WARM.entries()) {
+  if (warmSkip(x, z)) continue
   setLoad(0.8 + 0.18 * wi / WARM.length, tr('準備畫面…')); world.capTextures?.()
   camera.position.set(x, supportAt(x, z, 99).y + 1.7, z); camera.rotation.set(0, yaw * Math.PI / 180, 0, 'YXZ'); camera.updateMatrixWorld()
   world.tick(0, 0.016); store.tick(0, 0.016, camera, { play: false, look: false })
@@ -263,6 +266,7 @@ for (const [wi, [x, z, yaw]] of WARM.entries()) {
   const t0 = performance.now()
   for (const [k, [x, z, yaw]] of pts.entries()) {
     if (k % 4 === 0) { setLoad(0.98, tr('準備畫面…')); await new Promise((r) => setTimeout(r, 0)) }
+    if (warmSkip(x, z)) continue
     for (const dy of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
       camera.position.set(x, supportAt(x, z, 99).y + 1.7, z); camera.rotation.set(0, yaw + dy, 0, 'YXZ'); camera.updateMatrixWorld()
       world.tick(0, 0.016); world.lodSync?.(camera); world.render()

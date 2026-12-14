@@ -20,6 +20,7 @@ import { ZION, zionTex, GLSL_ZION } from './yosemite.js'   // 2026-12-09 陡坡�
 import { bladeMesh } from './flora.js'
 import { addWind } from './wind.js'
 import { lodRegister, lodRegisterGrass } from './lod.js'
+import { LOWMEM } from './device.js'
 import { mulberry32, fbm2 } from './noise.js'
 import { dayLight, duskLight, mistLevel, wetify, sunDirU, weatherU } from './structures.js'
 const GR_PAL = { sand: new THREE.Color(0xB7AB86), straw: new THREE.Color(0xA8A077), olive: new THREE.Color(0x777E49), fresh: new THREE.Color(0x697D46), dark: new THREE.Color(0x625A42), pale: new THREE.Color(0xC5BA96) }   // 2026-11-15 草原地面（ChatGPT）
@@ -523,8 +524,9 @@ function buildInterior(lib, avoid = []) {
       }
       for (let j0 = 0; j0 < nz - 1; j0 += CH) for (let i0 = 0; i0 < nx - 1; i0 += CH) {
         const i1 = Math.min(i0 + CH, nx - 1), j1 = Math.min(j0 + CH, nz - 1)
-        const L = [mk(i0, j0, i1, j1, 1), mk(i0, j0, i1, j1, 2), mk(i0, j0, i1, j1, 4)]
-        if (!L[0]) continue
+        // 12-15 省記憶體模式：最細的 0.5 m 格不建（佔地形記憶體的四分之三，約 70 MB×3 份），近處用 1 m 格
+        const L = [LOWMEM ? null : mk(i0, j0, i1, j1, 1), mk(i0, j0, i1, j1, 2), mk(i0, j0, i1, j1, 4)]
+        if (!L[0] && !L[1]) continue
         chunks.push({ x0: AG.x0 + i0 * AG.cell, x1: AG.x0 + i1 * AG.cell, z0: AG.z0 + j0 * AG.cell, z1: AG.z0 + j1 * AG.cell, L, cur: -1 })
       }
       TERRAIN_LOD.fn = (cam) => {
@@ -533,6 +535,7 @@ function buildInterior(lib, avoid = []) {
           const d = Math.hypot(Math.max(C.x0 - px, 0, px - C.x1), Math.max(C.z0 - pz, 0, pz - C.z1)) / zoom
           let lv = d < 70 ? 0 : d < 160 ? 1 : 2
           while (lv > 0 && !C.L[lv]) lv--
+          while (lv < 2 && !C.L[lv]) lv++
           if (lv !== C.cur) { C.L.forEach((m, k) => { if (m) m.visible = k === lv }); C.cur = lv }
         }
       }

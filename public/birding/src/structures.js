@@ -859,6 +859,7 @@ export function buildWater(scene) {
   out.reflect = (renderer, scene, camera, scale = 0.5, every = 2) => {
     const far = camera.position.distanceTo(center) > 90 || camera.position.y < POOL.water + 0.05
     uReflOn.value = far ? 0 : 1
+    if (far && reflRT.width > 64 && camera.position.distanceTo(center) > 130) reflRT.setSize(64, 64)   // 12-15 離開很遠：倒影畫布縮到最小（省顯示記憶體）
     // 2026-11-14 FPS：水池不在畫面裡就不重畫倒影（出生點離水池約 80 m，以前背對水池也每兩格把整個場景多畫一次）
     if (!far) { camera.updateMatrixWorld(); _rpm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); _rfr.setFromProjectionMatrix(_rpm); if (!_rfr.intersectsSphere(_rsp.set(center, Math.max(POOL.rx, POOL.rz) + 2))) return }
     if (far || frame++ % every) return   // 沒更新的那幾格沿用上一張（投影矩陣跟著那張，位置還是對的）

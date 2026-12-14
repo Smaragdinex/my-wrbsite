@@ -7,6 +7,8 @@
 import * as THREE from 'three'
 import { bladeMesh } from './flora.js'
 import { lodRegisterGrass } from './lod.js'
+import { LOWMEM } from './device.js'
+import { demoOn } from './layout.js'
 import { DELTA, DELTA_ISLANDS, deltaK, deltaChanD, deltaLagoon, LOBES, SAV, savK, lobeSweep, alpineHeight, alpineTrailDist, domeRho, addCollider, smoothstep as ss } from './layout.js'
 import { fbm2, mulberry32 } from './noise.js'
 import { canopyGeometry, leafify, barkify } from './fju-foliage.js'
@@ -120,7 +122,8 @@ export function buildSavanna({ avoid = [], kit = null, nestNear = null } = {}) {
   // ---------- 草 ----------
   // 2026-11-17 FPS：草穗（plume）跟高草寬度幾乎一樣 → 併進同一層（少一半的 draw call）
   const layers = { tall: [[], []], mid: [[], []], low: [[], []] }
-  const push = (Lr, x, y, z, a, col, h) => { if (Lr === 'plume') Lr = 'tall'; layers[Lr][0].push(x, y, z, a); layers[Lr][1].push(col.r, col.g, col.b, h) }
+  const NOGRASS = LOWMEM && demoOn()   // 12-15 平板 Demo：非洲區進不去，草葉不建（省約 23 MB×3 份）；迴圈照跑，後面樹的亂數順序不變
+  const push = (Lr, x, y, z, a, col, h) => { if (NOGRASS) return; if (Lr === 'plume') Lr = 'tall'; layers[Lr][0].push(x, y, z, a); layers[Lr][1].push(col.r, col.g, col.b, h) }
   const P = { gold: [new THREE.Color(0xC9A55A), new THREE.Color(0xDDBF78)], tawny: [new THREE.Color(0xA87C45), new THREE.Color(0xB98F55)], green: new THREE.Color(0x8C8A4C), seed: [new THREE.Color(0xB0603A), new THREE.Color(0xD8C28E)], low: [new THREE.Color(0x9C7A3E), new THREE.Color(0x87733F)] }
   const mix = (a, b, t) => c.copy(a).lerp(b, t).clone()
   const G = { sedge: [new THREE.Color(0x7FA43C), new THREE.Color(0x9DB84E)], lush: [new THREE.Color(0x7C9A3E), new THREE.Color(0x96A84C)], papy: new THREE.Color(0x4F7A2C), umbel: new THREE.Color(0x6E9A38) }

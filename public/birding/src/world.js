@@ -46,10 +46,8 @@ import { loadWetlandKit, buildWetlandProps } from './wetland.js'
 import { loadSummitKit, buildSummit as buildYoseTop } from './yosemite-top.js'
 import { loadCaveKit, buildCave, CAVE_FILL } from './cave.js'
 
-// 手機（觸控、窄螢幕）記憶體少：解析度和陰影貼圖都降一級，不然 iOS Safari 分頁會被系統關掉
-export const PHONE = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 820
-// 平板（iPad 等）：觸控為主、螢幕比手機大。iPadOS Safari 的 UA 假裝是 Mac，只能靠觸控判斷
-export const TABLET = !PHONE && matchMedia('(pointer: coarse)').matches
+import { PHONE, TABLET, LOWMEM } from './device.js'
+export { PHONE, TABLET, LOWMEM }
 
 // extraReserve：額外不種東西的圓（遊戲的攤位等），{ x, z, r }；extraModels：遊戲另外要載的鳥模型（飛行版）；
 // night：要日夜（遊戲用；會多幾盞真的點光源，導覽頁不開就一直是白天）
@@ -67,7 +65,7 @@ export async function buildWorld(canvas, { onProgress, extraReserve = [], extraM
     window.gtag?.('event', 'context_lost_loading', { next })
     setTimeout(() => location.reload(), 300)
   })
-  renderer.setPixelRatio(Math.min(devicePixelRatio, PHONE ? 1.5 : 2))
+  renderer.setPixelRatio(Math.min(devicePixelRatio, LOWMEM ? 1 : 2))   // 12-15 預熱在畫質設定套用之前跑：平板以前用 2 倍解析度建了一堆全尺寸畫布（後製＋倒影各 300 MB）
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = THREE.PCFShadowMap   // PCF 才吃 shadow.radius，邊緣比較柔
   renderer.toneMapping = THREE.ACESFilmicToneMapping
@@ -706,7 +704,7 @@ export async function buildWorld(canvas, { onProgress, extraReserve = [], extraM
     }
   }
   // 畫質設定（遊戲的設定畫面會改）：水面倒影的解析度、幾格更新一次
-  const quality = { reflScale: PHONE ? 0.3 : 1, reflEvery: PHONE ? 3 : 2, dof: !PHONE }   // dof：遠景柔焦（settings.js 照畫質等級開關）
+  const quality = { reflScale: LOWMEM ? 0.3 : 1, reflEvery: LOWMEM ? 3 : 2, dof: !LOWMEM }   // dof：遠景柔焦（settings.js 照畫質等級開關）
   // 2026-11-14 FPS：花園水池和濕地兩片水都在範圍內時，以前輪流各每 2 格畫一次倒影＝每一格都多畫一次場景（約 5 ms）。
   // 兩片都在範圍內：各自每 4 格更新一次、錯開（一半的格完全不畫倒影）；只有一片在範圍內：照舊每 2 格。沒更新的格沿用上一張（投影矩陣跟著那張，位置還是對的）
   { const r0 = water.reflect; let fr = 0
@@ -725,7 +723,7 @@ export async function buildWorld(canvas, { onProgress, extraReserve = [], extraM
   // 再用一次全螢幕處理——110 m 以內清楚、到 320 m 越來越糊（最多約 1.3 像素，照畫面高度換算），天空也一起柔化。
   // 只拿「本身也在遠處」的取樣點來平均：近處的樹幹、鳥不會被抹進背景，背景也不會滲進近物的邊緣（沒有光暈）。
   // 長鏡頭拉近時門檻照放大倍率往遠推（600 mm 約 20 倍＝1.8 km 才開始糊），拍遠處的鳥不受影響。畫質低的等級關掉（多一張全解析度暫存圖、一次全螢幕處理）
-  const post = { rt: null, scene: new THREE.Scene(), cam: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), mat: null, size: new THREE.Vector2() }
+  const post = { rt: null, idle: 0, scene: new THREE.Scene(), cam: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), mat: null, size: new THREE.Vector2() }
   post.mat = new THREE.ShaderMaterial({
     uniforms: { tColor: { value: null }, tDepth: { value: null }, cn: { value: 0.1 }, cf: { value: 1000 }, f0: { value: 90 }, f1: { value: 260 }, maxR: { value: 2 }, res: { value: new THREE.Vector2(1, 1) } },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
@@ -785,7 +783,10 @@ export async function buildWorld(canvas, { onProgress, extraReserve = [], extraM
     const now = performance.now(); shadows.update(Math.min(0.1, (now - lastR) / 1000)); lastR = now
     if (!renderer.getRenderTarget() && (cuFrame++ & 1) === 0) cumulus.update(renderer)   // 雲的全景圖每兩格重算 1/16（拍照、倒影那些另外的畫面不用再算）
     water.reflect(renderer, scene, cam, quality.reflScale, quality.reflEvery)
+    // 12-15 柔焦關掉後（低畫質／平板）後製畫布還佔著顯示記憶體（Retina 全尺寸＋4 倍抗鋸齒約 300 MB）：連續 120 格沒用到就釋放，再開時重建
+    if (!quality.dof && post.rt && !renderer.getRenderTarget() && ++post.idle > 120) { post.rt.depthTexture?.dispose(); post.rt.dispose(); post.rt = null; bloom.a?.dispose(); bloom.b?.dispose(); bloom.a = bloom.b = null }
     if (!quality.dof || renderer.getRenderTarget() || !cam.isPerspectiveCamera) { renderer.render(scene, cam); return }
+    post.idle = 0
     renderer.getDrawingBufferSize(post.size)
     if (!post.rt || post.rt.width !== post.size.x || post.rt.height !== post.size.y) {
       post.rt?.dispose(); post.rt?.depthTexture?.dispose()

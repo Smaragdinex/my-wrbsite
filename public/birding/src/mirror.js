@@ -14,6 +14,8 @@ export function createMirror({ Y, center, maxDist = 110, hide = [], radius = 0, 
   function reflect(renderer, scene, camera, scale = 0.5, every = 2) {
     const far = camera.position.distanceTo(C) > maxDist || camera.position.y < Y + 0.05
     uReflOn.value = far ? 0 : 1
+    // 12-15 離開很遠：倒影畫布縮到最小（全尺寸＋4 倍抗鋸齒一張約 300 MB 顯示記憶體；以前預熱時建了就一直佔著）
+    if (far && rt.width > 64 && camera.position.distanceTo(C) > maxDist + 40) rt.setSize(64, 64)
     // 2026-11-14 FPS：水面不在畫面裡就不重畫倒影（以前只看距離，背對水面也每兩格把整個場景多畫一次）
     if (!far && radius > 0) { camera.updateMatrixWorld(); _pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); _fr.setFromProjectionMatrix(_pm); if (!_fr.intersectsSphere(_sp.set(C, radius))) return }
     if (far || frame++ % every) return
