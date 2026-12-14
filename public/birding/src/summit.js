@@ -8,6 +8,7 @@ import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js'
 import { CABIN, ALP_TRAIL, alpineHeight, addCollider } from './layout.js'
 import { mulberry32, fbm2 } from './noise.js'
 import { softDotTex, plankTextures } from './textures.js'
+import { loadOnce } from './game/glb-once.js'
 const VER = new URL(import.meta.url).searchParams.get('v') ?? ''
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z)
@@ -306,7 +307,7 @@ export function buildSummit({ g, avoid = [], printsUrl }) {
     boxAt('carbon', 0.08, 0.018, 0.09, TU, HGT + 0.105, TV)                                          // 快拆座
     // 真的相機＋鏡頭：模型原點＝卡口中心、鏡頭朝 -Z；轉成朝窗外（-v），整組往後挪讓鏡頭腳（鏡身中段）落在雲台上
     const ld = new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.174.0/examples/jsm/libs/draco/gltf/'))
-    Promise.all(['models/camera/body-b3.glb', 'models/camera/lens-l4.glb'].map((u) => ld.loadAsync(u))).then(([bd, ln]) => {
+    Promise.all(['models/camera/body-b3.glb', 'models/camera/lens-l4.glb'].map((u) => loadOnce(u))).then(([bd, ln]) => {
       const rig = new THREE.Group()
       rig.add(bd.scene, ln.scene)
       // 鏡身中段（鏡頭腳的位置）那一小段的底部：遮光罩比鏡身粗，不能拿整支鏡頭的最低點
@@ -468,7 +469,7 @@ export function buildSummit({ g, avoid = [], printsUrl }) {
   {
     const ld2 = new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.174.0/examples/jsm/libs/draco/gltf/'))
     const items = [['body-b1', 1.0, D / 2 - 1.6, 'body'], ['lens-l1', 1.0, D / 2 - 1.15, 'lens'], ['lens-l2', 1.0, D / 2 - 0.85, 'lens'], ['body-b2', 1.4, D / 2 - 1.45, 'body'], ['lens-l3', 1.4, D / 2 - 0.9, 'lens'], ['lens-l5', 1.8, D / 2 - 1.3, 'lens']]
-    for (const [name, y, vv, kind] of items) ld2.loadAsync(`models/camera/${name}.glb`).then((gl) => {
+    for (const [name, y, vv, kind] of items) loadOnce(`models/camera/${name}.glb`).then((gl) => {
       const o = gl.scene, holder = new THREE.Group(); holder.add(o)
       if (kind === 'lens') o.rotation.x = -Math.PI / 2   // 鏡頭朝 -Z → 轉成朝上（後蓋朝下立著）
       else o.rotation.y = 0.5

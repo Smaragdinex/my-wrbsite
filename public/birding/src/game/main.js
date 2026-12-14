@@ -29,6 +29,7 @@ import { controlsSvg } from './controls-help.js'
 import { MENU_VIEW, terrainHeight, supportAt, ALP_TRAIL, ALP_SPURS, ALP_WALKS, inStoreXZ } from '../layout.js'
 import { t as tr, LANG, LANGS, setLang } from '../i18n.js'
 import { summitRests } from '../summit.js'
+import { createShopProxy } from './shopproxy.js'
 
 // 頁面上寫死的字（data-i18n）換成這個語言；標題列
 for (const el of document.querySelectorAll('[data-i18n]')) el.textContent = tr(el.textContent.trim())
@@ -118,6 +119,9 @@ const relock = () => player.controls.lock()
 // Tab：相機背面螢幕的回放（playback.js，2026-11-08 取代網頁式的相簿）
 const album = createPlayback({ photos, onDelete: (p) => { const i = photos.indexOf(p); if (i >= 0) photos.splice(i, 1); deletePhoto(p.time) }, onClose: relock })
 const store = await buildStore(scene, state, world.plantLib, { getSound: () => settings.state.sound })   // 自動門音效跟著設定的「音效」開關（只在玩的時候才會叫到，那時 settings 已經建好）   // 相機行：溫室門口外面那棟店，遊戲從店裡開始
+// 12-14 相機行 FPS：人在店裡時，窗外的公園換成全景貼圖（shopproxy.js）；world.render 包一層，量測工具直接叫 world.render 也算
+const shopProxy = createShopProxy(renderer, scene, store.group, { sync: world.lodSync })
+{ const r0 = world.render; world.render = (c) => { shopProxy.begin(c ?? camera); try { r0(c) } finally { shopProxy.end() } }; world.shopProxy = shopProxy }
 const shop = createShop({ state, photos, comm, judge: judgePhoto, say: (t, s) => store.keeper.say?.(t, s),
   onClose: () => { appraisal.frame(false); relock() }, onView: (it, all) => { appraisal.frame(false); product.open(it, all) }, onAppraise: (list) => { appraisal.frame(false); appraisal.start(list) } })   // 2026-11-16 面板開著時鏡頭看老闆（appraisal.frame）
 // 2026-11-14 賣照片：定格看老闆一張一張看（appraise.js）；中途可以離開，看完自動入帳

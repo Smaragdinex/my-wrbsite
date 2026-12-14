@@ -15,6 +15,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { STORE, inStoreXZ, addCollider, colliders, addStoreBox, storeBoxes, setStoreGrid, storeGridAt, PLAYER_R } from '../layout.js'
 import { BODIES, LENSES } from './camera.js'
 import { createShopkeeper } from './shopkeeper.js'
+import { loadOnce, fetchOnce } from './glb-once.js'
 
 const { X0, CX, R, NWZ, H } = STORE
 // 2026-12-07 店改圓形：櫃台區、配件牆、花槽還是照舊方盒子（x -75.6～-88.6、z ±7.5）的座標蓋，蓋完整區搬到圓的北邊／南邊
@@ -78,10 +79,10 @@ const OWNER_V6 = new URLSearchParams(location.search).get('irene') === 'v6'
 const OWNER_URL = OWNER_V6 ? 'models/owner-rigged.glb' : 'models/owner-cc5.glb'
 export function preloadStore() {
   const VER = new URL(import.meta.url).searchParams.get('v') ?? ''
-  const urls = [OWNER_URL, ...BODIES.map((b) => `models/camera/body-${b.id}.glb`), ...LENSES.map((l) => `models/camera/lens-${l.id}.glb`), 'models/store-prints.jpg', 'models/store-shell.glb'].map((u) => `${u}?v=${VER}`)
-  // 手上的相機（viewmodel.js）和山頂小屋（summit.js）抓的是不帶 ?v 的同一批檔，也一起先抓
-  urls.push('models/store-prints.jpg', 'models/hand-grip3.glb', ...BODIES.map((b) => `models/camera/body-${b.id}.glb`), ...LENSES.map((l) => `models/camera/lens-${l.id}.glb`))
-  return Promise.all(urls.map((u) => fetch(u).then((r) => r.arrayBuffer()).catch(() => null)))
+  const urls = [OWNER_URL, 'models/store-prints.jpg', 'models/store-shell.glb'].map((u) => `${u}?v=${VER}`)
+  // 相機模型、手：走 glb-once.js（相機行、手上的相機、山頂小屋共用同一次下載）
+  const once = ['models/hand-grip3.glb', ...BODIES.map((b) => `models/camera/body-${b.id}.glb`), ...LENSES.map((l) => `models/camera/lens-${l.id}.glb`)].map((u) => fetchOnce(u).catch(() => null))
+  return Promise.all([...urls.map((u) => fetch(u).then((r) => r.arrayBuffer()).catch(() => null)), ...once])
 }
 export async function buildStore(scene, state, plantLib, { getSound = () => true } = {}) {
   const UE_SHOP = typeof location === 'undefined' || !/[?&]oldshop=1/.test(location.search)   // 12-14 跟 UE 版同一個樣子（見最後「跟 UE 版同步」）；?oldshop=1 回舊版
@@ -95,7 +96,7 @@ export async function buildStore(scene, state, plantLib, { getSound = () => true
   const plinthP = new URLSearchParams(location.search).get('plinth') === '0' ? Promise.resolve(null) : new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/')).loadAsync(`models/store-plinth.glb?v=${VER}`).catch((e) => (console.warn('store plinth', e), null))   // 12-08 草岩圓台（?plinth=0 看米白兩層圓台）
   const hybP = new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/')).loadAsync(`models/store-hybrid.glb?v=${VER}`).catch((e) => (console.warn('store hybrid', e), null))   // v2.0 The Hybrid Wing 麻雀雕塑
   const ownerP = new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/')).loadAsync(`${OWNER_URL}?v=${VER}`)
-  const gear = await Promise.all([...BODIES.map((b) => `models/camera/body-${b.id}.glb`), ...LENSES.map((l) => `models/camera/lens-${l.id}.glb`)].map(load))
+  const gear = await Promise.all([...BODIES.map((b) => `models/camera/body-${b.id}.glb`), ...LENSES.map((l) => `models/camera/lens-${l.id}.glb`)].map((u) => loadOnce(u).then((r) => r.scene)))
   const gearModel = Object.fromEntries([...BODIES, ...LENSES].map((it, i) => [it.id, gear[i]]))
   // 五稜鏡正面銘牌印上型號（跟手上那台一樣的白字）
   for (const b of BODIES) gearModel[b.id].traverse((o) => {

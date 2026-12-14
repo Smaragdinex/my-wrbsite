@@ -6,11 +6,12 @@
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js'
+import { loadOnce } from './glb-once.js'
 
 export const VM_LAYER = 3
 const VER = new URL(import.meta.url).searchParams.get('v') ?? ''
 const loader = new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/'))
-const load = (p) => loader.loadAsync(`${p}?v=${VER}`).then((g) => g.scene)
+const load = (p) => loadOnce(p).then((g) => g.scene)   // 12-14 跟相機行、山頂小屋共用下載（glb-once.js）
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
 const { clamp, lerp, smoothstep: ss } = THREE.MathUtils
 const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt))
