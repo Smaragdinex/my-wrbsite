@@ -48,6 +48,8 @@ import { loadCaveKit, buildCave, CAVE_FILL } from './cave.js'
 
 // 手機（觸控、窄螢幕）記憶體少：解析度和陰影貼圖都降一級，不然 iOS Safari 分頁會被系統關掉
 export const PHONE = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 820
+// 平板（iPad 等）：觸控為主、螢幕比手機大。iPadOS Safari 的 UA 假裝是 Mac，只能靠觸控判斷
+export const TABLET = !PHONE && matchMedia('(pointer: coarse)').matches
 
 // extraReserve：額外不種東西的圓（遊戲的攤位等），{ x, z, r }；extraModels：遊戲另外要載的鳥模型（飛行版）；
 // night：要日夜（遊戲用；會多幾盞真的點光源，導覽頁不開就一直是白天）

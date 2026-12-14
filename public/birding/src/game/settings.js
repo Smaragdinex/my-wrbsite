@@ -4,7 +4,7 @@
 // 手動選高／中／低就不自動調，連續很卡才提示去設定降畫質。
 // 每一項都可以馬上套用，不用重新載入：
 //   解析度＝renderer 的 pixelRatio；陰影＝太陽陰影貼圖大小；倒影＝水面倒影的解析度／幾格更新一次；路燈＝晚上同時亮幾盞真的點光源
-import { PHONE } from '../world.js'
+import { PHONE, TABLET } from '../world.js'
 import { lodSetScale } from '../lod.js'
 import { t as tr } from '../i18n.js'
 
@@ -21,6 +21,8 @@ const PRESETS = { auto: tr('自動'), high: tr('高'), mid: tr('中'), low: tr('
 // 2026-11-13 使用者：「這畫質可以再升級嗎，感覺很不夠細」——以前第一個降的就是解析度（第 5 級只剩螢幕的 0.65 倍，Retina 上等於四成），葉子邊緣全是鋸齒。
 // 現在先降陰影、倒影、植物距離，解析度最後才動；電腦上最低就是螢幕的 CSS 解析度（1 倍），只有手機才再往下
 const RMIN = PHONE ? Math.min(DPR, 1) * 0.8 : Math.min(DPR, 1)
+// 2026-12-15 使用者：網頁版是 Demo，要 iPad 也能輕鬆玩 → 多一級「最低」：平板／手機解析度再降、植物距離可以縮到五成五（以前植物最多只縮到八成，降級對它們幾乎沒用）
+const RLOW = PHONE || TABLET ? Math.min(DPR, 1) * 0.75 : RMIN
 const LADDER = [
   { res: Math.min(DPR, 2), shadow: 4096, reflect: [1, 2], lights: 8, lod: 1, name: tr('高') },
   { res: Math.min(DPR, 2), shadow: 2048, reflect: [0.7, 3], lights: 6, lod: 0.85, name: tr('高') },
@@ -28,10 +30,12 @@ const LADDER = [
   { res: Math.max(RMIN, Math.min(DPR, 1.4)), shadow: 1024, reflect: [0.4, 4], lights: 4, lod: 0.6, name: tr('中') },
   { res: Math.max(RMIN, Math.min(DPR, 1.2)), shadow: 1024, reflect: [0.4, 4], lights: 4, lod: 0.5, name: tr('低') },
   { res: RMIN, shadow: 1024, reflect: [0.4, 4], lights: 4, lod: 0.42, name: tr('低') },
+  { res: RLOW, shadow: 1024, reflect: [0.3, 6], lights: 4, lod: 0.32, plant: 0.55, name: tr('低') },
 ]
 // GPU 偵測：只看顯卡名稱猜一個起始等級（Safari 一律回「Apple GPU」、Firefox 會簡化，猜不到就從中間開始，交給效能測試修正）
 function guessLevel(renderer) {
-  if (PHONE) return 4
+  if (PHONE) return 5
+  if (TABLET) return 4   // iPad 的 Safari 只說「Apple GPU」：以前會從第 2 級開始、一級一級慢慢降
   let name = ''
   try {
     const gl = renderer.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info')
@@ -61,7 +65,7 @@ export function createSettings({ world, player }) {
   function apply() {
     const L = LADDER[auto.level]
     const val = st.preset === 'auto' ? (k) => L[k] : (k) => OPTS[k].items[st[k]][1]
-    lodSetScale(st.preset === 'auto' ? L.lod : 1)
+    lodSetScale(st.preset === 'auto' ? L.lod : 1, st.preset === 'auto' ? L.plant ?? 0.8 : 0.8)
     if (Math.abs(renderer.getPixelRatio() - val('res')) > 1e-3) renderer.setPixelRatio(val('res'))
     if (sun.shadow.mapSize.x !== val('shadow')) {
       sun.shadow.mapSize.setScalar(val('shadow'))
@@ -87,7 +91,7 @@ export function createSettings({ world, player }) {
     acc += dt; n++
     if (acc < 0.5) return
     const fps = n / acc; acc = 0; n = 0
-    fpsEl.textContent = `${Math.round(fps)} FPS` + (st.preset === 'auto' ? ` · ${tr('自動')} ${auto.level + 1}/6` : '')
+    fpsEl.textContent = `${Math.round(fps)} FPS` + (st.preset === 'auto' ? ` · ${tr('自動')} ${auto.level + 1}/${LADDER.length}` : '')
     if (st.preset === 'auto') return
     // 玩的時候連續 6 秒低於 30 FPS：提示降畫質（一次就好；已經是全部最低就不提示）
     const allLow = Object.keys(OPTS).every((k) => st[k] === 'low')
@@ -107,7 +111,7 @@ export function createSettings({ world, player }) {
   //    升上去又掉下來就把那一級鎖 60 秒（不會一直跳）。分頁在背景（瀏覽器會降速）或一格超過 0.25 秒（卡頓、切出去）的不算。
   //    目標固定 55 FPS（60Hz 螢幕的 92%；120Hz 螢幕也不硬追 120）。不從遊戲自己的幀去估螢幕更新率：遊戲卡在 30 FPS 時會被誤判成 30Hz 螢幕、以為跑滿了又升級
   function createAuto() {
-    const a = { level: Number.isInteger(st.autoLevel) ? Math.max(0, Math.min(5, st.autoLevel)) : guessLevel(renderer), t: 0, win: 0, frames: 0, fast: 0, good: 0, lock: new Float64Array(6) }
+    const a = { level: Number.isInteger(st.autoLevel) ? Math.max(0, Math.min(LADDER.length - 1, st.autoLevel)) : guessLevel(renderer), t: 0, win: 0, frames: 0, fast: 0, good: 0, lock: new Float64Array(LADDER.length) }
     let clock = 0
     const set = (lv, why) => {
       lv = Math.max(0, Math.min(LADDER.length - 1, lv))
@@ -148,7 +152,7 @@ export function createSettings({ world, player }) {
   function render() {
     el.innerHTML = `<div class="sheet-head"><button class="back x" aria-label="${tr('關閉')}" title="${tr('關閉')}"><svg viewBox="0 0 24 24" width="18" height="18"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button><h2>${tr('設定')}</h2></div>
       <h3>${tr('畫質')}</h3>
-      <div class="row main"><div><b>${tr('整體畫質')}</b><small>${st.preset === 'auto' ? tr('依這台電腦的速度自動調整（目前第 {n}／6 級，約等於「{name}」）。顯示卡型號和效能只在你的電腦上用來挑畫質，不會傳出去、也不會存下來', { n: auto.level + 1, name: LADDER[auto.level].name }) : st.preset === 'custom' ? tr('電腦跑不順就調低（目前是自訂）') : tr('電腦跑不順就調低，或選「自動」')}</small></div>${seg('preset', PRESETS, st.preset)}</div>
+      <div class="row main"><div><b>${tr('整體畫質')}</b><small>${st.preset === 'auto' ? tr('依這台電腦的速度自動調整（目前第 {n}／7 級，約等於「{name}」）。顯示卡型號和效能只在你的電腦上用來挑畫質，不會傳出去、也不會存下來', { n: auto.level + 1, name: LADDER[auto.level].name }) : st.preset === 'custom' ? tr('電腦跑不順就調低（目前是自訂）') : tr('電腦跑不順就調低，或選「自動」')}</small></div>${seg('preset', PRESETS, st.preset)}</div>
       ${st.preset === 'auto' ? '' : Object.entries(OPTS).map(([k, o]) => `<div class="row"><div><b>${o.label}</b><small>${o.hint}</small></div>${seg(k, o.items, st[k])}</div>`).join('')}
       <h3>${tr('操作')}</h3>
       <div class="row"><div><b>${tr('滑鼠靈敏度')}</b><small>${tr('轉頭的速度')}</small></div><div class="slider"><input type="range" min="0.3" max="2.5" step="0.1" value="${st.sens}"><span>${st.sens.toFixed(1)}</span></div></div>

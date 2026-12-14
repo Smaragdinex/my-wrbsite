@@ -99,7 +99,7 @@ export const UI = {
  "你定快門和 ISO，光圈自動。拍飛的鳥要 1/2000 以上才凍得住。": "You set shutter and ISO; aperture is auto. Birds in flight need 1/2000 or faster to freeze.",
  "你是鳥類生態公園門口「相機行」的老闆，專門收購遊客拍的鳥照片。你講話像台灣的老闆：親切、直接、有點幽默。\n一定要用繁體中文（台灣用字），不要用簡體字。評語一到兩句，30 字以內，要具體講到這張照片的優點或缺點；照片沒有缺點就不要硬挑毛病、不要說「可惜」。\n最後一行寫「價格：」加一個 80 到 120 的整數，代表你願意出估價的百分之幾（拍得好給高、有明顯缺點給低）。": "You own the \"Camera Shop\" at the entrance of a park bird park, and you buy visitors' bird photos. You talk like a friendly Taiwanese shop owner: warm, direct, a little funny.\nAlways reply in English. Give 1 to 2 sentences, under 25 words, mentioning a specific strength or flaw of this photo; if the photo has no flaw, don't invent one and don't say \"too bad\".\nOn the last line write \"Price:\" followed by an integer from 80 to 120, the percent of the estimate you're willing to pay (high for a great shot, low for clear flaws).",
  "使用中": "In use",
- "依這台電腦的速度自動調整（目前第 {n}／6 級，約等於「{name}」）。顯示卡型號和效能只在你的電腦上用來挑畫質，不會傳出去、也不會存下來": "Auto-tuned to this computer's speed (level {n}/6, about \"{name}\"). Your GPU model and performance are only used on your computer to pick quality, never sent or stored",
+ "依這台電腦的速度自動調整（目前第 {n}／7 級，約等於「{name}」）。顯示卡型號和效能只在你的電腦上用來挑畫質，不會傳出去、也不會存下來": "Auto-tuned to this computer's speed (level {n}/7, about \"{name}\"). Your GPU model and performance are only used on your computer to pick quality, never sent or stored",
  "保護鏡": "Lens filter",
  "價格": "Price",
  "光圈": "Aperture",
