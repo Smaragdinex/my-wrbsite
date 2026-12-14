@@ -407,5 +407,22 @@ function tick(dt, t) {
   else if (guideHi) { guideHi = false; settings.apply() }
   guide.render(dt)   // 圖鑑（書）疊在最上面
 }
+// ?autowalk=1：自己走開放區一圈（每站轉一圈、等鳥載完），量走動時記憶體怎麼長（tools 用；模擬器的 Safari 沒辦法自動操作觸控）
+if (new URLSearchParams(location.search).has('autowalk')) (async () => {
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), { supportAt } = await import('../layout.js')
+  const tag = document.createElement('div'); tag.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:99;font:600 14px ui-monospace,monospace;color:#fff;background:rgba(0,0,0,.6);padding:4px 8px;border-radius:6px'; document.body.append(tag)
+  while (!document.getElementById('loading')?.classList.contains('done')) await sleep(500)
+  fetch('/__aw?loaded').catch(() => {})
+  await sleep(1500); startEl.hidden = true; document.body.classList.remove('in-menu'); setMenuCam(false); player.controls.isLocked = true
+  const pts = [['shop', -87.6, 0.4], ['garden', -20, 0], ['lawn', 10, 30], ['spiral', 25.5, -14.6], ['east', 60, 10], ['entry92', 92, 2], ['alp', 130, -6], ['redwood', 200, -40], ['wetS', -27, -100], ['wetW', -60, -80], ['north', 0, 80], ['garden2', -20, 0], ['shop2', -87.6, 0.4]]
+  for (let lap = 0; lap < 9; lap++) for (const [nm, x, z] of pts) {
+    const st = player.state; st.x = x; st.z = z; st.feet = supportAt(x, z, 1e6).y
+    for (let k = 0; k < 16; k++) { camera.rotation.set(0, k * Math.PI / 4, 0); await sleep(450) }
+    for (let w = 0; w < 30 && (world.streamState?.left ?? 0) > 0; w++) await sleep(500)
+    const m = renderer.info.memory
+    tag.textContent = `lap ${lap} ${nm} · birds ${world.birds.filter((b) => !b.pending).length}/${world.birds.length} · evict ${world.evictStat.out}/${world.evictStat.back} · tex ${m.textures} geo ${m.geometries} · L${settings.auto.level}`
+    fetch('/__aw?' + encodeURIComponent(tag.textContent)).catch(() => {})   // 本機測試伺服器的紀錄檔看得到走到哪
+  }
+})()
 window.__game = { mapView, torch, comm, step: (dt) => { recT += dt; tick(dt, recT) }, REC, setMenuCam, guide, amb, settings, store, product, world, player, hud, scene, camera, renderer, cam, gear, photos, state, album, shop, appraisal, llm, judgePhoto, rawGen, flight, vm, setHour: (h) => { hour = h; world.time.setTime(h) } }
 if (!REC) frame()

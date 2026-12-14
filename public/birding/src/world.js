@@ -46,21 +46,43 @@ import { loadWetlandKit, buildWetlandProps } from './wetland.js'
 import { loadSummitKit, buildSummit as buildYoseTop } from './yosemite-top.js'
 import { loadCaveKit, buildCave, CAVE_FILL } from './cave.js'
 
-import { PHONE, TABLET, LOWMEM } from './device.js'
-export { PHONE, TABLET, LOWMEM }
+import { PHONE, TABLET, LOWMEM, CRASHES, noteCrash } from './device.js'
+import { createGpuBudget } from './gpubudget.js'
+export { PHONE, TABLET, LOWMEM, CRASHES }
 
 // extraReserve：額外不種東西的圓（遊戲的攤位等），{ x, z, r }；extraModels：遊戲另外要載的鳥模型（飛行版）；
 // night：要日夜（遊戲用；會多幾盞真的點光源，導覽頁不開就一直是白天）
+// 低記憶體裝置顯示卡上模型＋貼圖的上限（MB）。量法：平板模式每站原地轉一圈，真的畫到的量 237～386 MB（tools 的 walkmem）→ 400 不會邊轉邊卸；
+// 上次被瀏覽器砍掉過（CRASHES，見 device.js）就再降：340、300（單一視角約 220～325，再低會每秒都在重送）
+const GPU_BUDGET_MB = [400, 340, 300][CRASHES]
 export async function buildWorld(canvas, { onProgress, extraReserve = [], extraModels = [], night = false, stream = false } = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: false })
   // 2026-12-15 使用者 iPad 一直卡在 84%（預熱時把所有模型、貼圖送進顯示卡）：iPad 每個分頁的顯示記憶體有上限，超過 WebGL 就被收回，讀取永遠不會結束。
   //   讀取還沒完成就被收回 → 換低一級的載入等級重新整理（每個等級只試一次），不要卡著
   canvas.addEventListener('webglcontextlost', (e) => {
-    if (document.getElementById('loading')?.classList.contains('done')) return
+    if (document.getElementById('loading')?.classList.contains('done')) {
+      // 12-15 玩到一半被收回：以前什麼都不做，畫面就停在那一格不動。現在記一次（下次進來再省一級）、蓋一個說明，點一下重新載入
+      noteCrash(); window.gtag?.('event', 'context_lost_playing', { crashes: CRASHES })
+      if (!document.getElementById('gl-lost')) {
+        const d = document.createElement('div'); d.id = 'gl-lost'
+        d.style.cssText = 'position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:rgba(12,18,16,.82);color:#fff;font:600 18px/1.6 system-ui,sans-serif;text-align:center;padding:24px'
+        d.innerHTML = '<div>這台裝置的顯示記憶體用完了<br><span style="font-weight:400;opacity:.8;font-size:15px">This device ran out of graphics memory.</span></div><button style="font:600 17px system-ui;padding:12px 28px;border-radius:999px;border:0;background:#2f7d4f;color:#fff">重新載入 · Reload</button>'
+        d.querySelector('button').addEventListener('click', () => location.reload())
+        document.body.append(d)
+      }
+      return
+    }
     let cur = null; try { cur = localStorage.getItem('birdpark.tier') } catch {}
     const next = { full: 'mid', mid: 'lite' }[cur ?? (window.__worldTier || 'mid')]
     const tried = sessionStorage.getItem('birdpark.lostRetry')
-    if (!next || tried === next) { const m = document.getElementById('ld-msg'); if (m) m.textContent = 'This device ran out of graphics memory. / 這台裝置的顯示記憶體不夠'; return }
+    if (!next || tried === next) {
+      // 12-15 已經是最省的等級還是被收回：多半是上一個被砍掉的分頁佔的顯示記憶體還沒還回來 → 等 4 秒再重新整理，最多兩次；還是不行才顯示訊息
+      let n = 0; try { n = +sessionStorage.getItem('birdpark.lostWait') || 0 } catch {}
+      const m = document.getElementById('ld-msg')
+      if (n < 2) { try { sessionStorage.setItem('birdpark.lostWait', String(n + 1)) } catch {} if (m) m.textContent = 'Freeing graphics memory… / 正在釋放顯示記憶體…'; noteCrash(); setTimeout(() => location.reload(), 4000); return }
+      if (m) m.textContent = 'This device ran out of graphics memory. Close other tabs and reload. / 顯示記憶體不夠：請關掉其他分頁再重新整理'
+      return
+    }
     try { localStorage.setItem('birdpark.tier', next); sessionStorage.setItem('birdpark.lostRetry', next) } catch {}
     window.gtag?.('event', 'context_lost_loading', { next })
     setTimeout(() => location.reload(), 300)
@@ -481,6 +503,36 @@ export async function buildWorld(canvas, { onProgress, extraReserve = [], extraM
       }
     }
   }
+  // 2026-12-15 使用者 iPad：「走一走會再跳出讀取」「後來顯示記憶體不夠」。量了（平板模式走開放區一圈）：顯示記憶體 468 MB → 890 MB——
+  // 鳥走近才載入、載了就永遠留在顯示卡裡（每隻貼圖 3 MB＋模型 2 MB，19 隻 → 84 隻）。Safari 超過上限就把分頁砍掉重載。
+  // 低記憶體模式：走遠、已經藏起來一陣子的鳥，把牠的貼圖和模型從顯示卡卸掉（網頁這邊的資料留著，下次畫到 three 會自己再送一次）。
+  // 同一種鳥共用模型／貼圖：只要還有一隻在附近或正在畫，就不卸。
+  let evictT = 0
+  const EVICT = LOWMEM && !/[?&]evict=0/.test(location.search)   // ?evict=0：關掉，對照用
+  // 顯示記憶體預算（gpubudget.js）：走過越多地方、留在顯示卡裡的模型貼圖越多 → 超過預算就卸掉最久沒畫到的。?gpubudget=數字（MB）可以改、0＝關
+  const gpuQ = new URLSearchParams(location.search).get('gpubudget'), gpuTrack = /[?&]gputrack=1/.test(location.search)   // gputrack=1：只記帳不卸（量用）
+  const gpuMB = gpuTrack ? 1e9 : gpuQ != null ? +gpuQ : (EVICT ? GPU_BUDGET_MB : 0)
+  const gpuBudget = gpuMB > 0 ? createGpuBudget(renderer, { budgetMB: gpuMB }) : null
+  const EVICT_D = 125, EVICT_WAIT = 8, evictStat = { out: 0, back: 0 }
+  const birdRes = (b, geos, texs) => b.group.traverse((o) => {
+    if (o.geometry) geos.add(o.geometry)
+    for (const m of o.material ? [].concat(o.material) : []) for (const k in m) { const v = m[k]; if (v && v.isTexture && !v.isRenderTargetTexture) texs.add(v) }
+  })
+  function evictBirds(t) {
+    const keepG = new Set(), keepT = new Set(), far = []
+    for (const b of birds) {
+      if (b.pending || !b.group) continue
+      const d = b.target.distanceTo(camera.position), hidden = b.shown === false && !b.warm
+      if (!hidden) { b.hidT = null; if (b.gpuOut) { b.gpuOut = false; evictStat.back++ } }
+      else if (b.hidT == null) b.hidT = t
+      if (hidden && d > EVICT_D && t - b.hidT > EVICT_WAIT) { if (!b.gpuOut) far.push(b) } else birdRes(b, keepG, keepT)
+    }
+    if (!far.length) return
+    const outG = new Set(), outT = new Set()
+    for (const b of far) { birdRes(b, outG, outT); b.gpuOut = true; evictStat.out++ }
+    for (const g of outG) if (!keepG.has(g)) g.dispose()
+    for (const x of outT) if (!keepT.has(x)) x.dispose()
+  }
   // 串流載入：還沒有模型的鳥（pending）一隻隻補上——每次挑離鏡頭最近的，三個下載並行；載到就蓋、通知遊戲（驚飛、出沒時段要接上）
   const streamState = { total: 0, left: 0, done: null }
   function streamBirds({ onReady, late } = {}) {
@@ -644,6 +696,8 @@ export async function buildWorld(canvas, { onProgress, extraReserve = [], extraM
       const near = d < 70 || (zoomK > 1.05 && show && d / zoomK < 70 && _camTo.subVectors(b.target, camera.position).dot(_camFwd) > d * cosV)
       if (!b.absent && near) b.update(t, dt, phone)
     }
+    if (EVICT && (evictT += dt) > 2) { evictT = 0; evictBirds(t) }
+    gpuBudget?.update()
     water.mist.update(dt, camera)
     time?.tick(t, dt)
     cloudSea.tick(t, camera, { day: dayLight.value, fog: fogIn })
@@ -810,7 +864,7 @@ export async function buildWorld(canvas, { onProgress, extraReserve = [], extraM
   const groundAt = (x, z) => inAlpine(x, z) ? alpineHeight(x, z) : terrainHeight(x, z)   // 相機對焦用（camera.js aim）
   // lodSync：截圖／錄影工具（tools/record/helpers.js still）直接把鏡頭擺到某處就畫，沒跑 tick → LOD、遠處小東西剔除還停在玩家的位置（石橋的石塊會被當成太遠不畫）。畫之前先照這台鏡頭更新一次
   const lodSync = (cam = camera) => { cam.getWorldPosition(_occP); occUpdate(_occP); occObjects(scene); lodUpdate(cam, true); bigLodUpdate(cam, renderer.domElement.height); tinyCull(scene, cam, 0); alpine.terrainLod?.(cam) }
-  return { setBloom: (v) => { bloom.on = !!v }, occ, lodStats, bigLodStats, shadows, cumulus, get climate() { return climateNow }, groundAt, memStat, capTextures, streamBirds, streamState, renderer, scene, camera, sun, hemi, birds, flora, water, clouds, tick, render, time, weather, quality, plantLib, halls, alpine, shadows, lodSync }   // plantLib：相機行的植物牆、花槽也用同一批寫實植物
+  return { evictStat, gpuBudget, setBloom: (v) => { bloom.on = !!v }, occ, lodStats, bigLodStats, shadows, cumulus, get climate() { return climateNow }, groundAt, memStat, capTextures, streamBirds, streamState, renderer, scene, camera, sun, hemi, birds, flora, water, clouds, tick, render, time, weather, quality, plantLib, halls, alpine, shadows, lodSync }   // plantLib：相機行的植物牆、花槽也用同一批寫實植物
 }
 
 /* ---------- 日夜 ---------- */

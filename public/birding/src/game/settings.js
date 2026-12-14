@@ -4,7 +4,7 @@
 // 手動選高／中／低就不自動調，連續很卡才提示去設定降畫質。
 // 每一項都可以馬上套用，不用重新載入：
 //   解析度＝renderer 的 pixelRatio；陰影＝太陽陰影貼圖大小；倒影＝水面倒影的解析度／幾格更新一次；路燈＝晚上同時亮幾盞真的點光源
-import { PHONE, TABLET } from '../world.js'
+import { PHONE, TABLET, CRASHES } from '../world.js'
 import { lodSetScale } from '../lod.js'
 import { t as tr } from '../i18n.js'
 
@@ -24,6 +24,10 @@ const RMIN = PHONE ? Math.min(DPR, 1) * 0.8 : Math.min(DPR, 1)
 // 2026-12-15 使用者：網頁版是 Demo，要 iPad 也能輕鬆玩 → 多一級「最低」：平板／手機解析度再降、植物距離可以縮到五成五（以前植物最多只縮到八成，降級對它們幾乎沒用）
 const RLOW = PHONE || TABLET ? Math.min(DPR, 1) * 0.75 : RMIN
 const RCAP = TABLET ? 1.5 : 2   // 12-15 平板最高 1.5 倍（Retina 2 倍的畫布、抗鋸齒緩衝太吃顯示記憶體）
+// 2026-12-15 平板、手機最高只到第 4 級（陰影 1024、倒影 0.4 倍、解析度 1.4 倍）：快的 iPad 會一路升到第 1 級，
+// 倒影畫布跟著變成全尺寸＋4 倍抗鋸齒（量到濕地多 90 MB 顯示記憶體）、陰影 4096 再 64 MB → 走一走記憶體不夠、分頁被 Safari 砍掉重載
+//   上次被瀏覽器砍掉過（CRASHES，見 device.js）：上限再降一級、兩級
+const LMIN = (PHONE || TABLET) && !/[?&]evict=0/.test(location.search) ? 3 + CRASHES : 0
 const LADDER = [
   { res: Math.min(DPR, RCAP), shadow: 4096, reflect: [1, 2], lights: 8, lod: 1, name: tr('高') },
   { res: Math.min(DPR, RCAP), shadow: 2048, reflect: [0.7, 3], lights: 6, lod: 0.85, name: tr('高') },
@@ -112,10 +116,10 @@ export function createSettings({ world, player }) {
   //    升上去又掉下來就把那一級鎖 60 秒（不會一直跳）。分頁在背景（瀏覽器會降速）或一格超過 0.25 秒（卡頓、切出去）的不算。
   //    目標固定 55 FPS（60Hz 螢幕的 92%；120Hz 螢幕也不硬追 120）。不從遊戲自己的幀去估螢幕更新率：遊戲卡在 30 FPS 時會被誤判成 30Hz 螢幕、以為跑滿了又升級
   function createAuto() {
-    const a = { level: Number.isInteger(st.autoLevel) ? Math.max(0, Math.min(LADDER.length - 1, st.autoLevel)) : guessLevel(renderer), t: 0, win: 0, frames: 0, fast: 0, good: 0, lock: new Float64Array(LADDER.length) }
+    const a = { level: Number.isInteger(st.autoLevel) ? Math.max(LMIN, Math.min(LADDER.length - 1, st.autoLevel)) : guessLevel(renderer), t: 0, win: 0, frames: 0, fast: 0, good: 0, lock: new Float64Array(LADDER.length) }
     let clock = 0
     const set = (lv, why) => {
-      lv = Math.max(0, Math.min(LADDER.length - 1, lv))
+      lv = Math.max(LMIN, Math.min(LADDER.length - 1, lv))
       if (lv === a.level) return
       if (lv < a.level) a.tried = { from: a.level, at: clock }   // 升級：記下來，升了又掉就鎖住
       a.level = lv; st.autoLevel = lv; save(); apply(); render?.()
