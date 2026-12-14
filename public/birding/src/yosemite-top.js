@@ -9,7 +9,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { YOSE, alpineHeight, alpineStreamDist, addCollider } from './layout.js'
 import { mulberry32, fbm2 } from './noise.js'
-import { coniferGeo, needleMaterial, coniferMidGeo } from './alpine.js'
+import { coniferGeo, needleMaterial, coniferMidGeo, coniferLoGeo, coniferKit2 } from './alpine.js'
 import { lodRegister } from './lod.js'
 import { scatter, lowGeo } from './plants.js'
 import { bladeMesh } from './flora.js'
@@ -257,7 +257,7 @@ export function buildSummit(scene, kit, lib) {
       const H = edge ? 3.5 + rnd() * 4.5 : (v.y > 118 ? 7 : 11) + rnd() * 9
       trees.push({ x, z, y: summitHeight(x, z) - 0.3, H, w: 0.75 + rnd() * 0.35, c: rnd() })
     }
-    const crown = noBud(coniferGeo('fir', 14)), trunk = new THREE.CylinderGeometry(0.006, 0.026, 0.86, 6).translate(0, 0.43, 0)
+    const crown = coniferKit2() ? coniferGeo('fir', 14) : noBud(coniferGeo('fir', 14)), trunk = new THREE.CylinderGeometry(0.006, 0.026, 0.86, 6).translate(0, 0.43, 0)
     const core = new THREE.ConeGeometry(0.085, 0.76, 8, 1, true).translate(0, 0.5, 0)
     const mats = [needleMaterial(), new THREE.MeshStandardMaterial({ color: 0x5a4636, roughness: 0.95 }), new THREE.MeshStandardMaterial({ color: 0x1f3522, roughness: 1 })]
     const ims = []
@@ -268,8 +268,8 @@ export function buildSummit(scene, kit, lib) {
     })
     // 2026-12-15 山頂的冷杉以前沒有遠距離版本（從螺旋步道看過去三百棵 × 3,300 面）：60 m 外換中距離版（針葉簇留一半）
     const mk = (geo) => { if (!geo) return null; const lm = new THREE.InstancedMesh(geo, mats[0], trees.length); lm.instanceMatrix.array.set(ims[0].instanceMatrix.array); lm.instanceColor = ims[0].instanceColor.clone(); lm.castShadow = true; lm.receiveShadow = true; lm.count = 0; lm.name = 'summitFirLow'; g.add(lm); return lm }
-    const mid = trees.length ? mk(coniferMidGeo('fir')) : null
-    if (mid) lodRegister(ims, 12, [mid, null, null], { dL: 60 })   // 不再換 420 面的輕量版：試過，山頂的樹從步道看過去變得稀稀瘦瘦
+    const mid = trees.length ? mk(coniferMidGeo('fir')) : null, far = mid && coniferKit2() ? mk(coniferLoGeo('fir')) : null
+    if (mid) lodRegister(ims, 12, [mid, null, null], far ? { dL: 40, far2: [[far, null, null], 110] } : { dL: 60 })   // 不再換 420 面的輕量版：試過，山頂的樹從步道看過去變得稀稀瘦瘦
   }
   // （山腰的大塊掃描岩石拿掉：陡坡上一半懸空；露岩改在山體 shader 裡畫）
 

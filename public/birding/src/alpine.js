@@ -59,6 +59,7 @@ const quad = (pts, mat, parent, order = 5) => {
 // 2026-11-07 改寫得比較寫實：一根側枝＝主枝＋兩側一排排的小枝，小枝上密密的短針葉；針葉裡深外淺、枝梢是嫩綠的新芽，
 // 沒有黑色描邊（原本每根針都描深色，看起來像漫畫）。透明底（alphaTest）。
 export function needleTex() {
+  if (NEEDLE2) return NEEDLE2   // 2026-12-15 新針葉樹（conifer_kit2）：真的冷杉／鐵杉枝條貼圖
   // 2026-11-14 ChatGPT 推薦的道格拉斯冷杉（tools/make-conifer-kit.py）：貼圖分兩半——
   //   左半：不透明、密密麻麻的短針葉（實心針葉簇用；鼠尾草綠 #52764C 為主，亮一點、不再接近黑）
   //   右半：帶透明的短針葉枝（外緣點綴）。以前整張是一根根像蕨葉的羽狀枝，使用者說像蕨類、太暗
@@ -114,8 +115,15 @@ export function needleMaterial() {
       vec2 nDx = dFdx(vMapUv * vec2(512.0, 256.0)), nDy = dFdy(vMapUv * vec2(512.0, 256.0));
       diffuseColor.a *= 1.0 + max(0.0, 0.5 * log2(max(dot(nDx, nDx), dot(nDy, nDy)))) * mix(1.1, 0.95, uDayN);
       #include <alphatest_fragment>`)
+    // 2026-12-15 新針葉樹是一片片疊起來的針葉卡片，互相遮得很兇：吃全額陰影整棵近看像一團黑影（量過：關掉 receiveShadow 就亮回來）→ 只吃一半
+    if (KIT2) {
+      const chunk = THREE.ShaderChunk.lights_fragment_begin, soft = chunk.replace(/(directLight\.color \*= \( directLight\.visible && receiveShadow \) \? )(getShadow\( directionalShadowMap[^;]*?\))( : 1\.0;)/, '$1mix( 1.0, $2, uShK )$3')
+      if (soft === chunk) console.warn('[conifer] 陰影減半沒套上'); else { sh.uniforms.uShK = needleM.userData.shK; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uShK;').replace('#include <lights_fragment_begin>', soft) }
+    }
   }
-  needleM.customProgramCacheKey = () => 'needleMip'
+  needleM.userData.shK = { value: 0.82 }   // 針葉吃幾成陰影（12-15 四組比過：0.6 太白、1 整棵黑）
+  if (KIT2) needleM.color.setRGB(0.68, 0.82, 0.58)
+  needleM.customProgramCacheKey = () => KIT2 ? 'needleMip2' : 'needleMip'
   return needleM
 }
 // kind 'fir'：冷杉，細長尖塔、枝條平伸、層次分明；'hemlock'：鐵杉，比較寬、枝條下垂、頂端的芽歪向一邊。高度 1（擺放時縮放）
@@ -125,9 +133,35 @@ export function needleMaterial() {
 // 2026-11-12 立體樹冠（tools/make-conifer-kit.py，使用者：山上那片冷杉是片狀樹冠、遠看像一層層平板 → 每根枝條一串朝各方向的針葉簇，從哪裡看都是圓蓬蓬的）。
 // world.js 進場前先載（loadConiferKit）；載到之後 coniferGeo 一律用這套（同樣高 1、底在原點、同一張針葉貼圖），載不到才用下面原本的卡片版。
 // 層數少的呼叫（巨木上的枝葉團、松樹上的小簇，tiersN ≤ 10）用輕量版 _lo
-let CONIFER_KIT = null
+let CONIFER_KIT = null, KIT2 = false, NEEDLE2 = null
 const CVER = new URL(import.meta.url).searchParams.get('v') ?? ''
+// 2026-12-15 使用者圈山頂的冷杉：「那個一圈一圈的、非常低材質，找好看的低 MB」→ 換成 ProcThreeTree（使用者給的程序化樹，MIT）產生的
+// Pacific Silver Fir／Japanese Hemlock：每種三級（近 4 千面、40 m 外 2 千面、110 m 外 7 百面；舊的是 144 m 內都 3.4 千面），貼圖是真的針葉枝條。
+// 檔案共 0.95 MB：conifer_kit2.glb（量化過的幾何，只有針葉）＋針葉貼圖分顏色、透明度兩張 WebP（合在一張存，透明處的顏色會被吃掉、葉緣變黑）。
+// 產生方式見 tools/conifer-kit2/README.txt。?conifer=old 用回舊的
+const OLD_CONIFER = typeof location !== 'undefined' && /[?&]conifer=old/.test(location.search)
+export const coniferKit2 = () => KIT2
+async function loadKit2() {
+  const img = (u) => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = u })
+  const [gl, rgb, al] = await Promise.all([new GLTFLoader().loadAsync(`models/props/conifer_kit2.glb?v=${CVER}`), img(`models/props/conifer_needle_rgb.webp?v=${CVER}`), img(`models/props/conifer_needle_a.webp?v=${CVER}`)])
+  const K = {}
+  gl.scene.traverse((o) => {
+    if (!o.isMesh) return
+    const src = o.geometry, ge = new THREE.BufferGeometry()
+    // 量化的整數屬性 → 一般的浮點（後面 shadeConifer、noBud、toNonIndexed 都直接讀陣列）；頂點色存檔時除過 1.4
+    for (const [k, sz, mul] of [['position', 3, 1], ['normal', 3, 1], ['uv', 2, 1], ['color', 3, 1.4]]) { const a = src.attributes[k], arr = new Float32Array(a.count * sz); for (let i = 0; i < a.count; i++) { arr[i * sz] = a.getX(i) * mul; arr[i * sz + 1] = a.getY(i) * mul; if (sz === 3) arr[i * sz + 2] = a.getZ(i) * mul } ge.setAttribute(k, new THREE.BufferAttribute(arr, sz)) }
+    ge.setIndex(src.index); K[o.name] = ge
+  })
+  if (!(K.fir && K.hemlock && K.fir_lo && K.hemlock_lo)) throw new Error('conifer_kit2 缺零件')
+  const W = rgb.naturalWidth, H = rgb.naturalHeight, px = (im) => { const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(im, 0, 0, W, H); return x.getImageData(0, 0, W, H).data }
+  const d = px(rgb), a = px(al)
+  // 產生器的針葉偏藍綠，遠處混上霧色變成灰白的薄荷色（量過：關掉霧就是深綠）→ 往暖的黃綠調一點，跟園區其他樹同一個色系
+  for (let i = 0; i < W * H; i++) { d[i * 4] = Math.min(255, d[i * 4] * 1.1); d[i * 4 + 2] = d[i * 4 + 2] * 0.72; d[i * 4 + 3] = a[i * 4] }
+  const t = new THREE.DataTexture(new Uint8Array(d.buffer), W, H, THREE.RGBAFormat); t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 8; t.needsUpdate = true
+  CONIFER_KIT = K; KIT2 = true; NEEDLE2 = t
+}
 export async function loadConiferKit() {
+  if (!OLD_CONIFER) { try { await loadKit2(); return } catch (e) { console.warn('[conifer kit2]', e) } }
   try {
     const gl = await new GLTFLoader().loadAsync(`models/props/conifer_kit.glb?v=${CVER}`); gl.scene.updateMatrixWorld(true)
     const K = {}; gl.scene.traverse((o) => { if (o.isMesh) { const ge = o.geometry.clone(); ge.applyMatrix4(o.matrixWorld); K[o.name] = ge } })
@@ -136,18 +170,19 @@ export async function loadConiferKit() {
 }
 // 法線往上往外偏、頂點色裡面下面暗（跟卡片版同一套：樹冠自己遮自己）
 function shadeConifer(g, fir) {
-  const R = fir ? 0.19 : 0.29
+  const R = KIT2 ? (fir ? 0.36 : 0.5) : fir ? 0.19 : 0.29   // 新套件的樹冠比較寬：照實際寬度算「裡面／外面」，不然整棵都算外面、沒有暗部（遠看一團平平的淡綠）
   const p = g.attributes.position, n = g.attributes.normal ?? new THREE.BufferAttribute(new Float32Array(p.count * 3), 3), col = new Float32Array(p.count * 3)
   const on = g.attributes.normal ? g.attributes.normal.array.slice() : null   // 2026-11-14 提升：新套件帶自己的平滑法線（每團針葉簇是圓的），跟「樹冠朝外上方」混合，一團一團有立體光影
   const own = g.attributes.color   // 2026-11-14 新套件每團針葉簇自己的明暗（底面暗、頂面亮），乘上去
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), y = p.getY(i), z = p.getZ(i), l = Math.hypot(x, z) || 1
     { let nx = x / l * 0.55, ny = 0.8, nz = z / l * 0.55; const nl = Math.hypot(nx, ny, nz); nx /= nl; ny /= nl; nz /= nl
-      if (on) { nx = nx * 0.45 + on[i * 3] * 0.55; ny = ny * 0.45 + on[i * 3 + 1] * 0.55; nz = nz * 0.45 + on[i * 3 + 2] * 0.55; const m2 = Math.hypot(nx, ny, nz) || 1; nx /= m2; ny /= m2; nz /= m2 }
+      const wo = KIT2 ? 0.22 : 0.55, wc = 1 - wo   // 新套件的針葉是一片片朝各方向的卡片：照卡片自己的法線，背光的整片黑（近看樹像一團黑影）→ 以樹冠朝外為主
+      if (on) { nx = nx * wc + on[i * 3] * wo; ny = ny * wc + on[i * 3 + 1] * wo; nz = nz * wc + on[i * 3 + 2] * wo; const m2 = Math.hypot(nx, ny, nz) || 1; nx /= m2; ny /= m2; nz /= m2 }
       n.setXYZ(i, nx, ny, nz) }
     const rMax = R * Math.pow(Math.max(0, 1 - (y - 0.08) / 0.9), fir ? 0.9 : 0.72) + 0.03
-    const out = Math.min(1, l / rMax), k = (0.62 + 0.38 * out) * (0.78 + 0.22 * y)   // 2026-11-14 裡面、下面的暗部提亮（ChatGPT：陰影用低飽和深綠、避免接近純黑）
-    const ko = own ? own.getX(i) : 1
+    const out = Math.min(1, l / rMax), k = KIT2 ? (0.5 + 0.5 * Math.pow(out, 1.6)) * (0.72 + 0.28 * y) : (0.62 + 0.38 * out) * (0.78 + 0.22 * y)   // 2026-11-14 裡面、下面的暗部提亮（ChatGPT：陰影用低飽和深綠、避免接近純黑）
+    const ko = own ? (KIT2 ? Math.min(1.2, 0.46 + 0.62 * own.getX(i)) : own.getX(i)) : 1   // 新套件自己的明暗（樹冠裡面最暗到 0.09）壓縮一下，不要整棵黑
     col[i * 3] = col[i * 3 + 1] = col[i * 3 + 2] = k * ko
   }
   g.setAttribute('normal', n); g.setAttribute('color', new THREE.BufferAttribute(col, 3))
@@ -155,13 +190,17 @@ function shadeConifer(g, fir) {
 }
 // 立體樹冠實際有多寬（高 1 的樹，水平半徑）：近的和遠的版本取大的。擺樹時照這個讓出步道（以前照卡片版的 0.19／0.29 估，鐵杉實際寬將近一倍）
 export function coniferR(kind) {
+  if (KIT2) return kind === 'fir' ? 0.418 : 0.56
   if (!CONIFER_KIT) return kind === 'fir' ? 0.19 : 0.29
   let r = 0; for (const n of [kind, kind + '_lo']) { const g = CONIFER_KIT[n]; if (!g) continue; if (!g.boundingBox) g.computeBoundingBox(); const b = g.boundingBox; r = Math.max(r, -b.min.x, b.max.x, -b.min.z, b.max.z) }
   return r || (kind === 'fir' ? 0.19 : 0.29)
 }
 // 2026-12-15 針葉樹中距離版（50～144 m）：完整樹冠留一半的針葉簇、各自放大 1.4 倍補滿（3,500 面 → 約 1,750 面；留 1/3 試過，樹看起來變瘦、一層層有空隙）。
 // 以前 144 m 內都畫完整樹冠，紅杉林一個畫面七百多棵 = 260 萬面；更遠照舊用 420 面的輕量版
-export function coniferMidGeo(kind) { const K = CONIFER_KIT?.[kind], t = K ? thinCards(K, 2, 1.4) : null; return t ? shadeConifer(t.toNonIndexed(), kind === 'fir') : null }
+export function coniferMidGeo(kind) {
+  if (KIT2) { const M = CONIFER_KIT[kind + '_mid']; return M ? shadeConifer(M.clone().toNonIndexed(), kind === 'fir') : null }
+  const K = CONIFER_KIT?.[kind], t = K ? thinCards(K, 2, 1.4) : null; return t ? shadeConifer(t.toNonIndexed(), kind === 'fir') : null
+}
 export function coniferLoGeo(kind) { const K = CONIFER_KIT?.[kind + '_lo']; return K ? shadeConifer(K.clone().toNonIndexed(), kind === 'fir') : null }
 export function coniferGeo(kind, tiersN) {
   if (CONIFER_KIT) { const K = CONIFER_KIT[(tiersN != null && tiersN <= 10) ? kind + '_lo' : kind]; if (K) return shadeConifer(K.clone().toNonIndexed(), kind === 'fir') }
@@ -1652,7 +1691,7 @@ function buildInterior(lib, avoid = []) {
       const lo = coniferLoGeo(kind); let lows = []
       if (lo) { const lm = new THREE.InstancedMesh(lo, needleM, list.length); lm.instanceMatrix.array.set(ms[0].instanceMatrix.array); if (ms[0].instanceColor) lm.instanceColor = ms[0].instanceColor.clone(); lm.castShadow = true; lm.receiveShadow = true; lm.count = 0; g.add(lm); lows = [lm, null, null] }
       const mg = lo ? coniferMidGeo(kind) : null; let lodOpt = {}
-      if (mg) { const mm2 = new THREE.InstancedMesh(mg, needleM, list.length); mm2.instanceMatrix.array.set(ms[0].instanceMatrix.array); if (ms[0].instanceColor) mm2.instanceColor = ms[0].instanceColor.clone(); mm2.castShadow = true; mm2.receiveShadow = true; mm2.count = 0; mm2.name = 'coniferMid'; g.add(mm2); lodOpt = { dL: 60, far2: [lows, 144] }; lows = [mm2, null, null] }
+      if (mg) { const mm2 = new THREE.InstancedMesh(mg, needleM, list.length); mm2.instanceMatrix.array.set(ms[0].instanceMatrix.array); if (ms[0].instanceColor) mm2.instanceColor = ms[0].instanceColor.clone(); mm2.castShadow = true; mm2.receiveShadow = true; mm2.count = 0; mm2.name = 'coniferMid'; g.add(mm2); lodOpt = { dL: KIT2 ? 40 : 60, far2: [lows, KIT2 ? 110 : 144] }; lows = [mm2, null, null] }
       lodRegister(ms, 12, lows, lodOpt)   // 視野外的樹不畫（山區變大，樹多了一倍）
     }
     // 山頂一圈：玉山圓柏（矮、往旁邊爬的針葉灌叢，跟鐵杉同一套卡片壓扁）、玉山杜鵑（革質葉＋粉紅花，葉片卡片）
