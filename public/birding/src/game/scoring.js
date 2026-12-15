@@ -97,6 +97,7 @@ function fillGrass(G) {
 // 打到後查貼圖在命中點的透明度，低於 alphaTest＝穿過去。貼圖縮到最多 256 px 存 alpha（每張只做一次）；讀不到的（壓縮貼圖）照舊算擋
 const _alpha = new WeakMap()
 function alphaMask(img) {
+  if (img.__alpha) return img.__alpha   // 12-15 省記憶體模式：原圖上傳後已經丟掉，透明度事先存在替身上（world.js freeTexCPU）
   let a = _alpha.get(img)
   if (a !== undefined) return a
   a = null

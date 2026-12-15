@@ -10,7 +10,10 @@ let scanT = -1e9
 
 function scan(scene) {
   const found = []
-  scene.traverse((o) => { if (o.isPointLight && o.parent && o.parent !== scene && !o.userData.pinned) found.push(o) })
+  // 2026-12-15 聚光燈也收：老闆身上那盞（shopkeeper.js）掛在店的群組底下，離店遠了群組藏起來 → 聚光燈 2 盞變 1 盞，
+  // 載入時在遠處預熱的 390 個著色器全部是「1 盞」的版本，進場後根本用不到（白編、還佔顯示記憶體），真的要用的「2 盞」版本變成邊玩邊編。
+  // 掛在鏡頭上的（手電筒）下面會跳過；target 留在原處，方向照樣對
+  scene.traverse((o) => { if ((o.isPointLight || (o.isSpotLight && !o.castShadow)) && o.parent && o.parent !== scene && !o.userData.pinned) found.push(o) })
   for (const l of found) {
     for (let p = l.parent; p; p = p.parent) if (p.isCamera) { l.userData.pinned = 'skip'; break }
     if (l.userData.pinned) continue

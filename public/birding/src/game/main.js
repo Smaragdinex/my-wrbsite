@@ -249,6 +249,7 @@ const WARM = [[-77.4, 0, 90], [-74, 0, -90], [-55, 2, 90], [-15, -25, 60], [103,
 WARM.push([200, -40, -60], [292, 60, 0], [330, 86, -60], [400, 125, -60], [447, 181, -120], [-6, -142, 180], [60, -100, 180])
 // 2026-12-15 省記憶體模式（平板、手機）：Demo 進不去的區域不預熱——預熱會把那一帶的模型、貼圖全部送進顯示卡，iPad 的顯示記憶體就是這樣滿的
 const warmSkip = (x, z) => LOWMEM && demoClosed(x, z)
+world.gpuBudget?.progEpoch()   // 12-15 從這裡開始（預熱＋進場後）都沒畫到的著色器程式＝載入過程的殘留，讀取結束時收掉（gpubudget.js sweepPrograms）
 for (const [wi, [x, z, yaw]] of WARM.entries()) {
   if (warmSkip(x, z)) continue
   setLoad(0.8 + 0.18 * wi / WARM.length, tr('準備畫面…')); world.capTextures?.()
@@ -279,6 +280,7 @@ camera.position.copy(home.p); camera.quaternion.copy(home.q); camera.updateMatri
 world.tick(0, 0.016)
 await cam.warm()
 world.render()
+if (LOWMEM) { world.gpuBudget?.sweepPrograms(1e9, scene); world.freeTexCPU?.(); world.freeTexCPU?.() }   // 12-15 iPad 記憶體：載入殘留的著色器、已上傳貼圖的網頁那一份，進場前先丟
 setLoad(1, tr('好了！'))
 await new Promise((r) => setTimeout(r, 250))
 loadingEl.classList.add('done')

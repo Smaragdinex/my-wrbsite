@@ -7,6 +7,7 @@
 import * as THREE from 'three'
 import { BIRDS } from '../birdinfo.js'
 import { TW, WORLD, PLATES, PLATES_V, M3D } from '../guidebook.js'
+import { demoOn } from '../layout.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { placeAnimal, MissingModel, ensureModel, modelsFor, modelFailed } from '../birds.js'
 import { VALUE } from './scoring.js'
@@ -120,6 +121,9 @@ function backLink(ctx) {
 // 2026-11-30 使用者「703 種都列出來做成圖鑑；不是台灣的鳥從 704 開始分地區」：
 // 圖鑑的順序改成《2026 臺灣鳥類名錄》1～703，後面接園區裡、但臺灣沒有紀錄的鳥（依地區）。
 // 園區有的鳥（park）照舊：會動的 3D 插圖、要拍到才解鎖；園區沒有的鳥只是參考頁：名錄資料＋一張暫時的插圖（ChatGPT 畫的水彩，models/guide/plates/編號.jpg）
+// 2026-12-15 使用者「Demo 版圖鑑只要園區那 103 隻就可以」：Demo（game.html、沒有 ?full=1）只列園區遇得到的鳥，編號照名錄原本的不重排
+// （完整版同一隻鳥同一個號碼）；名錄其他 600 多種參考頁留給完整版。?book=all：Demo 也看整本（對照用）。官網首頁的圖鑑（catalog）不是 game 頁，不受影響
+const PARK_ONLY = demoOn() && !/[?&]book=all/.test(location.search)
 const sciKey = (s) => s.toLowerCase().split(' ').slice(0, 2).join(' ')
 const ENTRIES = (() => {
   const bySci = new Map(BIRDS.map((b) => [sciKey(b.sci), b])), byName = new Map(BIRDS.map((b) => [b.name.replace(/^台/, '臺'), b]))
@@ -136,7 +140,7 @@ const ENTRIES = (() => {
     out.push({ no, zh: park.name, sci: park.sci, en: '', region, range, park, plate: hasPlate.has(no) })
   }
   for (const park of BIRDS) if (!used.has(park.id)) out.push({ no: ++no, zh: park.name, sci: park.sci, en: '', region: '其他', range: '', park, plate: false })
-  return out
+  return PARK_ONLY ? out.filter((e) => e.park) : out
 })()
 const N_ALL = ENTRIES.length
 const noStr = (e) => String(e.no).padStart(3, '0')
@@ -558,7 +562,7 @@ function prefacePage(nRec, nNew) {
     ctx.fillStyle = INK; ctx.font = `600 46px ${SERIF}`; ctx.fillText(tr('前言'), X, 176)
     let y = 252
     ctx.font = `28px ${SERIF}`
-    for (const l of wrap(ctx, tr('這本圖鑑收錄臺灣有紀錄的 {t} 種鳥，以及園區裡來自世界各地的 {w} 種鳥。園區裡可以遇見其中 {m} 種：每拍到一種，就會在這裡留下紀錄。', { t: TW.length, w: N_ALL - TW.length, m: BIRDS.length }), W)) { ctx.fillText(l, X, y); y += 48 }
+    for (const l of wrap(ctx, PARK_ONLY ? tr('這本圖鑑收錄園區裡可以遇見的 {m} 種野鳥。每拍到一種，就會在這裡留下紀錄：插圖、習性，還有你拍下的最好成績。', { m: N_ALL }) : tr('這本圖鑑收錄臺灣有紀錄的 {t} 種鳥，以及園區裡來自世界各地的 {w} 種鳥。園區裡可以遇見其中 {m} 種：每拍到一種，就會在這裡留下紀錄。', { t: TW.length, w: N_ALL - TW.length, m: BIRDS.length }), W)) { ctx.fillText(l, X, y); y += 48 }
     y += 46
     spaced(ctx, tr('觀察進度'), X, y, 18, ACCENT, 'left', 0.25); y += 22
     rule(ctx, X, X + W, y, 0.25, 1); y += 84
@@ -1002,7 +1006,7 @@ export function createGuide({ renderer, getRecords, onClose, onRead = () => {}, 
   // 介紹資料載完：所有參考頁的左頁（和它背面 B）丟掉重畫
   onWorld = () => { if (!worldData()) return; for (const [k, m] of [...mats]) { const s = +k.slice(1); if ((k[0] === 'L' || k[0] === 'B') && s >= FRONT) { if (k[0] === 'L') m.uniforms.map.value.dispose(); mats.delete(k) } } }
   onInfo = () => { for (const [k, m] of [...mats]) { const s = +k.slice(1); const e = ENTRIES[s - FRONT]; if ((k[0] === 'L' || k[0] === 'B') && e && !e.park) { if (k[0] === 'L') m.uniforms.map.value.dispose(); mats.delete(k) } } }
-  onPlate = (no) => { const s = ENTRIES.findIndex((e) => e.no === no) + FRONT; const m = mats.get('R' + s); if (m) { m.uniforms.map.value.dispose(); mats.delete('R' + s) } }
+  onPlate = (no) => { const i0 = ENTRIES.findIndex((e) => e.no === no); if (i0 < 0) return; const s = i0 + FRONT; const m = mats.get('R' + s); if (m) { m.uniforms.map.value.dispose(); mats.delete('R' + s) } }
 
   // 狀態
   const st = { open: false, t: 0, target: 0, spread: 0, flip: null, time: 0 }

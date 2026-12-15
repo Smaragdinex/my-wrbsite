@@ -54,7 +54,8 @@ export { PHONE, TABLET, LOWMEM, CRASHES }
 // night：要日夜（遊戲用；會多幾盞真的點光源，導覽頁不開就一直是白天）
 // 低記憶體裝置顯示卡上模型＋貼圖的上限（MB）。量法：平板模式每站原地轉一圈，真的畫到的量 237～386 MB（tools 的 walkmem）→ 400 不會邊轉邊卸；
 // 上次被瀏覽器砍掉過（CRASHES，見 device.js）就再降：340、300（單一視角約 220～325，再低會每秒都在重送）
-const GPU_BUDGET_MB = [400, 340, 300][CRASHES]
+// 12-15 改：貼圖上傳後網頁那一份會丟掉（freeTexCPU），那些貼圖不能卸、也不算在這個預算裡 → 預算管的只剩模型（開放區全部約 250 MB）＋還沒丟的貼圖
+const GPU_BUDGET_MB = [340, 300, 260][CRASHES]
 export async function buildWorld(canvas, { onProgress, extraReserve = [], extraModels = [], night = false, stream = false } = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: false })
   // 2026-12-15 使用者 iPad 一直卡在 84%（預熱時把所有模型、貼圖送進顯示卡）：iPad 每個分頁的顯示記憶體有上限，超過 WebGL 就被收回，讀取永遠不會結束。
@@ -87,6 +88,30 @@ export async function buildWorld(canvas, { onProgress, extraReserve = [], extraM
     window.gtag?.('event', 'context_lost_loading', { next })
     setTimeout(() => location.reload(), 300)
   })
+  // 2026-12-15 iPad 記憶體：three 編完著色器只 deleteShader、沒有 detach（註解寫 iOS 9/10 會當，早就沒這問題）→ shader 物件其實一直掛在程式上，
+  // 原始碼（一千個程式共 85 MB）和轉成 Metal 的那一份都留在顯示程序裡。模擬器 Safari 量：600 個程式 237 MB → 129 MB。連結成功後拆下來就真的刪掉了
+  // 2026-12-15 iPad 記憶體（載入尖峰）：模型裡的貼圖原尺寸 2048²（解開一張 16 MB），以前要等 capTextures 每 3 秒掃到才縮 → 載入中同時躺著幾十張。
+  // 省記憶體模式：解碼完馬上縮到這台會用到的最大尺寸（512），原圖當場關掉；之後 capTextures 照舊再把植物、石頭那些縮到 256
+  { let tq = new URLSearchParams(location.search).get('tier'); try { tq ??= localStorage.getItem('birdpark.tier') } catch {}
+    if ((PHONE || TABLET) && (!tq || tq === 'lite') && typeof createImageBitmap === 'function' && !globalThis.__cibCapped && !/[?&]cibcap=0/.test(location.search)) {
+      globalThis.__cibCapped = true
+      const cib = globalThis.createImageBitmap.bind(globalThis), CAP = 512
+      globalThis.createImageBitmap = async (src, ...rest) => {
+        const bm = await cib(src, ...rest)
+        if (!(src instanceof Blob) || typeof rest[0] === 'number') return bm      // 只管「檔案解碼」；裁切、從畫布來的不動
+        const m = Math.max(bm.width, bm.height); if (m <= CAP) return bm
+        try {
+          const o = rest[0] ?? {}, k = CAP / m, opt = { resizeWidth: Math.max(1, Math.round(bm.width * k)), resizeHeight: Math.max(1, Math.round(bm.height * k)), resizeQuality: 'high' }
+          if (o.premultiplyAlpha) opt.premultiplyAlpha = o.premultiplyAlpha; if (o.colorSpaceConversion) opt.colorSpaceConversion = o.colorSpaceConversion   // 跟第一次解碼同樣的設定（翻轉已經做過，不能再翻）
+          const small = await cib(bm, opt); if (small.width >= bm.width) { small.close(); return bm }   // 這個瀏覽器不支援縮：用原圖
+          bm.close(); return small
+        } catch { return bm }
+      }
+    } }
+  if (LOWMEM && !/[?&]detach=0/.test(location.search)) {
+    const gl = renderer.getContext(), gp = gl.getProgramParameter.bind(gl)
+    gl.getProgramParameter = (p, e) => { const v = gp(p, e); if (e === gl.LINK_STATUS && v) { try { for (const sh of gl.getAttachedShaders(p) || []) gl.detachShader(p, sh) } catch {} } return v }
+  }
   renderer.setPixelRatio(Math.min(devicePixelRatio, LOWMEM ? 1 : 2))   // 12-15 預熱在畫質設定套用之前跑：平板以前用 2 倍解析度建了一堆全尺寸畫布（後製＋倒影各 300 MB）
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = THREE.PCFShadowMap   // PCF 才吃 shadow.radius，邊緣比較柔
@@ -329,6 +354,7 @@ export async function buildWorld(canvas, { onProgress, extraReserve = [], extraM
     capped.add(t); if (Math.max(w, h) <= cap) return
     const k2 = cap / Math.max(w, h), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w * k2)); c.height = Math.max(1, Math.round(h * k2))
     c.getContext('2d').drawImage(im, 0, 0, c.width, c.height)
+    c.__cap = !(im instanceof HTMLCanvasElement)   // 原圖是靜態的（模型貼圖）：上傳後這張縮圖可以丟（freeTexCPU）；原圖是 canvas 的可能還會重畫，不能丟
     t.image = c; t.needsUpdate = true; im.close?.()
     memStat.shrunk++; memStat.savedMB += (w * h - c.width * c.height) * 4 * 1.33 / 1e6
   }
@@ -345,6 +371,90 @@ export async function buildWorld(canvas, { onProgress, extraReserve = [], extraM
   // 2026-11-13 貼圖斜著看（石板路、地面、樹皮）不要糊：所有貼圖開到這張顯示卡能給的最大各向異性過濾（輕量等級 4 倍）。代價很小
   const ANI = TIER === 'lite' ? 4 : renderer.capabilities.getMaxAnisotropy(), aniDone = new WeakSet()
   const sharpen = (root = scene) => root.traverse((o) => { const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []; for (const m of ms) for (const k in m) { const t = m[k]; if (t && t.isTexture && !aniDone.has(t) && !t.isRenderTargetTexture && !t.isDataTexture && t.anisotropy < ANI && t.minFilter !== THREE.NearestFilter) { aniDone.add(t); t.anisotropy = ANI; t.needsUpdate = true } } })
+  // 2026-12-15 iPad 記憶體：貼圖送進顯示卡之後，網頁這邊還留著解開的那一份（ImageBitmap／縮圖 canvas，進場時約 185 MB，每多一隻鳥再 3 MB）。
+  // 模型的貼圖不會再改 → 上傳完就把網頁這份丟掉，換成一張 2×2 的替身（萬一之後又被要求重傳，頂多變一塊灰，不會整個壞掉）。
+  // 丟掉以後這張貼圖就不能從顯示卡卸掉再送回去了（gpubudget、evictBirds 看到 __freed 會跳過）。
+  // 要確定：①同一張圖的每個 Texture（clone 出來、參數不同的會各傳一次）都已經上傳 ②連續兩輪都是同一版（沒有人還在改）
+  const TEXFREE = LOWMEM && !/[?&]texfree=0/.test(location.search), texFreeStat = { n: 0, mb: 0 }, texStable = new WeakMap()
+  let texStub = null
+  // 鳥的貼圖另留一份壓縮檔、走遠連顯示卡那份也卸（?texblob=1 才開）。量過（tools/memwalk/walk4.js 走一圈）：顯示卡貼圖 362 → 297 MB，
+  // 但 512² 的 PNG 一張 0.7 MB，84 隻鳥的壓縮檔自己就 68 MB——幾乎打平，還多了解碼和「先灰一下」的風險 → 預設關（貼圖上傳後釘在顯示卡裡）。
+  // 之後要再省：改成失真小很多的格式（JPEG 約 0.1 MB）或離線轉 KTX2 才划算
+  const TEXBLOB = /[?&]texblob=1/.test(location.search)
+  const texBlob = new WeakMap()   // 貼圖來源（Source）→ 壓縮的那一份（Blob）｜'pending'｜'fail'
+  const getStub = () => { if (!texStub) { texStub = document.createElement('canvas'); texStub.width = texStub.height = 2; const c2 = texStub.getContext('2d'); c2.fillStyle = '#777'; c2.fillRect(0, 0, 2, 2); texStub.__freed = true } return texStub }
+  const texStatic = (im) => !!im && !im.__freed && ((typeof ImageBitmap !== 'undefined' && im instanceof ImageBitmap) || (im instanceof HTMLCanvasElement && !!im.__cap))
+  // 走遠的鳥、貼圖已經從顯示卡卸掉但網頁這邊原圖還在（還沒輪到 freeTexCPU 就走遠了）：壓一份 PNG 起來，原圖丟掉
+  const pageOut = (x) => {
+    const src = x.source, im = src.data; if (!TEXFREE || !TEXBLOB || !texStatic(im) || texBlob.get(src) === 'pending' || texBlob.get(src) === 'fail') return
+    const done = (bl) => {
+      if (!(bl instanceof Blob)) { texBlob.set(src, 'fail'); return }
+      texBlob.set(src, bl)
+      if (src.data !== im || (renderer.properties.has(x) && renderer.properties.get(x).__webglTexture !== undefined)) return   // 這段時間鳥回來、又送進顯示卡了：交給 freeTexCPU
+      src.data = getStub(); src.__out = true; (src.__users ??= new Set()).add(x)
+      if (im.close) im.close(); else im.width = im.height = 0
+    }
+    const bl = texBlob.get(src); if (bl instanceof Blob) { done(bl); return }
+    texBlob.set(src, 'pending'); blobChain = blobChain.then(() => makeBlob(im)).then(done, () => texBlob.set(src, 'fail'))
+  }
+  const makeBlob = async (im) => {
+    const w = im.width, h = im.height; if (!w || !h) return null
+    if (typeof OffscreenCanvas !== 'undefined') { const c = new OffscreenCanvas(w, h); c.getContext('2d').drawImage(im, 0, 0); const q = await c.convertToBlob({ type: 'image/png' }); c.width = c.height = 0; return q }
+    const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(im, 0, 0)
+    return new Promise((r) => c.toBlob((q) => { c.width = c.height = 0; r(q) }, 'image/png'))
+  }
+  // 卸掉的鳥貼圖要用了（鳥回到附近、或圖鑑翻到這隻）：解開壓縮的那份、重新送進顯示卡。解開前那幾格畫的是 2×2 的替身（那時鳥在畫面上只有幾個像素）
+  const texRestoring = new WeakSet(), texRestoreStat = { n: 0 }
+  let blobChain = Promise.resolve()
+  const restoreTex = (t) => {
+    const src = t?.source; if (!src || !src.__out || texRestoring.has(src)) return
+    const bl = texBlob.get(src); if (!(bl instanceof Blob)) return
+    texRestoring.add(src)
+    createImageBitmap(bl, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }).then((bm) => {
+      texRestoring.delete(src); src.__out = false; src.data = bm; texRestoreStat.n++
+      for (const x of src.__users ?? [t]) { x.dispose(); x.needsUpdate = true }   // dispose：中間如果已經拿替身送過一次（2×2），那個大小不能直接換成 512
+    }, () => texRestoring.delete(src))
+  }
+  const freeTexCPU = () => {
+    if (!TEXFREE) return 0
+    capTextures(); sharpen()
+    const bySrc = new Map(), props = renderer.properties
+    const put = (t) => { if (!t || !t.isTexture || t.isRenderTargetTexture || t.isDataTexture || t.isCompressedTexture || t.isCubeTexture || t.isVideoTexture || t.isCanvasTexture || t.isDepthTexture) return; let a = bySrc.get(t.source); if (!a) bySrc.set(t.source, a = new Set()); a.add(t) }
+    const cut = new Set()   // 鏤空貼圖（alphaTest 的 map）：拍照評分要查命中點透不透明（scoring.js alphaMask）→ 丟之前先把透明度存下來
+    scene.traverse((o) => { for (const m of o.material ? [].concat(o.material) : []) { for (const k in m) put(m[k]); if (m.uniforms) for (const k in m.uniforms) put(m.uniforms[k]?.value); if (m.alphaTest > 0 && m.map?.isTexture) cut.add(m.map.source) } })
+    // 鳥的貼圖另外留一份壓縮的（PNG，原圖的十分之一左右）：鳥走遠以後連顯示卡那份也卸掉，回來再解開送一次（見 evictBirds／restoreTex）
+    const birdSrc = new Set()
+    if (TEXBLOB) for (const bd of birds) if (bd.group && !bd.pending) bd.group.traverse((o) => { for (const m of o.material ? [].concat(o.material) : []) for (const k in m) { const t = m[k]; if (t && t.isTexture && bySrc.has(t.source)) birdSrc.add(t.source) } })
+    let n = 0
+    for (const [src, set] of bySrc) {
+      const im = src.data; if (!im || im.__freed) continue
+      const bitmap = typeof ImageBitmap !== 'undefined' && im instanceof ImageBitmap
+      if (!bitmap && !(im instanceof HTMLCanvasElement && im.__cap)) continue
+      let ok = true
+      for (const t of set) { const tp = props.has(t) ? props.get(t) : null; const up = !!tp && tp.__webglTexture !== undefined && tp.__version === t.version; if (!up || texStable.get(t) !== t.version) ok = false; texStable.set(t, up ? t.version : -1) }
+      if (!ok) continue
+      if (birdSrc.has(src)) {
+        const bl = texBlob.get(src)
+        if (bl === undefined) { texBlob.set(src, 'pending'); blobChain = blobChain.then(() => src.data === im && texStatic(im) ? makeBlob(im) : null).then((q) => texBlob.set(src, q ?? 'fail'), () => texBlob.set(src, 'fail')); continue }   // 排隊一張一張編（PNG 一張十幾毫秒），不擠在同一格
+        if (bl === 'pending') continue
+      }
+      getStub()
+      texFreeStat.n++; texFreeStat.mb += im.width * im.height * 4 / 1e6; n++
+      let stub = texStub
+      if (cut.has(src)) {   // 存 alpha（最多 256 px，跟 scoring.js alphaMask 同一個算法），掛在這張圖自己的替身上
+        try {
+          const k = Math.min(1, 256 / Math.max(im.width, im.height)), w = Math.max(1, Math.round(im.width * k)), h = Math.max(1, Math.round(im.height * k))
+          const cv = document.createElement('canvas'); cv.width = w; cv.height = h
+          const cx = cv.getContext('2d', { willReadFrequently: true }); cx.drawImage(im, 0, 0, w, h)
+          const d = cx.getImageData(0, 0, w, h).data, A = new Uint8Array(w * h); for (let i = 0; i < A.length; i++) A[i] = d[i * 4 + 3]
+          cv.width = cv.height = 2; cx.fillStyle = '#777'; cx.fillRect(0, 0, 2, 2); cv.__freed = true; cv.__alpha = { w, h, A }; stub = cv
+        } catch { continue }
+      }
+      src.data = stub                                     // 不動 version：three 不會重傳
+      if (bitmap) im.close(); else im.width = im.height = 0
+    }
+    return n
+  }
   for (const ms of [2500, 8000, 20000, 45000]) setTimeout(() => { lodSweep(); capTextures(); sharpen() }, ms)
   // 12-15 中間才載好的貼圖（店裡的相機、手、晚到的模型）也要在第一次畫之前縮：前兩分鐘每 3 秒掃一次
   if (TEXCAP < 4096) { let k = 0; const iv = setInterval(() => { capTextures(); if (++k > 40) clearInterval(iv) }, 3000) }
@@ -507,12 +617,13 @@ export async function buildWorld(canvas, { onProgress, extraReserve = [], extraM
   // 鳥走近才載入、載了就永遠留在顯示卡裡（每隻貼圖 3 MB＋模型 2 MB，19 隻 → 84 隻）。Safari 超過上限就把分頁砍掉重載。
   // 低記憶體模式：走遠、已經藏起來一陣子的鳥，把牠的貼圖和模型從顯示卡卸掉（網頁這邊的資料留著，下次畫到 three 會自己再送一次）。
   // 同一種鳥共用模型／貼圖：只要還有一隻在附近或正在畫，就不卸。
-  let evictT = 0
+  let evictT = 0, memT = 0
+  const PROG_AGE = 300e3   // 著色器程式超過 5 分鐘沒用到就收（白天／晚上、晴天／下雨各有一批，換了以後舊的一批不用留）
   const EVICT = LOWMEM && !/[?&]evict=0/.test(location.search)   // ?evict=0：關掉，對照用
   // 顯示記憶體預算（gpubudget.js）：走過越多地方、留在顯示卡裡的模型貼圖越多 → 超過預算就卸掉最久沒畫到的。?gpubudget=數字（MB）可以改、0＝關
   const gpuQ = new URLSearchParams(location.search).get('gpubudget'), gpuTrack = /[?&]gputrack=1/.test(location.search)   // gputrack=1：只記帳不卸（量用）
   const gpuMB = gpuTrack ? 1e9 : gpuQ != null ? +gpuQ : (EVICT ? GPU_BUDGET_MB : 0)
-  const gpuBudget = gpuMB > 0 ? createGpuBudget(renderer, { budgetMB: gpuMB }) : null
+  const gpuBudget = gpuMB > 0 ? createGpuBudget(renderer, { budgetMB: gpuMB, onMissing: (t) => restoreTex(t), keepTex: (t) => TEXFREE && texStatic(t.image) }) : null   // onMissing：畫到一張已經卸掉的鳥貼圖（任何場景，包含圖鑑）→ 馬上去拿回來
   const EVICT_D = 125, EVICT_WAIT = 8, evictStat = { out: 0, back: 0 }
   const birdRes = (b, geos, texs) => b.group.traverse((o) => {
     if (o.geometry) geos.add(o.geometry)
@@ -523,7 +634,8 @@ export async function buildWorld(canvas, { onProgress, extraReserve = [], extraM
     for (const b of birds) {
       if (b.pending || !b.group) continue
       const d = b.target.distanceTo(camera.position), hidden = b.shown === false && !b.warm
-      if (!hidden) { b.hidT = null; if (b.gpuOut) { b.gpuOut = false; evictStat.back++ } }
+      if (!hidden || d < EVICT_D - 15) { if (b.gpuOut) { b.gpuOut = false; evictStat.back++; b.group.traverse((o) => { for (const m of o.material ? [].concat(o.material) : []) for (const k in m) { const v = m[k]; if (v && v.isTexture && v.source.__out) restoreTex(v) } }) } }
+      if (!hidden) b.hidT = null
       else if (b.hidT == null) b.hidT = t
       if (hidden && d > EVICT_D && t - b.hidT > EVICT_WAIT) { if (!b.gpuOut) far.push(b) } else birdRes(b, keepG, keepT)
     }
@@ -531,7 +643,12 @@ export async function buildWorld(canvas, { onProgress, extraReserve = [], extraM
     const outG = new Set(), outT = new Set()
     for (const b of far) { birdRes(b, outG, outT); b.gpuOut = true; evictStat.out++ }
     for (const g of outG) if (!keepG.has(g)) g.dispose()
-    for (const x of outT) if (!keepT.has(x)) x.dispose()
+    for (const x of outT) {
+      if (keepT.has(x)) continue
+      if (!x.image?.__freed) { x.dispose(); pageOut(x); continue }   // 網頁這邊還有原圖：先卸顯示卡那份（three 下次畫到自己會再送），原圖壓成 PNG 後丟掉
+      const src = x.source; if (!(texBlob.get(src) instanceof Blob)) continue   // 原圖已經丟掉、又沒有壓縮的那份：送不回去，不能卸
+      src.__out = true; (src.__users ??= new Set()).add(x); x.dispose()
+    }
   }
   // 串流載入：還沒有模型的鳥（pending）一隻隻補上——每次挑離鏡頭最近的，三個下載並行；載到就蓋、通知遊戲（驚飛、出沒時段要接上）
   const streamState = { total: 0, left: 0, done: null }
@@ -698,6 +815,7 @@ export async function buildWorld(canvas, { onProgress, extraReserve = [], extraM
     }
     if (EVICT && (evictT += dt) > 2) { evictT = 0; evictBirds(t) }
     gpuBudget?.update()
+    if (LOWMEM && (memT += dt) > 6) { memT = 0; freeTexCPU(); if (document.getElementById('loading')?.classList.contains('done')) gpuBudget?.sweepPrograms(PROG_AGE, scene) }
     water.mist.update(dt, camera)
     time?.tick(t, dt)
     cloudSea.tick(t, camera, { day: dayLight.value, fog: fogIn })
@@ -864,7 +982,7 @@ export async function buildWorld(canvas, { onProgress, extraReserve = [], extraM
   const groundAt = (x, z) => inAlpine(x, z) ? alpineHeight(x, z) : terrainHeight(x, z)   // 相機對焦用（camera.js aim）
   // lodSync：截圖／錄影工具（tools/record/helpers.js still）直接把鏡頭擺到某處就畫，沒跑 tick → LOD、遠處小東西剔除還停在玩家的位置（石橋的石塊會被當成太遠不畫）。畫之前先照這台鏡頭更新一次
   const lodSync = (cam = camera) => { cam.getWorldPosition(_occP); occUpdate(_occP); occObjects(scene); lodUpdate(cam, true); bigLodUpdate(cam, renderer.domElement.height); tinyCull(scene, cam, 0); alpine.terrainLod?.(cam) }
-  return { evictStat, gpuBudget, setBloom: (v) => { bloom.on = !!v }, occ, lodStats, bigLodStats, shadows, cumulus, get climate() { return climateNow }, groundAt, memStat, capTextures, streamBirds, streamState, renderer, scene, camera, sun, hemi, birds, flora, water, clouds, tick, render, time, weather, quality, plantLib, halls, alpine, shadows, lodSync }   // plantLib：相機行的植物牆、花槽也用同一批寫實植物
+  return { evictStat, gpuBudget, freeTexCPU, texFreeStat, texRestoreStat, texBlob, setBloom: (v) => { bloom.on = !!v }, occ, lodStats, bigLodStats, shadows, cumulus, get climate() { return climateNow }, groundAt, memStat, capTextures, streamBirds, streamState, renderer, scene, camera, sun, hemi, birds, flora, water, clouds, tick, render, time, weather, quality, plantLib, halls, alpine, shadows, lodSync }   // plantLib：相機行的植物牆、花槽也用同一批寫實植物
 }
 
 /* ---------- 日夜 ---------- */

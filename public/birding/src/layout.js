@@ -1286,6 +1286,7 @@ const fetchBake = async (name) => {   // models/bake/ 底下的 gzip 檔 → Uin
 // 2026-12-14 山區地形網格的頂點顏色（alpine.js buildInterior 那段上色，約 3 秒）也烘好：'BWC1'、nx、nz＋R、G、B 三段 sRGB 8 位元（每列存差）
 // 沒用到的頂點是 0。alpine.js 有這張表就不現場算
 export let TERRAIN_COL = null
+export const freeTerrainCol = () => { TERRAIN_COL = null }   // 12-15 alpine.js 抄進地形頂點色以後就不用了（26 MB）
 async function loadColBake() {
   const buf = await fetchBake('terrain-col-demo.bin'); if (!buf) return
   const dv = new DataView(buf.buffer, buf.byteOffset), N = AG.nx * AG.nz

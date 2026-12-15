@@ -11,7 +11,7 @@ import { canopyGeometry, canopyBump, leafify, barkify, leafCardGeometry, leafCar
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { buildSummit } from './summit.js'
 import { WATER_FX } from './waterfx.js'
-import { TERRAIN_COL, ALP_WALKS, AS, CABIN, CAMP, ALP, ALP_S, savK, DELTA, deltaK, LOBES, lobeSweep, ALP_STREAM, ALP_STREAMS, RIVER_BRIDGES, bridgeLanterns, ALP_POND, ALP_TRAIL, ALP_BRIDGE, ALP_GRID, ALP_HEIGHTS, ALP_PEAK, BRIDGE_DIM, alpineHeight, alpineTrailDist, alpineStreamDist, alpineStreamS, streamWater, streamLatOff, inAlpine, domeY, domeRho, outerR, addCollider, gardenRho, pathClearAt, terrainHeight, YOSE, FIG_FORCED, eastZone, EAST, wetSD, inLagoon, grassSD, WEST, westBarX, westH, westWaterSD, westMudSD, tideU, TIDE, inStoreXZ , FARM, FARM_ON, farmIn, farmPlot, farmRoadD, farmDitchD } from './layout.js'
+import { TERRAIN_COL, freeTerrainCol, ALP_WALKS, AS, CABIN, CAMP, ALP, ALP_S, savK, DELTA, deltaK, LOBES, lobeSweep, ALP_STREAM, ALP_STREAMS, RIVER_BRIDGES, bridgeLanterns, ALP_POND, ALP_TRAIL, ALP_BRIDGE, ALP_GRID, ALP_HEIGHTS, ALP_PEAK, BRIDGE_DIM, alpineHeight, alpineTrailDist, alpineStreamDist, alpineStreamS, streamWater, streamLatOff, inAlpine, domeY, domeRho, outerR, addCollider, gardenRho, pathClearAt, terrainHeight, YOSE, FIG_FORCED, eastZone, EAST, wetSD, inLagoon, grassSD, WEST, westBarX, westH, westWaterSD, westMudSD, tideU, TIDE, inStoreXZ , FARM, FARM_ON, farmIn, farmPlot, farmRoadD, farmDitchD } from './layout.js'
 import { scatter, parts, thinCards } from './plants.js'
 import { lampLit, LAMP_U } from './walkway.js'
 import { nearGiant, forestK } from './giants.js'
@@ -310,7 +310,8 @@ function buildInterior(lib, avoid = []) {
   const OPEN = (x, z) => avoid.some((b) => b.ground && Math.hypot(x - b.x, z - b.z) < 10)   // 地上的鳥（草鴞）那片草原留開：不種樹、不放石頭
   // 地形網格：坡度決定顏色（緩坡箭竹草地的黃綠、陡坡岩石灰、步道泥土、溪邊濕的深色），再加一張細節雜訊貼圖
   {
-    const nx = AG.nx, nz = AG.nz, pos = new Float32Array(nx * nz * 3), col = new Float32Array(nx * nz * 3), uv = new Float32Array(nx * nz * 2), idx = []
+    const nx = AG.nx, nz = AG.nz, idx = []
+    let pos = new Float32Array(nx * nz * 3), col = new Float32Array(nx * nz * 3), uv = new Float32Array(nx * nz * 2)   // let：切完塊要放掉（見下面「放掉整片的原始陣列」）
     for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
       const k = j * nx + i, x = AG.x0 + i * AG.cell, z = AG.z0 + j * AG.cell
       pos.set([x, ALP_HEIGHTS[k], z], k * 3); uv.set([x * 0.25, z * 0.25], k * 2)
@@ -319,10 +320,10 @@ function buildInterior(lib, avoid = []) {
     const keep = new Uint8Array(nx * nz)
     for (let k = 0; k < nx * nz; k++) { const x = pos[k * 3], z = pos[k * 3 + 2]; keep[k] = inAlpine(x, z, -1) && (domeRho(x, z) < 1.0 || Math.hypot(x, z) < outerR(x, z) + 1) && !(x < WEST.X && x < westBarX(z) - 42) ? 1 : 0; if (!keep[k] && inStoreXZ(x, z, 2.5)) { keep[k] = 1; pos[k * 3 + 1] = 0.02 } if (inStoreXZ(x, z, -0.5)) pos[k * 3 + 1] = -0.3 }   /* 2026-12-07 店改圓形：範圍照 inStoreXZ */   /* 2026-12-01 使用者「店外面四周破圖」：以前相機行底下整塊挖掉（比店大 0.6 m，從縫看得到底下的花園地面＝亮綠、空的＝淺藍）→ 不挖了，店四周（花園地面在這裡是邊緣、掉到 -0.5）一律由山區地形鋪到牆邊（y 0.02，地板頂 0.03），店裡面（內縮 0.5 m）壓到 -0.3 藏在地板底下 */   /* 2026-12-01 沙洲外 42 m 以外的海底不畫（海面不透明） */   // 2026-11-11 新地塊旁邊的凹口也畫
     for (let j = 0; j < nz - 1; j++) for (let i = 0; i < nx - 1; i++) { const a = j * nx + i, b = a + 1, c = a + nx, d = c + 1; if (keep[a] | keep[b] | keep[c] | keep[d]) idx.push(a, c, b, b, c, d) }
-    const geo = new THREE.BufferGeometry()
+    let geo = new THREE.BufferGeometry()
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); geo.setIndex(idx)
-    geo.computeVertexNormals()
-    const nrm = geo.attributes.normal, c = new THREE.Color(), gardenCol = new THREE.Color()
+    geo.computeVertexNormals(); idx.length = 0   // 520 萬個索引的一般陣列，setIndex 已經複製成 Uint32Array；不清掉會跟著閉包留到最後
+    let nrm = geo.attributes.normal; const c = new THREE.Color(), gardenCol = new THREE.Color()
     // 2026-12-04 載入加速：顏色只算畫得到的頂點——保留格子往外 5 格以內（下面切塊時粗的精細度一格跨 4 格、邊上還會取平均，5 格包得住）。
     // 外面那些頂點沒有任何三角形用到，以前也算了顏色（全山區 216 萬個頂點、這段要 6 秒多）
     const near = new Uint8Array(nx * nz)
@@ -331,7 +332,7 @@ function buildInterior(lib, avoid = []) {
       for (let j = 0; j < nz; j++) { let last = -1e9; for (let i = 0; i < nx; i++) { if (keep[j * nx + i]) last = i; if (i - last <= R) tmp[j * nx + i] = 1 } last = 1e9; for (let i = nx - 1; i >= 0; i--) { if (keep[j * nx + i]) last = i; if (last - i <= R) tmp[j * nx + i] = 1 } }
       for (let i = 0; i < nx; i++) { let last = -1e9; for (let j = 0; j < nz; j++) { if (tmp[j * nx + i]) last = j; if (j - last <= R) near[j * nx + i] = 1 } last = 1e9; for (let j = nz - 1; j >= 0; j--) { if (tmp[j * nx + i]) last = j; if (last - j <= R) near[j * nx + i] = 1 } }
     }
-    if (TERRAIN_COL && !/[?&]bakedump=1/.test(location.search)) col.set(TERRAIN_COL)   // 2026-12-14 網頁 Demo：顏色事先烘好（layout.js loadColBake、tools/bake-terrain-col.py）
+    if (TERRAIN_COL && !/[?&]bakedump=1/.test(location.search)) { col.set(TERRAIN_COL); freeTerrainCol() }   // 2026-12-14 網頁 Demo：顏色事先烘好（layout.js loadColBake、tools/bake-terrain-col.py）
     else for (let k = 0; k < nx * nz; k++) {
       if (!near[k]) continue
       const x = pos[k * 3], z = pos[k * 3 + 2], ny = nrm.getY(k)
@@ -532,7 +533,7 @@ function buildInterior(lib, avoid = []) {
     // 切成 32 m 一塊（看不到的塊整塊不畫），每塊三種精細度：70 m 內 0.5 m 格、160 m 內 1 m 格、更遠 2 m 格（長鏡頭拉近照倍率拉遠）。
     // 粗細不同的塊接在一起：粗的塊貼邊那一格改用細格的頂點收成扇形（見下面），接縫密合
     {
-      const CH = 64, N = nrm.array, chunks = []
+      const CH = 64, chunks = []; let N = nrm.array
       const mk = (i0, j0, i1, j1, st) => {
         const map = new Map(), p = [], n = [], cc = [], u = [], idx = []
         const vid = (k) => { let v = map.get(k); if (v === undefined) { v = p.length / 3; map.set(k, v); p.push(pos[k * 3], pos[k * 3 + 1], pos[k * 3 + 2]); n.push(N[k * 3], N[k * 3 + 1], N[k * 3 + 2]); cc.push(col[k * 3], col[k * 3 + 1], col[k * 3 + 2]); u.push(uv[k * 2], uv[k * 2 + 1]) } return v }
@@ -571,6 +572,9 @@ function buildInterior(lib, avoid = []) {
         if (!L[0] && !L[1]) continue
         chunks.push({ x0: AG.x0 + i0 * AG.cell, x1: AG.x0 + i1 * AG.cell, z0: AG.z0 + j0 * AG.cell, z1: AG.z0 + j1 * AG.cell, L, cur: -1 })
       }
+      // 2026-12-15 iPad 記憶體：放掉整片的原始陣列（位置、顏色、法線各 26 MB、uv 17 MB）。上面每一塊都已經複製了自己要的頂點；
+      // 這些變數跟下面的 TERRAIN_LOD.fn 在同一個區塊，不清掉的話會被那個函式的閉包一直抓著（量到載入完還活著，共 95 MB）
+      pos = col = uv = nrm = N = geo = null
       TERRAIN_LOD.fn = (cam) => {
         const zoom = Math.max(1, Math.tan(THREE.MathUtils.degToRad(31)) / Math.tan(THREE.MathUtils.degToRad(cam.fov / 2))), px = cam.position.x, pz = cam.position.z
         for (const C of chunks) {
