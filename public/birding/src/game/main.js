@@ -407,6 +407,7 @@ function tick(dt, t) {
     phoneWas = on }
   vm.update(dt, { raise: cam.state.raised ? 1 : 0, view: 0, speed: flight.speed, t, phone: phone.on ? 1 : 0, phoneRect: phone.target() })
   phone.place(vm.phoneQuad(), vm.phoneReady)   // 通話畫面貼到 3D 手機的螢幕上
+  if (phone.on) phone.setMask(vm.fingerMask(renderer, scene))   // 指尖蓋到畫面的地方從介面上挖掉（露出底下 3D 的手指）
   cam.state.vfReady = vm.st.raise > 0.85
   world.tick(t, dt)
   store.tick(t, dt, camera, { play: !menuCam, look: !panelOpen() && player.controls.isLocked && !cam.state.raised })

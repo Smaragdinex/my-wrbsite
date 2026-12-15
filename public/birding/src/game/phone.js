@@ -610,6 +610,24 @@ export function createPhone({ world, camera, hud, state, presence, getHour, play
     }
     if (t !== lastT) { lastT = t; el.style.transform = t }
   }
+  // setMask(m)：m＝viewmodel.js fingerMask() 算的「指尖蓋到畫面的哪裡」（alpha：255＝介面照畫、0＝被手指蓋住）。
+  // 這個元素疊在遊戲畫面上面，不挖掉的話握著手機的指尖會被介面整片蓋住；挖掉後露出底下 3D 的手指。同一份只設一次
+  let lastMask = null
+  function setMask(m) {
+    if (!use3d) m = null
+    if (m === lastMask) return
+    lastMask = m
+    let v = ''
+    if (m && m.covered > 0) {
+      const c = document.createElement('canvas'); c.width = m.w; c.height = m.h
+      const x = c.getContext('2d'), im = x.createImageData(m.w, m.h), d = im.data
+      for (let i = 0, a = m.alpha; i < a.length; i++) d[i * 4 + 3] = a[i]
+      x.putImageData(im, 0, 0); v = `url(${c.toDataURL('image/png')})`
+    }
+    for (const k of ['webkitMaskImage', 'maskImage']) el.style[k] = v
+    for (const k of ['webkitMaskSize', 'maskSize']) el.style[k] = v ? '100% 100%' : ''
+    for (const k of ['webkitMaskRepeat', 'maskRepeat']) el.style[k] = v ? 'no-repeat' : ''
+  }
   addEventListener('resize', lift); lift()
   vv?.addEventListener('resize', lift); vv?.addEventListener('scroll', lift); input.addEventListener('focus', lift); input.addEventListener('blur', () => setTimeout(lift, 50))
   function update(dt) {
@@ -620,5 +638,5 @@ export function createPhone({ world, camera, hud, state, presence, getHour, play
     if (!busy && !listening && input.hidden && (idle += dt) > 30) hang()   // 30 秒沒講話自動掛斷
   }
   window.__phone = { answer, ask, homophone, tile: (t) => tile(t), get segReady() { return segReady }, call, hang, regionOf, factsOf: (id) => { const b = world.birds.find((x) => x.def?.id === id); if (!b) return null; const { b: _b, ...f } = facts(b); const bt = birdText(b.def); return { id, ...f, intro: bt.intro, facts: bt.facts } }, ids: () => world.birds.filter((b) => b.def?.id).map((b) => b.def.id), get on() { return on } }
-  return { key, update, call, hang, target, place, get on() { return on }, get cursor() { return !TOUCH_UI && on && (micAsk || !input.hidden) }, answer, chat }
+  return { key, update, call, hang, target, place, setMask, get on() { return on }, get cursor() { return !TOUCH_UI && on && (micAsk || !input.hidden) }, answer, chat }
 }

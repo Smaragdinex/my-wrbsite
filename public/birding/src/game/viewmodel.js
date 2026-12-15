@@ -112,6 +112,7 @@ export async function createViewmodel(camera) {
   function update(dt, { raise = 0, view = 0, speed = 0, t = 0, phone = 0, phoneRect = null } = {}) {
     st.raise = damp(st.raise, raise, 14, dt); st.view = damp(st.view, view, 9, dt)
     // 2026-12-15 打電話：同一隻右手 → 相機先放下（stow，掛在胸前、出畫面），手機才拿上來；掛斷反過來，手機先下去、相機再拿回來
+    st.rectT = phoneRect ?? st.rectT   // 手機最後要到的位置（fingerMask 用它算手指遮罩）
     if (phoneRect) { const r = st.rect; if (!r || st.phone < 0.01) st.rect = { ...phoneRect }; else for (const k of ['cx', 'cy', 'h']) { r[k] = damp(r[k], phoneRect[k], 16, dt); if (Math.abs(r[k] - phoneRect[k]) < 0.4) r[k] = phoneRect[k] } }
     const want = phone && phoneReady && st.rect ? 1 : 0
     st.stow = damp(st.stow, want || st.phone > 0.2 ? 1 : 0, want ? 12 : 7, dt)
@@ -163,6 +164,67 @@ export async function createViewmodel(camera) {
       quad[i * 2] = W / 2 + _v.x / (-_v.z * T) * H / 2; quad[i * 2 + 1] = H / 2 - _v.y / (-_v.z * T) * H / 2
     }
   }
+  // 2026-12-15 使用者：「手拿手機，那個介面會擋到手指」。通話畫面是疊在遊戲畫面上面的網頁元素，握著手機的四根指尖繞到螢幕正面那一小段
+  // 被它整片蓋掉，看起來像手指被螢幕邊切平。→ 量出「手指蓋到畫面的哪裡」，做成遮罩交給 phone.js 把介面那幾塊挖掉，底下 3D 的手指就露出來。
+  // 做法：手機擺到拿好的位置，用同一個鏡頭只對著螢幕那一塊（setViewOffset）畫一次，只留「比玻璃高出來」的面（＝指尖）；
+  // 手和手機一起動、相對位置不變，所以只有視窗大小或手機位置變了才重算（不是每一幀）。邊緣抹開一點：介面在指尖旁邊淡出、露出黑玻璃，像指尖的影子。
+  const MASK_S = 2, MW = 248 * MASK_S, MH = 550 * MASK_S
+  const maskMat = new THREE.ShaderMaterial({
+    side: THREE.DoubleSide, uniforms: { inv: { value: new THREE.Matrix4() }, hw: { value: PHONE.w / 2 }, hh: { value: PHONE.h / 2 } },
+    vertexShader: 'uniform mat4 inv; varying vec3 lp; void main() { vec4 w = modelMatrix * vec4(position, 1.0); lp = (inv * w).xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+    // 畫面範圍外、只高出一點點的是手機殼的邊框（斜著看會投影進畫面一兩個像素），不算手指
+    fragmentShader: 'uniform float hw; uniform float hh; varying vec3 lp; void main() { bool outside = abs(lp.x) > hw || abs(lp.y) > hh; if (lp.z < 0.0008 || (outside && lp.z < 0.003)) discard; gl_FragColor = vec4(1.0); }',
+  })
+  const maskCam = new THREE.PerspectiveCamera(62, 1, 0.01, 10); maskCam.layers.set(VM_LAYER)
+  let maskRT = null, maskKey = '', maskOut = null, maskWait = '', maskN = 0
+  const blur = (src, dst, w, h, r, horiz) => {   // 一個方向的平均（連做兩輪接近高斯）
+    const n = horiz ? w : h, m = horiz ? h : w, step = horiz ? 1 : w, line = horiz ? w : 1, k = 1 / (2 * r + 1)
+    for (let j = 0; j < m; j++) {
+      const o = j * line; let acc = 0
+      for (let i = -r; i <= r; i++) acc += src[o + Math.min(n - 1, Math.max(0, i)) * step]
+      for (let i = 0; i < n; i++) { dst[o + i * step] = acc * k; acc += src[o + Math.min(n - 1, i + r + 1) * step] - src[o + Math.max(0, i - r) * step] }
+    }
+  }
+  function fingerMask(renderer, scene) {
+    const R = st.rectT
+    if (!phoneReady || !R) return null
+    const W = innerWidth, H = innerHeight, key = `${W}|${H}|${R.cx.toFixed(1)}|${R.cy.toFixed(1)}|${R.h.toFixed(1)}`
+    if (key === maskKey) return maskOut
+    // 螢幕鍵盤升起、視窗拉大小時位置會連續變好幾次：等它停住 3 幀才重算（一次約 30 毫秒），中間沿用舊的；第一次直接算
+    if (maskOut && (key !== maskWait || ++maskN < 3)) { if (key !== maskWait) { maskWait = key; maskN = 0 } return maskOut }
+    maskKey = key
+    maskRT ??= new THREE.WebGLRenderTarget(MW, MH, { depthBuffer: true })
+    // 手機擺到「拿好不動」的位置（跟 placePhone 的 drop＝0 一樣）
+    const keep = { p: phoneRig.position.clone(), q: phoneRig.quaternion.clone(), pv: phoneRig.visible, cv: camRig.visible, rv: root.visible, bg: scene.background, om: scene.overrideMaterial }
+    const T = Math.tan(THREE.MathUtils.degToRad(vmCam.fov / 2)), u = PHONE.h / R.h, d = H * u / (2 * T)
+    phoneRig.position.set((R.cx - W / 2) * u, (H / 2 - R.cy) * u, -d); phoneRig.rotation.set(0, 0, 0)
+    phoneRig.visible = true; camRig.visible = false; root.visible = true
+    camera.updateMatrixWorld(true)
+    maskMat.uniforms.inv.value.copy(phoneRig.matrixWorld).invert()
+    camera.getWorldPosition(maskCam.position); camera.getWorldQuaternion(maskCam.quaternion)
+    const sw = R.h * 248 / 550
+    maskCam.aspect = W / H; maskCam.setViewOffset(W, H, R.cx - sw / 2, R.cy - R.h / 2, sw, R.h); maskCam.updateMatrixWorld(true)
+    const rt0 = renderer.getRenderTarget(), ac = renderer.autoClear, su = renderer.shadowMap.autoUpdate, cc = renderer.getClearColor(new THREE.Color()), ca = renderer.getClearAlpha()
+    scene.background = null; scene.overrideMaterial = maskMat
+    renderer.autoClear = true; renderer.shadowMap.autoUpdate = false; renderer.setRenderTarget(maskRT); renderer.setClearColor(0x000000, 0); renderer.clear()
+    renderer.render(scene, maskCam)
+    const px = new Uint8Array(MW * MH * 4); renderer.readRenderTargetPixels(maskRT, 0, 0, MW, MH, px)
+    renderer.setRenderTarget(rt0); renderer.setClearColor(cc, ca); renderer.autoClear = ac; renderer.shadowMap.autoUpdate = su
+    scene.background = keep.bg; scene.overrideMaterial = keep.om
+    phoneRig.position.copy(keep.p); phoneRig.quaternion.copy(keep.q); phoneRig.visible = keep.pv; camRig.visible = keep.cv; root.visible = keep.rv
+    camera.updateMatrixWorld(true)
+    // 讀回來的是下面那排在前 → 翻成上面在前；f＝這一格有沒有手指
+    const f = new Float32Array(MW * MH), g = new Float32Array(MW * MH); let n = 0
+    for (let y = 0; y < MH; y++) for (let x = 0, o = (MH - 1 - y) * MW * 4, t = y * MW; x < MW; x++) if (px[o + x * 4 + 3] > 127) { f[t + x] = 1; n++ }
+    const alpha = new Uint8ClampedArray(MW * MH).fill(255)
+    if (n) {
+      const src = Float32Array.from(f)
+      for (let k = 0; k < 2; k++) { blur(src, g, MW, MH, 3, true); blur(g, src, MW, MH, 3, false) }
+      for (let i = 0; i < alpha.length; i++) { const v = Math.min(1, Math.max(0, (src[i] - 0.04) / 0.38)); alpha[i] = f[i] ? 0 : 255 * (1 - v * v * (3 - 2 * v)) }
+    }
+    maskOut = { w: MW, h: MH, alpha, covered: n / (MW * MH) }
+    return maskOut
+  }
   // 五稜鏡正面的銘牌：機身型號（白字）
   for (const [id, b] of Object.entries(bodies)) b.traverse((o) => {
     if (!o.isMesh || o.material.name !== 'Name') return
@@ -181,7 +243,7 @@ export async function createViewmodel(camera) {
   // 鏡頭被程式直接搬走（首頁 ↔ 遊戲）時呼叫：不要把這一跳當成甩頭、跑步，手才不會一進遊戲就晃
   function snap() { st.lastYaw = camera.rotation.y; st.lastPitch = camera.rotation.x; st.sway.set(0, 0, 0); st.bob = 0 }
   const vm = { root, camRig, hand, fit, handModel, bodies, lenses, screens, tune, setGear, update, render, setFill, st, POSES, setScreenTexture, snap, get screen() { return screens[st.body] },
-    phoneRig, PHONE, setGlow, get phoneReady() { return phoneReady }, phoneQuad: () => (phoneRig.visible ? quad : null) }
+    phoneRig, PHONE, setGlow, get phoneReady() { return phoneReady }, phoneQuad: () => (phoneRig.visible ? quad : null), fingerMask }
   window.__vm = vm
   return vm
 }
