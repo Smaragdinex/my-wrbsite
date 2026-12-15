@@ -982,7 +982,7 @@ export async function buildWorld(canvas, { onProgress, extraReserve = [], extraM
   const groundAt = (x, z) => inAlpine(x, z) ? alpineHeight(x, z) : terrainHeight(x, z)   // 相機對焦用（camera.js aim）
   // lodSync：截圖／錄影工具（tools/record/helpers.js still）直接把鏡頭擺到某處就畫，沒跑 tick → LOD、遠處小東西剔除還停在玩家的位置（石橋的石塊會被當成太遠不畫）。畫之前先照這台鏡頭更新一次
   const lodSync = (cam = camera) => { cam.getWorldPosition(_occP); occUpdate(_occP); occObjects(scene); lodUpdate(cam, true); bigLodUpdate(cam, renderer.domElement.height); tinyCull(scene, cam, 0); alpine.terrainLod?.(cam) }
-  return { evictStat, gpuBudget, freeTexCPU, texFreeStat, texRestoreStat, texBlob, setBloom: (v) => { bloom.on = !!v }, occ, lodStats, bigLodStats, shadows, cumulus, get climate() { return climateNow }, groundAt, memStat, capTextures, streamBirds, streamState, renderer, scene, camera, sun, hemi, birds, flora, water, clouds, tick, render, time, weather, quality, plantLib, halls, alpine, shadows, lodSync }   // plantLib：相機行的植物牆、花槽也用同一批寫實植物
+  return { evictStat, gpuBudget, freeTexCPU, texFreeStat, texRestoreStat, texBlob, setBloom: (v) => { bloom.on = !!v }, occ, lodStats, bigLodStats, shadows, cumulus, get climate() { return climateNow }, get fogIn() { return fogIn }, groundAt, memStat, capTextures, streamBirds, streamState, renderer, scene, camera, sun, hemi, birds, flora, water, clouds, tick, render, time, weather, quality, plantLib, halls, alpine, shadows, lodSync }   // plantLib：相機行的植物牆、花槽也用同一批寫實植物
 }
 
 /* ---------- 日夜 ---------- */

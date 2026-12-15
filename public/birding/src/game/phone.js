@@ -6,10 +6,11 @@
 // 問法：問某一種鳥（「黑面琵鷺在哪」）、問推薦（「附近有什麼好拍的」「有什麼稀有的」）
 import * as THREE from 'three'
 import { t as tr, LANG, birdText } from '../i18n.js'
-import { LOBES, lobeSweep, savK, deltaK } from '../layout.js'
+import { LOBES, lobeSweep, savK, deltaK, TIDE } from '../layout.js'
 import { forestK } from '../giants.js'
 import { RARITY, llm, rawGen, toTrad } from './judge.js'
 import { TOUCH_UI } from './controls-help.js'
+import { buildIndex, pickLine, pickJoke } from './irenelines.js'
 
 const L = (o) => o[LANG] ?? o.en
 // ---------- 分區（老闆講地名用；北＝+z、東＝+x，但玩家沒有指南針，方向一律照玩家面對的方向講）----------
@@ -242,7 +243,7 @@ export function createPhone({ world, camera, hud, state, presence, getHour, play
   // 2026-11-28 固定台詞（打招呼、再見、收訊不好、晚上、四題常識）中文版用 ElevenLabs「Lucy - Friendly Taiwanese Youth」事先錄好（audio/irene/zh_*.mp3）；
   // 報鳥位置、圖鑑知識是現場算的，還是系統女聲。檔案載不到或播放失敗就退回系統語音
   const CLIP = new Set(['hello', 'bye', 'huh', 'none', 'lens', 'migrate', 'owl', 'tips', 'greet', 'money', 'focus'])
-  const AUDIO_V = '?v=1215'   // 錄音檔改過就換這個（2026-12-15 剪掉三段「按 F 開手電筒」）：瀏覽器才不會播快取裡的舊檔
+  const AUDIO_V = '?v=1215b'   // 錄音檔改過就換這個（2026-12-15 剪掉三段「按 F 開手電筒」）：瀏覽器才不會播快取裡的舊檔
   let clipEl = null
   function playClip(key) {
     return new Promise((res) => {
@@ -282,6 +283,61 @@ export function createPhone({ world, camera, hud, state, presence, getHour, play
       if (!ok) return false
     }
     return true
+  }
+  // 2026-12-15 加錄台詞（irenelines.js）：使用者「用錄音很多 Lucy，用 Gemma 4 決定放什麼語音」「加入玩家可以問天氣知識」
+  // 清單 audio/irene/lines-zh.json（378 句，原稿 docs/IRENE_LINES_PLAN_1215.txt）＋氣溫／露點的數字句（零下 10～35 度），全部 Lucy 錄好、在 seg/index.json 裡
+  let LINES = null, linesP = null
+  const loadLines = () => linesP ??= LANG === 'zh' ? fetch(`audio/irene/lines-zh.json${AUDIO_V}`).then((r) => r.ok ? r.json() : null).then((j) => { if (j) LINES = buildIndex(j) }).catch(() => {}) : Promise.resolve()
+  const lineText = (id) => LINES?.byId.get(id)?.text ?? ''
+  let told = []   // 這通電話講過哪幾句（笑話不重複）
+  // 「現在」的狀況不給 AI 挑，照遊戲當下的數字講：氣溫、露點（world.climate＝玩家腳下）、霧、潮汐、光線
+  const KNOW = /為什麼|為何|怎麼會|怎麼來|怎麼形成|怎麼產生|怎麼發生|是什麼|什麼是|是怎麼|原理|差別|差在|不一樣|什麼意思|怎麼知道|怎麼看|怎麼拍|怎麼辦/
+  const ASK_TEMP = /氣溫|溫度|冷不冷|熱不熱|(會|好|很|太)(冷|熱)|(冷|熱)(嗎|不)|(現在|外面|山上|這裡|這邊|今天).*幾度/, ABOUT_BIRD = /鳥|牠|它|羽毛|翅膀|拍|相機|鏡頭/
+  const ASK_DEW = /露點/, ASK_FOG = /霧/, ASK_TIDE = /潮|漲了|退了/, ASK_LIGHT = /光線|光好不好|現在(適合|好)拍|適不適合拍|太陽.*(下山|出來)|天.*(黑|亮)了?嗎|什麼時候天(黑|亮)/, ASK_THUNDER = /打雷|雷聲|閃電/
+  const deg = (v) => { const n = Math.max(-10, Math.min(35, Math.round(v))); return n < 0 ? `零下 ${-n} 度` : ` ${n} 度` }
+  function nowLine(text) {
+    if (LANG !== 'zh' || !LINES || KNOW.test(text)) return null
+    const c = world.climate, h = getHour(), mk = (...p) => { const t = p.filter(Boolean).join(''); return t ? { kind: 'now', text: t } : null }
+    if (c && ASK_DEW.test(text)) return mk(`露點大概${deg(c.Td)}。`, lineText(c.spread < 2 ? 'now_spread_small' : c.spread > 6 ? 'now_spread_big' : ''))
+    if (c && ASK_TEMP.test(text) && !ABOUT_BIRD.test(text)) return mk(`現在氣溫大概${deg(c.T)}。`, c.elev >= 650 ? lineText('now_high_cold') : /山上|高山|上山|爬山|山頂/.test(text) ? lineText('wx_lapse') : '')   // 人在平地問山上冷不冷：報這裡幾度＋越高越冷
+    if (c && ASK_FOG.test(text)) {
+      const fog = world.fogIn ?? 0
+      if (/散|退|消|多久/.test(text) && fog > 0.12) return mk(lineText('now_fog_clear_later'))
+      if (fog > 0.5) return mk(lineText('now_fog_thick'))
+      if (fog > 0.12) return mk(lineText('now_fog_light'))
+      if (c.spread < 2) return mk(lineText('now_spread_small'))
+      if (c.spread > 6) return mk(lineText('now_spread_big'))
+      return null
+    }
+    if (TIDE.on && ASK_TIDE.test(text)) {
+      const ph = (h - 6) / 12 * 2 * Math.PI, u = Math.cos(ph), up = -Math.sin(ph) > 0   // 跟 layout.js tideAt 同一條式子：6、18 點滿潮，0、12 點乾潮
+      return mk(lineText(u > 0.8 ? 'now_tide_high' : u < -0.8 ? 'now_tide_low' : up ? 'now_tide_rising' : 'now_tide_falling'))
+    }
+    if (ASK_THUNDER.test(text) && world.weather?.name === 'storm') return mk(lineText('now_storm'))
+    if (ASK_LIGHT.test(text)) {
+      const id = h >= 19.5 || h < 4.5 ? 'now_night' : h < 5.6 ? 'now_sunrise_soon' : h < 7 ? 'now_dawn' : h < 8.2 || (h >= 16 && h < 17.3) ? 'now_golden' : h >= 11 && h < 13.5 ? 'now_noon' : h >= 17.3 ? 'now_sunset_soon' : ''
+      return id ? mk(lineText(id)) : { kind: 'weather', text: L(T.weather)(world.weather?.name ?? 'clear') }   // 其他時段沒有特別的句子：照現在天氣講（那幾句本來就在講光線）
+    }
+    return null
+  }
+  // 規則沒有答案、或規則只有一句通用的回答而清單裡有更對題的 → 從錄好的台詞挑一句（字面比對挑十幾句，Gemma 4 選一句；沒有 AI 就只靠字面比對）
+  async function lineFor(text, a) {
+    if (LANG !== 'zh') return null
+    await loadLines(); if (!LINES) return null
+    if (a.f || ['here', 'later', 'away', 'rec', 'fact', 'shop', 'time', 'bye', 'none'].includes(a.kind)) return null   // 問哪隻鳥、店在哪、幾點：照舊
+    const nb = nowLine(text); if (nb) return nb
+    if (/笑話|好笑的/.test(text)) { const j = pickJoke(LINES, told); if (j) { told.push(j.id); return { kind: 'line', id: j.id, by: 'rule', text: j.text } } }
+    // 規則已經有一句通用的回答（對焦、賺錢、鏡頭、遷徙、貓頭鷹、怎麼拍、現在天氣）：把那句也放進選單讓 Gemma 比，清單裡有更對題的才換
+    //   打招呼：只有問名字、早午晚安才換；現在天氣：問「為什麼」、或問的是天氣跟鳥／拍照的關係才換（不然玩家問現在天氣會被換成別句）
+    let keep = null
+    if (a.kind !== 'huh') {
+      if (a.kind === 'greet' ? !/是誰|叫什麼|名字|早安|午安|晚安/.test(text) : a.kind === 'weather' ? !(KNOW.test(text) || ABOUT_BIRD.test(text)) : false) return null
+      keep = a.text
+    }
+    const p = await pickLine(text, LINES, { gen: rawGen, ready: llm.status === 'ready', told, keep })
+    if (!p) return null
+    told.push(p.id); if (told.length > 12) told.shift()
+    return { kind: 'line', id: p.id, by: p.by, text: p.text }
   }
   async function say(text, clip) {
     if (clip && LANG === 'zh' && CLIP.has(clip)) {
@@ -518,7 +574,12 @@ export function createPhone({ world, camera, hud, state, presence, getHour, play
       const t = await homophone(text)
       if (t) { const b = answer(t); if (b.kind !== 'huh' && (a.kind === 'huh' || (b.f && t.includes(b.f.name)) || PY_WORDS.some((w) => t.includes(w) && !text.includes(w)))) { a = b; text = t } }
     }
-    const out = a.kind === 'huh' ? (await chat(text)) ?? a.text : await polish(a)
+    {   // 等線上的 Gemma 超過 1.4 秒：先講一句錄好的「嗯……我想一下。」，不要讓電話整個沒聲音
+      const lp = lineFor(text, a); let ln = await Promise.race([lp, new Promise((r) => setTimeout(() => r('slow'), 1400))])
+      if (ln === 'slow') { const f = lineText('re_think'); if (on && f && SEG && tile(f)) await say(f); ln = await lp }
+      if (ln) a = ln
+    }
+    const out = a.kind === 'huh' && LANG !== 'zh' ? (await chat(text)) ?? a.text : await polish(a)   // 中文：不再讓 AI 自己寫句子（對不上 Lucy 的錄音、只能用系統聲音念）
     if (out !== a.text) a.clip = null
     status('')
     // 2026-11-29 使用者「讓玩家感覺像真人說」：查東西前先說一句口頭語、報完位置偶爾補一句（都是 Lucy 錄好的；沒錄到就不講）
@@ -545,7 +606,7 @@ export function createPhone({ world, camera, hud, state, presence, getHour, play
   async function call() {
     if (on) return
     on = true; ending = false; clearTimeout(outT); el.classList.remove('ph-out'); if (use3d) { el.style.transform = 'translate(-4000px, 0)'; lastT = '' } el.hidden = false; lift(); log.textContent = ''; t0 = performance.now(); idle = 0; help.textContent = ''; update(0)
-    busy = true; connected = false
+    busy = true; connected = false; told = []; loadLines()
     const mic = SR ? ensureMic() : null   // 趁按 P 的當下先問麥克風（響鈴時同時等玩家按允許）
     await ring(2); if (!on || ending) return
     const okMic = await mic; if (!on || ending) return
@@ -637,6 +698,6 @@ export function createPhone({ world, camera, hud, state, presence, getHour, play
     micBtn.classList.toggle('on', listening); kbBtn.classList.toggle('on', !input.hidden); micBtn.classList.toggle('dim', busy); kbBtn.classList.toggle('dim', busy)
     if (!busy && !listening && input.hidden && (idle += dt) > 30) hang()   // 30 秒沒講話自動掛斷
   }
-  window.__phone = { answer, ask, homophone, tile: (t) => tile(t), get segReady() { return segReady }, call, hang, regionOf, factsOf: (id) => { const b = world.birds.find((x) => x.def?.id === id); if (!b) return null; const { b: _b, ...f } = facts(b); const bt = birdText(b.def); return { id, ...f, intro: bt.intro, facts: bt.facts } }, ids: () => world.birds.filter((b) => b.def?.id).map((b) => b.def.id), get on() { return on } }
+  window.__phone = { answer, ask, lineFor, nowLine, loadLines, get lines() { return LINES }, homophone, tile: (t) => tile(t), get segReady() { return segReady }, call, hang, regionOf, factsOf: (id) => { const b = world.birds.find((x) => x.def?.id === id); if (!b) return null; const { b: _b, ...f } = facts(b); const bt = birdText(b.def); return { id, ...f, intro: bt.intro, facts: bt.facts } }, ids: () => world.birds.filter((b) => b.def?.id).map((b) => b.def.id), get on() { return on } }
   return { key, update, call, hang, target, place, setMask, get on() { return on }, get cursor() { return !TOUCH_UI && on && (micAsk || !input.hidden) }, answer, chat }
 }
