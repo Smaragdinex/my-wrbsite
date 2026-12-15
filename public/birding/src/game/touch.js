@@ -39,11 +39,12 @@ export function createTouch({ player, camera, cam, panelOpen, closeTop, ownClose
   document.body.appendChild(root)
   // 面板開著時右上的關閉鈕（面板原本靠 Esc／E／Tab／M 關）；電話接通時多一顆掛斷
   const closeBtn = document.createElement('button'); closeBtn.id = 'touch-close'; closeBtn.hidden = true; closeBtn.innerHTML = ICON.close; closeBtn.setAttribute('aria-label', tr('關閉'))
-  const hangBtn = document.createElement('button'); hangBtn.id = 'touch-hang'; hangBtn.hidden = true; hangBtn.innerHTML = ICON.hang; hangBtn.setAttribute('aria-label', tr('掛斷'))
-  document.body.append(closeBtn, hangBtn)
+  // 2026-12-15 掛斷鈕搬到右下角的手機上（phone.js .ph-end）；通話中手機蓋住右下那排按鈕，那排先收起來（#touch.on-call）
+  document.body.append(closeBtn)
   const $ = (s) => root.querySelector(s)
   const stick = $('.t-stick'), knob = stick.firstElementChild, zoomEl = $('.t-zoom'), camBtn = $('.t-cam'), shootBtn = $('.t-shoot'), jumpBtn = $('.t-jump'), lensBtn = $('.t-lens'), eBtn = $('.t-e'), sneakBtn = root.querySelector('[data-a="sneak"]')
 
+  let onCall = false
   const press = (el, fn) => {
     el.addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); el.classList.add('down'); fn(e) }, { passive: false })
     const up = (e) => { e.preventDefault(); e.stopPropagation(); el.classList.remove('down') }
@@ -59,7 +60,6 @@ export function createTouch({ player, camera, cam, panelOpen, closeTop, ownClose
   }
   root.querySelectorAll('button').forEach((b) => press(b, () => { if (b.dataset.k) key(b.dataset.k); else ACT[b.dataset.a]?.() }))
   press(closeBtn, () => closeTop())
-  press(hangBtn, () => key('Backspace'))
 
   // 3. 走路、轉頭、變焦：左 42% 是搖桿，其他是轉頭；兩指在轉頭區捏合＝變焦
   const R = () => Math.max(46, Math.min(innerWidth, innerHeight) * 0.085)
@@ -133,8 +133,7 @@ export function createTouch({ player, camera, cam, panelOpen, closeTop, ownClose
     if (!controls.isLocked && !panelOpen() && !isMenu()) { if ((idle += 1) > 20) { idle = 0; controls.lock() } } else idle = 0
     const ph = !!phoneOn?.()
     closeBtn.hidden = controls.isLocked || isMenu() || !panelOpen() || !!ownClose?.()   // 地圖、圖鑑自己有關閉鈕
-    hangBtn.hidden = !ph
-    hangBtn.classList.toggle('low', !closeBtn.hidden)
+    if (ph !== onCall) { onCall = ph; root.classList.toggle('on-call', ph) }
   }
   return { update, root }
 }

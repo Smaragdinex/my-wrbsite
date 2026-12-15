@@ -484,17 +484,59 @@ svg.controls image { mix-blend-mode: multiply; }
   .shop-note .sheet-in { width: auto; margin: 12px; height: calc(100vh - 24px); }
   .shop-note .pc { grid-template-columns: 1fr; }
 }
-/* 2026-11-27 打電話問老闆（src/game/phone.js） */
-.phone { position: fixed; right: 22px; bottom: 22px; width: 300px; background: rgba(18, 20, 22, 0.86); color: #eee; border-radius: 18px; padding: 12px 14px; font-size: 14px; line-height: 1.45; box-shadow: 0 6px 24px rgba(0,0,0,0.35); z-index: 30; backdrop-filter: blur(6px); }
-.phone .ph-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; color: #9fd6a0; }
-.phone .ph-top b { color: #fff; font-weight: 600; }
-.phone .ph-log { max-height: 220px; overflow: hidden; display: flex; flex-direction: column; gap: 6px; }
-.phone .ph-me { align-self: flex-end; background: #2f6d4a; padding: 6px 10px; border-radius: 12px 12px 2px 12px; max-width: 85%; }
-.phone .ph-boss { align-self: flex-start; background: #33373c; padding: 6px 10px; border-radius: 12px 12px 12px 2px; max-width: 92%; }
+/* 2026-11-27 打電話問老闆（src/game/phone.js）；2026-12-15 改成右下角一支手機（動態島、狀態列、通話畫面、三顆圓鈕） */
+.phone { --kb: 0px; position: fixed; right: calc(22px + env(safe-area-inset-right)); bottom: calc(20px + var(--kb) + env(safe-area-inset-bottom)); width: 266px; height: min(548px, calc(100vh - 34px - var(--kb))); box-sizing: border-box; padding: 9px; border-radius: 46px;
+  background: linear-gradient(145deg, #4b4d52, #1d1e21 22%, #0c0c0e 60%, #2c2d31); box-shadow: 0 0 0 1px #000, inset 0 0 0 1.5px rgba(255, 255, 255, 0.16), 0 18px 44px rgba(0, 0, 0, 0.5), 0 3px 10px rgba(0, 0, 0, 0.35);
+  color: #fff; font: 400 14px/1.42 -apple-system, "SF Pro Text", "PingFang TC", "Noto Sans TC", system-ui, sans-serif; z-index: 30; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; transition: bottom 0.18s; }
+.phone[hidden] { display: none; }
+.phone:not([hidden]) { animation: ph-up 0.34s cubic-bezier(0.2, 0.9, 0.25, 1); }
+@keyframes ph-up { from { transform: translateY(105%) rotate(4deg); opacity: 0.4; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .phone:not([hidden]) { animation: none; } }
+.phone::before, .phone::after { content: ""; position: absolute; width: 3px; border-radius: 2px; background: linear-gradient(90deg, #17181a, #55575c); }
+.phone::before { left: -3px; top: 104px; height: 30px; box-shadow: 0 44px 0 #2f3033, 0 -40px 0 0 #2f3033; }
+.phone::after { right: -3px; top: 132px; height: 62px; transform: scaleX(-1); }
+.phone .ph-screen { position: relative; height: 100%; box-sizing: border-box; border-radius: 38px; overflow: hidden; display: flex; flex-direction: column; padding: 0 14px 20px;
+  background: radial-gradient(120% 60% at 50% 0%, #3f6b58 0%, rgba(63, 107, 88, 0) 70%), radial-gradient(90% 50% at 100% 100%, #23423f 0%, rgba(35, 66, 63, 0) 70%), linear-gradient(180deg, #223a32, #101a17 55%, #0a0f0e); }
+.phone .ph-island { position: absolute; left: 50%; top: 9px; width: 78px; height: 23px; margin-left: -39px; border-radius: 12px; background: #000; }
+.phone .ph-island::after { content: ""; position: absolute; right: 8px; top: 7px; width: 9px; height: 9px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #2a3350, #0b0d16 60%); }
+.phone .ph-sb { flex: none; height: 41px; display: flex; justify-content: space-between; align-items: center; padding: 3px 10px 0 14px; font-weight: 600; font-size: 14px; letter-spacing: 0.01em; font-variant-numeric: tabular-nums; }
+.phone .ph-ic { display: flex; align-items: center; gap: 5px; }
+.phone .ph-ic svg { height: 11px; width: auto; display: block; }
+.phone .ph-head { flex: none; display: flex; flex-direction: column; align-items: center; padding: 12px 0 10px; text-align: center; }
+.phone .ph-av { width: 58px; height: 58px; border-radius: 50%; display: grid; place-items: center; font-size: 26px; font-weight: 500; color: #fff; background: linear-gradient(180deg, #a9b4bd, #77828c); background-size: cover; background-position: 50% 22%; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3); }
+.phone .ph-av.pic { color: transparent; background-image: url(irene-avatar.jpg?v=1); background-position: 50% 30%; box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.28), 0 2px 10px rgba(0, 0, 0, 0.3); }
+.phone .ph-head b { margin-top: 8px; font-size: 23px; font-weight: 600; line-height: 1.15; letter-spacing: 0.01em; }
+.phone .ph-sub { margin-top: 2px; font-size: 13px; color: rgba(255, 255, 255, 0.62); }
+.phone .ph-t { font-size: 14px; color: rgba(255, 255, 255, 0.82); font-variant-numeric: tabular-nums; min-height: 1.42em; }
+.phone .ph-log { flex: 1 1 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; gap: 5px; padding-top: 4px; -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 26px); mask-image: linear-gradient(180deg, transparent 0, #000 26px); }
+.phone .ph-me, .phone .ph-boss { flex: none; padding: 6px 11px; border-radius: 17px; max-width: 88%; font-size: 13.5px; line-height: 1.36; overflow-wrap: anywhere; }
+.phone .ph-me { align-self: flex-end; background: #2fa55a; border-bottom-right-radius: 5px; }
+.phone .ph-boss { align-self: flex-start; background: rgba(120, 124, 130, 0.5); border-bottom-left-radius: 5px; -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
 .phone .ph-interim { opacity: 0.6; }
-.phone .ph-st { margin-top: 8px; color: #bbb; font-size: 13px; min-height: 1em; }
-.phone .ph-in { width: 100%; box-sizing: border-box; margin-top: 6px; padding: 6px 8px; border-radius: 8px; border: 1px solid #555; background: #111; color: #fff; font-size: 14px; }
-.phone .ph-help { margin-top: 6px; color: #888; font-size: 12px; }
+.phone .ph-st { flex: none; margin-top: 7px; min-height: 1.3em; text-align: center; color: rgba(255, 255, 255, 0.72); font-size: 12.5px; line-height: 1.3; }
+.phone .ph-in { flex: none; width: 100%; box-sizing: border-box; margin-top: 6px; padding: 8px 13px; border-radius: 18px; border: 1px solid rgba(255, 255, 255, 0.22); background: rgba(0, 0, 0, 0.35); color: #fff; font: inherit; font-size: 16px; outline: none; -webkit-user-select: text; user-select: text; }
+.phone .ph-in[hidden] { display: none; }
+.phone .ph-in::placeholder { color: rgba(255, 255, 255, 0.42); font-size: 13px; }
+.phone .ph-ctl { flex: none; display: flex; justify-content: space-between; align-items: flex-start; padding: 12px 8px 0; }
+.phone .ph-btn { all: unset; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; gap: 5px; width: 62px; cursor: pointer; font-size: 11px; color: rgba(255, 255, 255, 0.86); text-align: center; touch-action: manipulation; }
+.phone .ph-btn svg { box-sizing: border-box; width: 56px; height: 56px; padding: 15px; border-radius: 50%; background: rgba(255, 255, 255, 0.17); transition: transform 0.08s, background 0.15s; }
+.phone .ph-btn:active svg { transform: scale(0.92); }
+.phone .ph-btn.on svg { background: #fff; color: #17211d; }
+.phone .ph-btn.dim { opacity: 0.45; }
+.phone .ph-end svg { width: 62px; height: 62px; padding: 15px; margin-top: -3px; background: #ff3b30; box-shadow: 0 3px 12px rgba(255, 59, 48, 0.4); }
+.phone .ph-help { flex: none; margin-top: 8px; min-height: 1.2em; text-align: center; color: rgba(255, 255, 255, 0.42); font-size: 11px; }
+.phone.ph-touch .ph-help { display: none; }
+.phone.ph-touch .ph-ctl { padding-top: 14px; padding-bottom: 6px; }
+.phone .ph-home { position: absolute; left: 50%; bottom: 7px; width: 96px; height: 4px; margin-left: -48px; border-radius: 2px; background: rgba(255, 255, 255, 0.86); }
+/* 畫面矮（手機橫放、iPad 螢幕鍵盤升起）：頭像和名字排成一列、按鈕縮小、不顯示按鈕文字 */
+.phone.ph-compact .ph-head { flex-direction: row; justify-content: center; align-items: center; gap: 8px; padding: 0 0 4px; }
+.phone.ph-compact .ph-av { width: 30px; height: 30px; font-size: 15px; }
+.phone.ph-compact .ph-head b { margin: 0; font-size: 17px; }
+.phone.ph-compact .ph-sub { display: none; }
+.phone.ph-compact .ph-btn span { display: none; }
+.phone.ph-compact .ph-btn svg { width: 46px; height: 46px; padding: 12px; }
+.phone.ph-compact .ph-end svg { width: 50px; height: 50px; margin: -2px 0 0; }
+.phone.ph-compact .ph-ctl { padding-top: 8px; padding-bottom: 0; }
 /* 2026-12-03 M 全園地圖（src/game/mapview.js） */
 #mapview { position: fixed; inset: 0; z-index: 8; background: #1d2a22; }
 #mapview canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; touch-action: none; }
@@ -518,9 +560,9 @@ svg.controls image { mix-blend-mode: multiply; }
 body.touch, body.touch canvas { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; overscroll-behavior: none; }
 #touch { position: fixed; inset: 0; z-index: 4; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
 #touch[hidden] { display: none; }
-#touch button, #touch-close, #touch-hang { all: unset; box-sizing: border-box; display: grid; place-items: center; border-radius: 50%; color: #fff; background: rgba(16, 24, 20, 0.42); border: 1.5px solid rgba(255, 255, 255, 0.38); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); transition: transform 0.08s, background 0.12s; -webkit-tap-highlight-color: transparent; touch-action: none; }
-#touch button[hidden], #touch-close[hidden], #touch-hang[hidden], #touch .t-zoom[hidden], #touch .t-stick[hidden] { display: none; }
-#touch button.down, #touch-close.down, #touch-hang.down { transform: scale(0.9); background: rgba(255, 255, 255, 0.3); }
+#touch button, #touch-close { all: unset; box-sizing: border-box; display: grid; place-items: center; border-radius: 50%; color: #fff; background: rgba(16, 24, 20, 0.42); border: 1.5px solid rgba(255, 255, 255, 0.38); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); transition: transform 0.08s, background 0.12s; -webkit-tap-highlight-color: transparent; touch-action: none; }
+#touch button[hidden], #touch-close[hidden], #touch .t-zoom[hidden], #touch .t-stick[hidden] { display: none; }
+#touch button.down, #touch-close.down { transform: scale(0.9); background: rgba(255, 255, 255, 0.3); }
 #touch button.on { background: rgba(255, 213, 74, 0.85); color: #23301f; border-color: #fff; }
 #touch .t-top { position: absolute; left: calc(14px + env(safe-area-inset-left)); top: calc(12px + env(safe-area-inset-top)); display: flex; gap: 10px; }
 #touch .t-top button { width: 46px; height: 46px; }
@@ -545,9 +587,8 @@ body.touch, body.touch canvas { touch-action: none; -webkit-user-select: none; u
 #touch .t-stick i { width: 46%; height: 46%; border-radius: 50%; background: rgba(255, 255, 255, 0.82); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3); }
 #touch .t-stick.run { border-color: #ffd54a; }
 #touch .t-stick.run i { background: #ffd54a; }
-#touch-close, #touch-hang { position: fixed; right: calc(14px + env(safe-area-inset-right)); top: calc(12px + env(safe-area-inset-top)); z-index: 60; width: 50px; height: 50px; background: rgba(16, 24, 20, 0.72); }
-#touch-hang { background: rgba(214, 60, 50, 0.92); border-color: rgba(255, 255, 255, 0.7); }
-#touch-hang.low { top: calc(72px + env(safe-area-inset-top)); }
+#touch-close { position: fixed; right: calc(14px + env(safe-area-inset-right)); top: calc(12px + env(safe-area-inset-top)); z-index: 60; width: 50px; height: 50px; background: rgba(16, 24, 20, 0.72); }
+#touch.on-call .t-pad, #touch.on-call .t-zoom { display: none; }   /* 通話中：手機在右下，這排先收起來（掛斷就回來） */
 body.touch .hint { bottom: calc(22px + env(safe-area-inset-bottom)); max-width: calc(100vw - 420px); white-space: normal; text-align: center; }
 body.touch .fps { display: none; }
 @media (max-width: 700px) {

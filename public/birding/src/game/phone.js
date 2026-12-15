@@ -9,6 +9,7 @@ import { t as tr, LANG, birdText } from '../i18n.js'
 import { LOBES, lobeSweep, savK, deltaK } from '../layout.js'
 import { forestK } from '../giants.js'
 import { RARITY, llm, rawGen, toTrad } from './judge.js'
+import { TOUCH_UI } from './controls-help.js'
 
 const L = (o) => o[LANG] ?? o.en
 // ---------- 分區（老闆講地名用；北＝+z、東＝+x，但玩家沒有指南針，方向一律照玩家面對的方向講）----------
@@ -176,12 +177,40 @@ const T_FACT = {
 
 export function createPhone({ world, camera, hud, state, presence, getHour, player }) {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition
-  const el = document.createElement('div'); el.className = 'phone'; el.hidden = true
-  el.innerHTML = `<div class="ph-top"><b>Irene</b><span class="ph-t"></span></div><div class="ph-log"></div>
-    <div class="ph-st"></div><input class="ph-in" hidden placeholder="${tr('打字問 Irene，Enter 送出')}"><div class="ph-help"></div>`
+  // 2026-12-15 使用者「掛斷電話在右下電話介面，然後讓手機介面有 iPhone 樣子，跟我們另一個遊戲一樣概念」（另一個遊戲＝《夜不肯散》的手機道具：全螢幕、圓角、狀態列）
+  // → 右下角一支手機：動態島、狀態列（時間是遊戲裡的時間）、通話畫面（名字、通話秒數、對話泡泡）、底下三顆圓鈕（說話／紅色掛斷／打字）。
+  //   iPad 以前掛斷鈕在畫面右上角（touch.js #touch-hang），現在就是手機上那顆紅的；電腦照舊 P 說話、Backspace 掛斷，滑鼠沒被鎖住時也能點
+  const SV = (d, w = 1.9) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`
+  const IC = {
+    mic: SV('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/>'),
+    kb: SV('<rect x="2.8" y="6" width="18.4" height="12" rx="2.4"/><path d="M6.5 10h.01M10 10h.01M13.5 10h.01M17 10h.01M7.5 14h9"/>'),
+    end: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 9.2c-3.4 0-6.5 1-8.9 2.9-.7.6-.9 1.600-.5 2.400l.9 1.700c.3.600 1 .900 1.700.600l2.700-1c.6-.2 1-.8 1-1.400v-1.300c1-.300 2-.400 3.100-.400s2.100.100 3.100.400v1.300c0 .600.400 1.200 1 1.400l2.700 1c.7.300 1.400 0 1.700-.600l.9-1.700c.4-.800.2-1.800-.5-2.400C18.500 10.200 15.400 9.200 12 9.200Z"/></svg>',
+    sig: '<svg viewBox="0 0 18 12" fill="currentColor" aria-hidden="true"><rect x="0" y="8" width="3" height="4" rx=".7"/><rect x="5" y="5.5" width="3" height="6.5" rx=".7"/><rect x="10" y="3" width="3" height="9" rx=".7"/><rect x="15" y="0" width="3" height="12" rx=".7"/></svg>',
+    bat: '<svg viewBox="0 0 27 12" fill="none" aria-hidden="true"><rect x=".6" y=".6" width="22.8" height="10.8" rx="3.2" stroke="currentColor" stroke-opacity=".45" stroke-width="1.1"/><rect x="2.2" y="2.2" width="16" height="7.6" rx="1.8" fill="currentColor"/><path d="M25 4v4c.9-.3 1.500-1.100 1.500-2s-.6-1.700-1.500-2Z" fill="currentColor" fill-opacity=".5"/></svg>',
+  }
+  const el = document.createElement('div'); el.className = 'phone' + (TOUCH_UI ? ' ph-touch' : ''); el.hidden = true
+  el.innerHTML = `<div class="ph-screen">
+      <i class="ph-island"></i>
+      <div class="ph-sb"><span class="ph-clock"></span><span class="ph-ic">${IC.sig}${IC.bat}</span></div>
+      <div class="ph-head"><div class="ph-av">I</div><b>Irene</b><span class="ph-sub">${tr('相機行')}</span><span class="ph-t"></span></div>
+      <div class="ph-log"></div>
+      <div class="ph-st"></div>
+      <input class="ph-in" hidden enterkeyhint="send" autocomplete="off" placeholder="${tr('打字問 Irene，Enter 送出')}">
+      <div class="ph-ctl">
+        <button type="button" class="ph-btn ph-mic" aria-label="${tr('說話')}">${IC.mic}<span>${tr('說話')}</span></button>
+        <button type="button" class="ph-btn ph-end" aria-label="${tr('掛斷')}">${IC.end}</button>
+        <button type="button" class="ph-btn ph-kb" aria-label="${tr('打字')}">${IC.kb}<span>${tr('打字')}</span></button>
+      </div>
+      <div class="ph-help"></div>
+      <i class="ph-home"></i>
+    </div>`
   document.body.appendChild(el)
   const log = el.querySelector('.ph-log'), st = el.querySelector('.ph-st'), tEl = el.querySelector('.ph-t'), input = el.querySelector('.ph-in'), help = el.querySelector('.ph-help')
-  let on = false, t0 = 0, listening = false, busy = false, rec = null, idle = 0, ac = null, ringing = null
+  { const av = el.querySelector('.ph-av'), im = new Image(); im.onload = () => av.classList.add('pic'); im.src = 'irene-avatar.jpg?v=1' }   // 店裡拍的 Irene 大頭照（tools/memwalk/avatar.js）；載不到就顯示字母
+  const clockEl = el.querySelector('.ph-clock'), micBtn = el.querySelector('.ph-mic'), kbBtn = el.querySelector('.ph-kb'), endBtn = el.querySelector('.ph-end')
+  // 手機上的觸控／點擊不要傳到後面（後面是轉頭、拍照、鎖滑鼠）
+  for (const ev of ['touchstart', 'touchmove', 'touchend', 'pointerdown', 'mousedown', 'mouseup', 'click', 'wheel']) el.addEventListener(ev, (e) => e.stopPropagation(), { passive: true })
+  let on = false, t0 = 0, listening = false, busy = false, rec = null, idle = 0, ac = null, ringing = null, ringGain = null
   const helpText = () => SR ? tr('P 說話・Backspace 掛斷') : tr('P 打字・Backspace 掛斷')
   function line(who, text) { const d = document.createElement('div'); d.className = 'ph-' + who; d.textContent = text; log.appendChild(d); while (log.children.length > 6) log.firstChild.remove(); log.scrollTop = 1e6 }
   function status(s) { st.textContent = s }
@@ -195,6 +224,7 @@ export function createPhone({ world, camera, hud, state, presence, getHour, play
       const t = ac.currentTime + 0.05
       for (let i = 0; i < n; i++) { g.gain.setValueAtTime(0.06, t + i * 2.2); g.gain.setValueAtTime(0, t + i * 2.2 + 1.1) }
       o1.start(t); o2.start(t); o1.stop(t + n * 2.2); o2.stop(t + n * 2.2)
+      ringGain = g
       ringing = setTimeout(res, n * 2200 - 600)
     })
   }
@@ -429,7 +459,7 @@ export function createPhone({ world, camera, hud, state, presence, getHour, play
   // 改成按 P 當下（還算使用者手勢）就先放開滑鼠、主動問麥克風；被擋就直接寫出怎麼解除，先用打字
   let micOK = false, micAsk = false
   const isSafari = /^((?!chrome|android|crios|fxios).)*safari/i.test(navigator.userAgent)
-  function typeMode(msg) { if (msg) status(msg); input.hidden = false; player?.controls.unlock(); input.value = ''; input.focus() }
+  function typeMode(msg) { if (msg) status(msg); input.hidden = false; if (!TOUCH_UI) player?.controls.unlock(); input.value = ''; input.focus() }   // 觸控版沒有滑鼠要放開：不 unlock，右上角就不會多一顆關閉鈕
   function micHelp(kind) {
     typeMode(kind === 'system' ? tr('電腦沒讓瀏覽器用麥克風：系統設定 → 隱私權與安全性 → 麥克風，打開這個瀏覽器。現在先打字')
       : kind === 'service' ? tr('Safari 要先打開聽寫：系統設定 → 鍵盤 → 聽寫。現在先打字')
@@ -441,7 +471,7 @@ export function createPhone({ world, camera, hud, state, presence, getHour, play
     if (micOK) return true
     try { const p = await navigator.permissions?.query({ name: 'microphone' }); if (p?.state === 'granted') return (micOK = true); if (p?.state === 'denied') { micHelp('denied'); return false } } catch {}
     if (!navigator.mediaDevices?.getUserMedia) return (micOK = true)   // 舊瀏覽器：交給語音辨識自己問
-    micAsk = true; player?.controls.unlock(); status(tr('請按瀏覽器上方的「允許」使用麥克風'))
+    micAsk = true; if (!TOUCH_UI) player?.controls.unlock(); status(tr('請按瀏覽器上方的「允許」使用麥克風'))
     try { const s = await navigator.mediaDevices.getUserMedia({ audio: true }); s.getTracks().forEach((t) => t.stop()); return (micOK = true) }
     catch (e) { micHelp(e?.name === 'NotFoundError' ? 'nomic' : /system/i.test(e?.message ?? '') ? 'system' : 'denied'); return false }
     finally { micAsk = false }
@@ -514,30 +544,50 @@ export function createPhone({ world, camera, hud, state, presence, getHour, play
   // ---------- 撥號、掛斷 ----------
   async function call() {
     if (on) return
-    on = true; el.hidden = false; log.textContent = ''; t0 = performance.now(); idle = 0; help.textContent = ''
-    status(tr('撥號中…')); busy = true
+    on = true; ending = false; el.hidden = false; log.textContent = ''; t0 = performance.now(); idle = 0; help.textContent = ''; update(0)
+    busy = true; connected = false
     const mic = SR ? ensureMic() : null   // 趁按 P 的當下先問麥克風（響鈴時同時等玩家按允許）
-    await ring(2); if (!on) return
-    const okMic = await mic; if (!on) return
+    await ring(2); if (!on || ending) return
+    const okMic = await mic; if (!on || ending) return
+    connected = true; t0 = performance.now()
     if (okMic !== false) status('')
     await say(L(T.hello)(), 'hello'); busy = false; if (!on) return
     help.textContent = helpText(); if (okMic !== false) listen()
     window.gtag?.('event', 'phone_call', { sr: !!SR, ai: llm.status === 'ready' })
   }
   function hang(delay = 0) {
-    setTimeout(() => { on = false; listening = false; busy = false; try { rec?.abort() } catch {} ; clearTimeout(ringing); speechSynthesis?.cancel(); clipEl?.pause(); el.hidden = true; input.hidden = true }, delay * 1000)
+    setTimeout(() => { on = false; listening = false; busy = false; try { rec?.abort() } catch {} ; clearTimeout(ringing); try { ringGain?.disconnect() } catch {} ; ringGain = null; speechSynthesis?.cancel(); clipEl?.pause(); el.hidden = true; input.hidden = true; input.blur(); lift() }, delay * 1000)
   }
   function key(e) {
     if (input === document.activeElement) return false
     if (e.code === 'KeyP') { if (!on) call(); else listen(); return true }
-    if (on && e.code === 'Backspace') { say(L(T.bye)(), 'bye').then(() => hang(0.2)); return true }
+    if (on && e.code === 'Backspace') { bye(); return true }
     return false
   }
+  // 掛斷：還沒接通就直接掛（Irene 還沒接，不用說再見；以前這時候按掛斷，再見那句會被接通的問候語蓋掉、永遠掛不掉）；
+  // 接通後說完再見才掛，說不完（聲音被別句打斷）最多等 4.5 秒
+  const bye = () => {
+    if (!on || ending) return
+    ending = true
+    if (!connected) return hang(0.12)
+    Promise.race([say(L(T.bye)(), 'bye'), new Promise((r) => setTimeout(r, 4500))]).then(() => hang(0.2))
+  }
+  let ending = false, connected = false
+  endBtn.addEventListener('click', bye)
+  micBtn.addEventListener('click', () => { if (!on || busy) return; input.hidden = true; input.blur(); listen() })
+  kbBtn.addEventListener('click', () => { if (!on || busy) return; if (!input.hidden) { input.hidden = true; input.blur(); status(''); return } try { rec?.abort() } catch {} ; typeMode('') })
+  // iPad／手機打字：螢幕鍵盤會蓋住畫面下半（position: fixed 的東西不會自己讓開）→ 跟著可視範圍把手機往上推
+  const vv = window.visualViewport
+  const lift = () => { const k = vv && !input.hidden && document.activeElement === input ? Math.max(0, innerHeight - vv.height - vv.offsetTop) : 0; el.style.setProperty('--kb', k + 'px'); el.classList.toggle('ph-compact', innerHeight - k < 500) }
+  addEventListener('resize', lift); lift()
+  vv?.addEventListener('resize', lift); vv?.addEventListener('scroll', lift); input.addEventListener('focus', lift); input.addEventListener('blur', () => setTimeout(lift, 50))
   function update(dt) {
     if (!on) return
-    const s = Math.floor((performance.now() - t0) / 1000); tEl.textContent = `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
+    const s = Math.floor((performance.now() - t0) / 1000); tEl.textContent = !connected ? tr('撥號中…') : ending ? tr('通話結束') : `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
+    { const h = ((getHour?.() ?? 9) % 24 + 24) % 24; clockEl.textContent = `${Math.floor(h)}:${String(Math.floor((h % 1) * 60)).padStart(2, '0')}` }
+    micBtn.classList.toggle('on', listening); kbBtn.classList.toggle('on', !input.hidden); micBtn.classList.toggle('dim', busy); kbBtn.classList.toggle('dim', busy)
     if (!busy && !listening && input.hidden && (idle += dt) > 30) hang()   // 30 秒沒講話自動掛斷
   }
   window.__phone = { answer, ask, homophone, tile: (t) => tile(t), get segReady() { return segReady }, call, hang, regionOf, factsOf: (id) => { const b = world.birds.find((x) => x.def?.id === id); if (!b) return null; const { b: _b, ...f } = facts(b); const bt = birdText(b.def); return { id, ...f, intro: bt.intro, facts: bt.facts } }, ids: () => world.birds.filter((b) => b.def?.id).map((b) => b.def.id), get on() { return on } }
-  return { key, update, call, hang, get on() { return on }, get cursor() { return on && (micAsk || !input.hidden) }, answer, chat }
+  return { key, update, call, hang, get on() { return on }, get cursor() { return !TOUCH_UI && on && (micAsk || !input.hidden) }, answer, chat }
 }
