@@ -26,7 +26,6 @@ export function createTouch({ player, camera, cam, panelOpen, closeTop, ownClose
       <button data-a="guide" aria-label="${tr('鳥類圖鑑')}">${ICON.book}</button>
       <button data-k="Tab" aria-label="${tr('相簿')}">${ICON.album}</button>
       <button data-k="KeyP" aria-label="${tr('電話')}">${ICON.phone}</button>
-      <button data-k="KeyF" aria-label="${tr('手電筒')}">${ICON.torch}</button>
       <button data-a="sneak" aria-label="${tr('蹲低')}">${ICON.sneak}</button>
     </div>
     <div class="t-zoom" hidden><b>＋</b><i></i><b>－</b></div>

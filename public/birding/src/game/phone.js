@@ -163,7 +163,7 @@ const GENERAL = [
   { key: 'migrate', q: /遷徙|候鳥|過冬|migrat|winter|이동|철새|渡り鳥|渡り/i,
     a: { zh: '鳥遷徙主要是為了吃的。冬天北方結冰、蟲子也少了，就往南飛到食物多的地方，春天再回去繁殖。有些鳥一年要飛上萬公里。', en: "Birds migrate mostly for food. Up north, winter freezes everything and the insects disappear, so they fly south where food is easy, then head back in spring to breed. Some fly over ten thousand kilometers a year.", ko: '새가 이동하는 건 주로 먹이 때문이에요. 겨울엔 북쪽이 얼고 벌레도 줄어서 먹이가 많은 남쪽으로 갔다가, 봄에 번식하러 돌아가요.', ja: '渡りは主に食べ物のため。冬は北が凍って虫もいなくなるから、餌の多い南へ行って、春になったら子育てに戻るんだ。' } },
   { key: 'owl', q: /貓頭鷹|鴞|夜行|晚上.*看|owl|night vision|see at night|부엉이|올빼미|フクロウ|夜行性/i,
-    a: { zh: '貓頭鷹的眼睛很大，裡面感光的細胞特別多，一點點月光就看得到。牠們的臉像個碟子，把聲音集中到耳朵，在全黑裡光聽老鼠走路的聲音也抓得到。晚上帶手電筒來，按 F。', en: "Owls have huge eyes packed with light-sensitive cells, so a little moonlight is plenty. Their dish-shaped face funnels sound to their ears, so they can catch a mouse in total darkness just by hearing it. Bring a flashlight at night, press F.", ko: '올빼미는 눈이 아주 크고 빛을 느끼는 세포가 많아서 달빛만 있어도 잘 봐요. 접시 같은 얼굴이 소리를 귀로 모아서 깜깜해도 쥐 소리만 듣고 잡아요.', ja: 'フクロウは目が大きくて光を感じる細胞が多いから、月明かりで十分見える。お皿みたいな顔が音を耳に集めるから、真っ暗でもネズミの足音だけで捕まえられるんだ。' } },
+    a: { zh: '貓頭鷹的眼睛很大，裡面感光的細胞特別多，一點點月光就看得到。牠們的臉像個碟子，把聲音集中到耳朵，在全黑裡光聽老鼠走路的聲音也抓得到。', en: "Owls have huge eyes packed with light-sensitive cells, so a little moonlight is plenty. Their dish-shaped face funnels sound to their ears, so they can catch a mouse in total darkness just by hearing it.", ko: '올빼미는 눈이 아주 크고 빛을 느끼는 세포가 많아서 달빛만 있어도 잘 봐요. 접시 같은 얼굴이 소리를 귀로 모아서 깜깜해도 쥐 소리만 듣고 잡아요.', ja: 'フクロウは目が大きくて光を感じる細胞が多いから、月明かりで十分見える。お皿みたいな顔が音を耳に集めるから、真っ暗でもネズミの足音だけで捕まえられるんだ。' } },
   { key: 'tips', q: /怎麼拍|技巧|靠近|嚇跑|飛走|tips?|approach|scare|spook|get close|fly(ing)? away|keep flying|가까이|날아가|도망|コツ|近づ|逃げ/i,
     a: { zh: '慢慢走，按 C 蹲低靠近，鳥就比較不會被嚇跑。不要直直衝過去，從側面繞。等牠在做事的時候按快門，像吃東西、理毛、飛起來那一下，照片最值錢。', en: "Move slowly and hold C to crouch as you get close. Don't walk straight at it, circle in from the side. Shoot when it's doing something, eating, preening, taking off. Those are the shots worth the most.", ko: '천천히 걷고 C를 눌러 몸을 낮춰 다가가세요. 정면으로 가지 말고 옆으로 돌아가요. 먹거나 깃털을 다듬거나 날아오를 때 찍으면 제일 비싸요.', ja: 'ゆっくり歩いて、C でしゃがんで近づくこと。まっすぐ向かわず横から回り込む。食べてる時や羽づくろい、飛び立つ瞬間を撮ると一番高く売れるよ。' } },
 ]
@@ -212,10 +212,11 @@ export function createPhone({ world, camera, hud, state, presence, getHour, play
   // 2026-11-28 固定台詞（打招呼、再見、收訊不好、晚上、四題常識）中文版用 ElevenLabs「Lucy - Friendly Taiwanese Youth」事先錄好（audio/irene/zh_*.mp3）；
   // 報鳥位置、圖鑑知識是現場算的，還是系統女聲。檔案載不到或播放失敗就退回系統語音
   const CLIP = new Set(['hello', 'bye', 'huh', 'none', 'lens', 'migrate', 'owl', 'tips', 'greet', 'money', 'focus'])
+  const AUDIO_V = '?v=1215'   // 錄音檔改過就換這個（2026-12-15 剪掉三段「按 F 開手電筒」）：瀏覽器才不會播快取裡的舊檔
   let clipEl = null
   function playClip(key) {
     return new Promise((res) => {
-      const au = new Audio(`audio/irene/zh_${key}.mp3`); clipEl = au; let done = false
+      const au = new Audio(`audio/irene/zh_${key}.mp3${AUDIO_V}`); clipEl = au; let done = false
       const fin = (ok) => { if (!done) { done = true; res(ok) } }
       au.onended = () => fin(true); au.onerror = () => fin(false)
       au.play().catch(() => fin(false))
@@ -228,7 +229,7 @@ export function createPhone({ world, camera, hud, state, presence, getHour, play
   let SEG = null
   // 2026-12-08 英文版：Lucy 念英文的固定台詞在 audio/irene/en/（tools/irene-en-lines.mjs 列句子；報鳥位置、圖鑑知識沒錄，整句改系統聲）
   const SEG_DIR = LANG === 'en' ? 'audio/irene/en' : 'audio/irene/seg'
-  const segReady = LANG === 'zh' || LANG === 'en' ? fetch(`${SEG_DIR}/index.json`).then((r) => r.ok ? r.json() : null).then((j) => { SEG = j }).catch(() => {}) : Promise.resolve()
+  const segReady = LANG === 'zh' || LANG === 'en' ? fetch(`${SEG_DIR}/index.json${AUDIO_V}`).then((r) => r.ok ? r.json() : null).then((j) => { SEG = j }).catch(() => {}) : Promise.resolve()
   function tile(text) {
     if (!SEG) return null
     const n = text.length, best = new Array(n + 1).fill(null); best[0] = []
@@ -242,7 +243,7 @@ export function createPhone({ world, camera, hud, state, presence, getHour, play
     return best[n]
   }
   async function playSegs(ids) {
-    const els = ids.map((k) => { const a = new Audio(`${SEG_DIR}/${String(k).padStart(4, '0')}.mp3`); a.preload = 'auto'; return a })
+    const els = ids.map((k) => { const a = new Audio(`${SEG_DIR}/${String(k).padStart(4, '0')}.mp3${AUDIO_V}`); a.preload = 'auto'; return a })
     for (const au of els) {
       if (!on) return true
       clipEl = au
@@ -310,7 +311,7 @@ export function createPhone({ world, camera, hud, state, presence, getHour, play
     none: { zh: () => '這個時間鳥都休息了，等天亮再出來吧。', en: () => "The birds are all resting at this hour. Come back after sunrise.", ko: () => '이 시간엔 새들이 다 쉬고 있어요. 해 뜨고 다시 오세요.', ja: () => 'この時間は鳥もみんな休んでるよ。夜が明けてからまたおいで。' },
     huh: { zh: () => '嗯……這個我不太確定耶。你可以問我某種鳥在哪、叫我推薦附近好拍的，或問我拍鳥的技巧。', en: () => "Hmm, I'm not sure about that one. You can ask me where a bird is, ask for a recommendation nearby, or ask for photo tips.", ko: () => '음… 그건 잘 모르겠어요. 어떤 새가 어디 있는지, 근처에 찍기 좋은 새, 아니면 사진 팁을 물어보세요.', ja: () => 'うーん、それはちょっとわからないな。鳥の居場所や、近くのおすすめ、撮り方のコツなら聞いてね。' },
     greet: { zh: () => '嗨！我是 Irene，公園旁邊相機行的老闆。想找哪種鳥、或要我推薦附近好拍的，都可以問我。', en: () => "Hi! I'm Irene, I run the camera shop by the park. Ask me where any bird is, or I can suggest something nearby.", ko: () => '안녕하세요! 공원 옆 카메라 가게 주인 아이린이에요. 어떤 새가 어디 있는지, 근처 추천도 물어보세요.', ja: () => 'こんにちは！公園の横のカメラ屋のアイリーンだよ。鳥の居場所やおすすめ、何でも聞いてね。' },
-    time: { zh: (h, m, night) => `現在大概 ${h} 點${m ? '半' : ''}。${night ? '晚上大部分的鳥都在睡，貓頭鷹這類夜行性的才出來，記得按 F 開手電筒。' : '鳥這時候都在活動，好拍。'}`, en: (h, m, night) => `It's about ${h}:${String(m).padStart(2, '0')}. ${night ? "Most birds are asleep, only owls and other night birds are out. Press F for your flashlight." : "Birds are active now, good time to shoot."}`, ko: (h, m, night) => `지금 ${h}시 ${m}분쯤이에요. ${night ? '밤엔 대부분 자고, 올빼미 같은 야행성 새만 나와요. F로 손전등을 켜세요.' : '지금은 새들이 활동하는 시간이라 찍기 좋아요.'}`, ja: (h, m, night) => `今は${h}時${m}分くらい。${night ? '夜はほとんどの鳥が寝てて、フクロウみたいな夜の鳥だけ。F でライトをつけてね。' : '今は鳥が動く時間だから撮りやすいよ。'}` },
+    time: { zh: (h, m, night) => `現在大概 ${h} 點${m ? '半' : ''}。${night ? '晚上大部分的鳥都在睡，貓頭鷹這類夜行性的才出來。' : '鳥這時候都在活動，好拍。'}`, en: (h, m, night) => `It's about ${h}:${String(m).padStart(2, '0')}. ${night ? "Most birds are asleep, only owls and other night birds are out." : "Birds are active now, good time to shoot."}`, ko: (h, m, night) => `지금 ${h}시 ${m}분쯤이에요. ${night ? '밤엔 대부분 자고, 올빼미 같은 야행성 새만 나와요.' : '지금은 새들이 활동하는 시간이라 찍기 좋아요.'}`, ja: (h, m, night) => `今は${h}時${m}分くらい。${night ? '夜はほとんどの鳥が寝てて、フクロウみたいな夜の鳥だけ。' : '今は鳥が動く時間だから撮りやすいよ。'}` },
     shop: { zh: (f) => `相機行在公園最西邊，從你那邊看在${f.dir}，大概 ${f.dist} 公尺。往那個方向走就會看到。`, en: (f) => `The camera shop is at the far west of the park, ${f.dir}, about ${f.dist} meters from you.`, ko: (f) => `카메라 가게는 공원 맨 서쪽이에요. ${f.dir}, 약 ${f.dist}미터예요.`, ja: (f) => `カメラ屋は公園のいちばん西。${f.dir}、だいたい${f.dist}メートルだよ。` },
     money: { zh: () => '拍到好照片拿來店裡賣給我就有錢。鳥拍得大、清楚、沒被擋住、正在做事，像吃東西、飛起來，價錢就高；稀有的鳥更值錢。賣的錢可以換更長的鏡頭。', en: () => "Bring good shots to the shop and I'll buy them. Big, sharp, unblocked, and doing something (eating, taking off) pays more, and rare birds pay the most. Spend it on longer lenses.", ko: () => '좋은 사진을 가게에 팔면 돼요. 크고 선명하고 가려지지 않고, 먹거나 나는 순간이면 더 비싸요. 희귀한 새는 더 비싸요.', ja: () => 'いい写真を店に持ってきたら買い取るよ。大きく、くっきり、隠れてなくて、食べたり飛んだりしてる瞬間は高いし、珍しい鳥はもっと高い。' },
     focus: { zh: () => '鳥放在畫面中間、對焦對到牠的眼睛再按快門。鳥在動的話快門要快，不然會糊；太暗就調高 ISO，但顆粒會變粗。', en: () => "Put the bird in the middle and focus on its eye before you shoot. If it's moving use a fast shutter or it'll blur; if it's dark, raise ISO, but it gets grainy.", ko: () => '새를 화면 가운데 두고 눈에 초점을 맞춘 뒤 찍어요. 움직이면 셔터를 빠르게, 어두우면 ISO를 올리세요.', ja: () => '鳥を真ん中に入れて、目にピントを合わせてから撮ってね。動いてたらシャッターを速く、暗ければISOを上げて。' },

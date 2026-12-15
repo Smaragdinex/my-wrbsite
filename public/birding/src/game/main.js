@@ -175,11 +175,7 @@ addEventListener('keydown', (e) => {
     else if (!panelOpen() && player.controls.isLocked && nearBench()) rest()
     else if (!panelOpen() && player.controls.isLocked) { guide.open(); player.controls.unlock() }   // 附近沒有可以按 E 的東西：打開鳥類圖鑑
   }
-  // F：手電筒（2026-11-10）——晚上照路、照鳥（白天也能開，只是看不太出來）
-  if (e.code === 'KeyF' && player.controls.isLocked) {
-    torch.on = !torch.on; torch.intensity = torch.on ? TORCH_I : 0
-    hud.toast(tr(torch.on ? '手電筒：開' : '手電筒：關'), 1.2)
-  }
+  // 2026-12-15 使用者「移除手電筒按鈕、按鍵也是（電腦跟 iPad 都移除），讓開手電筒是自動的：夜晚就打開、早上就關閉」→ F 鍵拿掉，開關在 tick 裡照時間（見 torchK）
   if (e.code === 'KeyQ' && player.controls.isLocked) {
     // 換下一支有的鏡頭
     const mine = LENSES.filter((l) => state.owned.includes(l.id))
@@ -196,6 +192,9 @@ torch.position.set(-0.32, -0.08, -0.3); torch.target.position.set(0.4, -0.7, -10
 // 改成燈一直在場景裡、關的時候亮度 0（shader 一開始就編好含這盞燈的版本）
 const TORCH_I = torch.intensity
 camera.add(torch, torch.target); torch.on = false; torch.intensity = 0
+// 2026-12-15 自動手電筒：天黑慢慢亮（18→19 點）、天亮慢慢暗（5→6 點），跟店裡補光同一條日夜曲線；
+// 店裡燈光充足、首頁／暫停的遠景鏡頭不是玩家拿著的視角 → 這兩種情況不亮（半秒淡入淡出，不會啪一下切換）
+let torchK = 0
 // 日夜：一天 24 分鐘（遊戲裡 1 小時 = 現實 1 分鐘）；網址 ?t=19.5 可以直接從某個時間開始
 const DAY_SEC = 24 * 60
 const qs = new URLSearchParams(location.search)
@@ -406,6 +405,8 @@ function tick(dt, t) {
     const hh = ((hour % 24) + 24) % 24, night = hh >= 19 || hh < 5 ? 1 : hh >= 18 ? hh - 18 : hh < 6 ? 6 - hh : 0
     const inS = inStoreXZ(camera.position.x, camera.position.z, 0.5) ? 1 : 0
     vmFillK += (inS * night - vmFillK) * Math.min(1, dt * 3); vm.setFill?.(vmFillK)
+    torchK += (night * (inS || menuCam ? 0 : 1) - torchK) * Math.min(1, dt * 2.5)
+    torch.intensity = torchK < 0.004 ? 0 : TORCH_I * torchK; torch.on = torchK > 0.5
   }
   appraisal.tick()
   flight.tick(t, dt, { sneak: player.state.sneak })

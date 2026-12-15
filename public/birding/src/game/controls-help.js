@@ -15,7 +15,6 @@ const CALLOUTS = [
   { from: [233, 570], to: [280, 900], key: 'W A S D', text: tr('走路') },
   { from: [635, 480], to: [600, 300], key: 'P', text: tr('打電話問 Irene 鳥在哪（對麥克風說話）'), anchor: 'start', dx: -30 },   // 2026-11-27；11-28 加「麥克風」
   { from: [520, 621], to: [640, 760], key: 'M', text: tr('全園地圖（看自己在哪）'), anchor: 'start', dx: -10 },   // 2026-12-03
-  { from: [338, 570], to: [600, 420], key: 'F', text: tr('手電筒（晚上用）') },
   { from: [121, 621], to: [100, 820], key: 'Shift', text: tr('跑步'), anchor: 'start', dx: -40 },
   { from: [312, 621], to: [565, 820], key: 'C', text: tr('按住蹲低、慢慢靠近鳥') },
   { from: [470, 673], to: [720, 900], key: tr('空白鍵'), text: tr('跳') },
@@ -59,7 +58,6 @@ function touchHelp() {
     [ICON.map, tr('全園地圖（看自己在哪）')],
     [ICON.album, tr('相簿')],
     [ICON.phone, tr('打電話問 Irene 鳥在哪（對麥克風說話）')],
-    [ICON.torch, tr('手電筒（晚上用）')],
     [ICON.lens, tr('換鏡頭')],
     [ICON.menu, tr('暫停・回選單')],
   ]
