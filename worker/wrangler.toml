@@ -5,7 +5,15 @@ main = "src/index.js"
 compatibility_date = "2026-09-01"
 
 # 掛在官網同一個網域底下(xarts.games 已走 Cloudflare 代理),前端直接呼叫 /api/board/...,不用處理 CORS
-routes = [{ pattern = "xarts.games/api/board/*", zone_name = "xarts.games" }]
+routes = [
+  { pattern = "xarts.games/api/board/*", zone_name = "xarts.games" },
+  { pattern = "xarts.games/bird-park*", zone_name = "xarts.games" },  # 舊網址 301 到 /birding(GitHub Pages 不能轉址)
+  { pattern = "xarts.games/api/boss/*", zone_name = "xarts.games" },   # Birdwatch 相機行老闆的 AI(平板／手機用,見 src/index.js)
+]
+
+# Workers AI(Birdwatch 老闆的評語);免費額度一天 10,000 neuron,src/index.js 自己設了每日上限
+[ai]
+binding = "AI"
 
 [[d1_databases]]
 binding = "DB"

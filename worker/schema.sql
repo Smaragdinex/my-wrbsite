@@ -13,3 +13,6 @@ CREATE TABLE IF NOT EXISTS records (
 );
 CREATE INDEX IF NOT EXISTS idx_records_assets ON records (assets DESC, created_at ASC);
 CREATE INDEX IF NOT EXISTS idx_records_ip ON records (ip_hash, created_at DESC);
+
+-- Birdwatch 老闆 AI(/api/boss/chat)的計數:k=「d:日期」全站當日 neuron×100,或「i:IP雜湊:小時」次數。worker 第一次用到會自己建
+CREATE TABLE IF NOT EXISTS boss_usage (k TEXT PRIMARY KEY, n INTEGER NOT NULL, t INTEGER NOT NULL);
