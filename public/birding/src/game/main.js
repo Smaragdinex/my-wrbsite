@@ -298,10 +298,12 @@ const AI_Q = new URLSearchParams(location.search).get('ai')
 // 2026-12-15 跑不動本地模型的（平板、手機、記憶體小、沒有 WebGPU 或載入失敗）改問線上的老闆（judge.js useCloudLLM → 官網 Worker）。
 // 只在官網和本機開發時開（桌面版 App 不是這個網域，Worker 不收）；?ai=0 全關、?ai=1 強制本地、?ai=cloud 強制線上
 const CLOUD_OK = AI_Q !== '0' && AI_Q !== '1' && /^(xarts\.games|localhost|127\.0\.0\.1)$/.test(location.hostname)
-if (!PHONE && AI_Q !== '0' && AI_Q !== 'cloud' && (BIG_PC || AI_Q === '1')) loadLLM(() => hud.setStatus(llm.status === 'loading' ? tr('老闆的 AI 準備中… {p}%（第一次要下載約 1.5 GB）', { p: Math.round(llm.progress * 100) }) : '')).then(() => { if (llm.status === 'failed' && CLOUD_OK) useCloudLLM() })
+// 2026-12-15 使用者：「網頁版不管電腦還是 iPad 都不需要下載模型，只有 UE 包在裡面」→ 官網上電腦也改問線上的老闆，不再下載 1.5 GB 的本地模型；
+// 以前下載過的模型檔順便清掉（佔使用者 1.5 GB 儲存空間）。本地模型只剩 ?ai=1 手動強制，和不在官網網域的桌面版 App（Worker 不收它的來源）
+if (!PHONE && AI_Q !== '0' && AI_Q !== 'cloud' && !CLOUD_OK && (BIG_PC || AI_Q === '1')) loadLLM(() => hud.setStatus(llm.status === 'loading' ? tr('老闆的 AI 準備中… {p}%（第一次要下載約 1.5 GB）', { p: Math.round(llm.progress * 100) }) : '')).then(() => { if (llm.status === 'failed' && CLOUD_OK) useCloudLLM() })
 else {
   if (CLOUD_OK) useCloudLLM()
-  if ((PHONE || TABLET || IPAD) && AI_Q !== '1' && globalThis.caches) caches.keys().then((ks) => { for (const k of ks) if (/^webllm\//.test(k)) caches.delete(k) }).catch(() => {})
+  if ((CLOUD_OK || PHONE || TABLET || IPAD) && AI_Q !== '1' && globalThis.caches) caches.keys().then((ks) => { for (const k of ks) if (/^webllm\//.test(k)) caches.delete(k) }).catch(() => {})
 }
 
 // 首頁：開始遊戲／設定／操作說明。開始＝鎖定滑鼠（瀏覽器規定要使用者點擊才能鎖）；按 Esc 解鎖就回到這個選單（按鈕變「繼續」）
