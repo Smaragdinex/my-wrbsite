@@ -100,6 +100,7 @@
  "models/plants/bark/japanese_cedar_bark_diff.jpg?v={v}",
  "models/plants/bark/japanese_cedar_bark_nor_gl.jpg?v={v}",
  "models/hand-grip3.glb?v={v}",
+ "models/phone-hand.glb?v={v}",
  "audio/irene/seg/index.json",
  "models/birds/nightheron-fly-rig.glb?v={v}",
  "models/birds/scopsowl-rig.glb?v={v}",

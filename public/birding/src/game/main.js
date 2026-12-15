@@ -371,6 +371,7 @@ function frame() {
 }
 // 鳥什麼時候在：每日排程＋活動時段＋飛來飛走（presence.js；PARK_PLAN.md）
 const presence = createPresence({ world, camera, flight, hud, state, save, rec: REC })
+let phoneWas = false
 const phone = createPhone({ world, camera, hud, state, presence, getHour: () => hour, player }); window.__phoneObj = phone   // 2026-11-27 P：打電話問老闆鳥在哪
 // 串流載入：還沒有模型的鳥在背景由近到遠補上；補上一隻就接上驚飛和出沒時段
 // 2026-11-12 使用者：稀有的鳥讀完再讓牠飛入——稀有、非常稀有的排到最後才載（進場時先把常見的載完，畫面比較快齊）；
@@ -395,7 +396,15 @@ function tick(dt, t) {
   if (world.weather.rain > 0.3 !== wasRaining) { wasRaining = !wasRaining; if (wasRaining && !menuCam) hud.toast(tr('開始下雨了')) }
   vm.setGear(state.bodyId, state.lensId)
   cam.setScreen(vm.screen)
-  vm.update(dt, { raise: cam.state.raised ? 1 : 0, view: 0, speed: flight.speed, t })
+  // 2026-12-15 使用者「打電話的時候要有手拿的模型，並且把 camera 收起來才符合真實情況」：
+  // 撥號那一刻把相機放下；通話中又舉起相機（右鍵）或開相機設定 → 直接掛電話（一隻右手不能同時拿兩樣）
+  { const on = !!phone.on
+    if (on && !phoneWas) cam.state.raised = false
+    else if (on && (cam.state.raised || cam.panelOpen)) phone.hang()
+    else if (on && !(startEl.hidden && !appraisal.watching && !appraisal.framing)) phone.hang()   // 回到選單、看老闆評照片：這時候不畫手（見下面 vm.render），電話也一起掛掉，不然只剩一塊畫面浮在那裡
+    phoneWas = on }
+  vm.update(dt, { raise: cam.state.raised ? 1 : 0, view: 0, speed: flight.speed, t, phone: phone.on ? 1 : 0, phoneRect: phone.target() })
+  phone.place(vm.phoneQuad(), vm.phoneReady)   // 通話畫面貼到 3D 手機的螢幕上
   cam.state.vfReady = vm.st.raise > 0.85
   world.tick(t, dt)
   store.tick(t, dt, camera, { play: !menuCam, look: !panelOpen() && player.controls.isLocked && !cam.state.raised })
@@ -407,6 +416,7 @@ function tick(dt, t) {
     vmFillK += (inS * night - vmFillK) * Math.min(1, dt * 3); vm.setFill?.(vmFillK)
     torchK += (night * (inS || menuCam ? 0 : 1) - torchK) * Math.min(1, dt * 2.5)
     torch.intensity = torchK < 0.004 ? 0 : TORCH_I * torchK; torch.on = torchK > 0.5
+    vm.setGlow?.(torchK)   // 拿手機的手：晚上被螢幕的光照亮一點
   }
   appraisal.tick()
   flight.tick(t, dt, { sneak: player.state.sneak })

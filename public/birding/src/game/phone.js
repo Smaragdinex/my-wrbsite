@@ -544,7 +544,7 @@ export function createPhone({ world, camera, hud, state, presence, getHour, play
   // ---------- 撥號、掛斷 ----------
   async function call() {
     if (on) return
-    on = true; ending = false; el.hidden = false; log.textContent = ''; t0 = performance.now(); idle = 0; help.textContent = ''; update(0)
+    on = true; ending = false; clearTimeout(outT); el.classList.remove('ph-out'); if (use3d) { el.style.transform = 'translate(-4000px, 0)'; lastT = '' } el.hidden = false; lift(); log.textContent = ''; t0 = performance.now(); idle = 0; help.textContent = ''; update(0)
     busy = true; connected = false
     const mic = SR ? ensureMic() : null   // 趁按 P 的當下先問麥克風（響鈴時同時等玩家按允許）
     await ring(2); if (!on || ending) return
@@ -556,7 +556,9 @@ export function createPhone({ world, camera, hud, state, presence, getHour, play
     window.gtag?.('event', 'phone_call', { sr: !!SR, ai: llm.status === 'ready' })
   }
   function hang(delay = 0) {
-    setTimeout(() => { on = false; listening = false; busy = false; try { rec?.abort() } catch {} ; clearTimeout(ringing); try { ringGain?.disconnect() } catch {} ; ringGain = null; speechSynthesis?.cancel(); clipEl?.pause(); el.hidden = true; input.hidden = true; input.blur(); lift() }, delay * 1000)
+    setTimeout(() => { on = false; listening = false; busy = false; try { rec?.abort() } catch {} ; clearTimeout(ringing); try { ringGain?.disconnect() } catch {} ; ringGain = null; speechSynthesis?.cancel(); clipEl?.pause(); input.hidden = true; input.blur()
+      // 手機往下收（同時相機拿回來）。有 3D 的手時畫面跟著手下去，手出畫面才藏（place(null)）；1.2 秒是保險（畫面暫停、沒有人叫 place）
+      if (!use3d) el.classList.add('ph-out'); clearTimeout(outT); outT = setTimeout(() => { if (on) return; el.hidden = true; el.classList.remove('ph-out'); lift() }, use3d ? 1200 : 240) }, delay * 1000)
   }
   function key(e) {
     if (input === document.activeElement) return false
@@ -572,13 +574,42 @@ export function createPhone({ world, camera, hud, state, presence, getHour, play
     if (!connected) return hang(0.12)
     Promise.race([say(L(T.bye)(), 'bye'), new Promise((r) => setTimeout(r, 4500))]).then(() => hang(0.2))
   }
-  let ending = false, connected = false
+  let ending = false, connected = false, outT = 0, use3d = false, kbPx = 0, lastT = ''
   endBtn.addEventListener('click', bye)
   micBtn.addEventListener('click', () => { if (!on || busy) return; input.hidden = true; input.blur(); listen() })
   kbBtn.addEventListener('click', () => { if (!on || busy) return; if (!input.hidden) { input.hidden = true; input.blur(); status(''); return } try { rec?.abort() } catch {} ; typeMode('') })
   // iPad／手機打字：螢幕鍵盤會蓋住畫面下半（position: fixed 的東西不會自己讓開）→ 跟著可視範圍把手機往上推
   const vv = window.visualViewport
-  const lift = () => { const k = vv && !input.hidden && document.activeElement === input ? Math.max(0, innerHeight - vv.height - vv.offsetTop) : 0; el.style.setProperty('--kb', k + 'px'); el.classList.toggle('ph-compact', innerHeight - k < 500) }
+  const lift = () => { const k = vv && !input.hidden && document.activeElement === input ? Math.max(0, innerHeight - vv.height - vv.offsetTop) : 0; kbPx = k; el.style.setProperty('--kb', k + 'px'); el.classList.toggle('ph-compact', !use3d && innerHeight - k < 500) }
+  // ---------- 3D 的手拿著手機（viewmodel.js 的 phoneRig）：這個元素只當「螢幕上的畫面」，每一幀貼到 3D 螢幕的四個角 ----------
+  // target()：畫面要在哪（中心、高度，CSS px）。右邊留給手掌、下面留給手腕（留太多會看到模型手臂的切口）；畫面矮或螢幕鍵盤升起就整支縮小、往上讓
+  const SW = 248, SH = 550   // 畫面的原始大小：寬高比＝模型螢幕（0.0633 × 0.1404 公尺）
+  const tgt = { cx: 0, cy: 0, h: SH }
+  function target() {
+    const W = innerWidth, H = innerHeight, mb = Math.max(22, Math.min(64, H * 0.06))
+    const sc = Math.max(0.4, Math.min(1, (H - kbPx - mb - 14) / SH)), w = SW * sc, h = SH * sc
+    const left = Math.round(W - 150 * sc - w), top = Math.round(H - kbPx - mb - h)
+    tgt.cx = left + w / 2; tgt.cy = top + h / 2; tgt.h = h
+    return tgt
+  }
+  // place(q, ready)：q＝螢幕四個角（左上、右上、右下、左下的 x、y），沒有＝手機不在畫面上
+  function place(q, ready) {
+    if (ready !== use3d && el.hidden) { use3d = !!ready; el.classList.toggle('ph-3d', use3d); lift() }
+    if (!use3d || el.hidden) return
+    if (!q) { if (!on) { clearTimeout(outT); el.hidden = true } return }
+    const [x0, y0, x1, y1, x2, y2, x3, y3] = q, r2 = (v) => Math.round(v * 100) / 100
+    let t
+    if (Math.abs(y1 - y0) < 0.02 && Math.abs(x3 - x0) < 0.02 && Math.abs(x2 - x1) < 0.02 && Math.abs(y3 - y2) < 0.02) {
+      const sx = (x1 - x0) / SW, sy = (y3 - y0) / SH   // 正對鏡頭：只有平移＋縮放（靜止時剛好 1 倍、整數像素，字最清楚）
+      t = `translate(${r2(x0)}px, ${r2(y0)}px)` + (Math.abs(sx - 1) > 1e-4 || Math.abs(sy - 1) > 1e-4 ? ` scale(${sx.toFixed(5)}, ${sy.toFixed(5)})` : '')
+    } else {   // 拿上來／放下去時是歪的：四個角 → 透視矩陣（單位正方形 → 四邊形）
+      const dx1 = x1 - x2, dx2 = x3 - x2, dx3 = x0 - x1 + x2 - x3, dy1 = y1 - y2, dy2 = y3 - y2, dy3 = y0 - y1 + y2 - y3, den = dx1 * dy2 - dx2 * dy1
+      const g = (dx3 * dy2 - dx2 * dy3) / den, h = (dx1 * dy3 - dx3 * dy1) / den
+      const m = [(x1 - x0 + g * x1) / SW, (y1 - y0 + g * y1) / SW, 0, g / SW, (x3 - x0 + h * x3) / SH, (y3 - y0 + h * y3) / SH, 0, h / SH, 0, 0, 1, 0, x0, y0, 0, 1]
+      t = `matrix3d(${m.map((v) => +v.toFixed(7)).join(',')})`
+    }
+    if (t !== lastT) { lastT = t; el.style.transform = t }
+  }
   addEventListener('resize', lift); lift()
   vv?.addEventListener('resize', lift); vv?.addEventListener('scroll', lift); input.addEventListener('focus', lift); input.addEventListener('blur', () => setTimeout(lift, 50))
   function update(dt) {
@@ -589,5 +620,5 @@ export function createPhone({ world, camera, hud, state, presence, getHour, play
     if (!busy && !listening && input.hidden && (idle += dt) > 30) hang()   // 30 秒沒講話自動掛斷
   }
   window.__phone = { answer, ask, homophone, tile: (t) => tile(t), get segReady() { return segReady }, call, hang, regionOf, factsOf: (id) => { const b = world.birds.find((x) => x.def?.id === id); if (!b) return null; const { b: _b, ...f } = facts(b); const bt = birdText(b.def); return { id, ...f, intro: bt.intro, facts: bt.facts } }, ids: () => world.birds.filter((b) => b.def?.id).map((b) => b.def.id), get on() { return on } }
-  return { key, update, call, hang, get on() { return on }, get cursor() { return !TOUCH_UI && on && (micAsk || !input.hidden) }, answer, chat }
+  return { key, update, call, hang, target, place, get on() { return on }, get cursor() { return !TOUCH_UI && on && (micAsk || !input.hidden) }, answer, chat }
 }

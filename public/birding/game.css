@@ -490,8 +490,15 @@ svg.controls image { mix-blend-mode: multiply; }
   color: #fff; font: 400 14px/1.42 -apple-system, "SF Pro Text", "PingFang TC", "Noto Sans TC", system-ui, sans-serif; z-index: 30; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; transition: bottom 0.18s; }
 .phone[hidden] { display: none; }
 .phone:not([hidden]) { animation: ph-up 0.34s cubic-bezier(0.2, 0.9, 0.25, 1); }
-@keyframes ph-up { from { transform: translateY(105%) rotate(4deg); opacity: 0.4; } to { transform: none; opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .phone:not([hidden]) { animation: none; } }
+/* 有 3D 的手拿著手機時（viewmodel.js 的 phoneRig）：機身是 3D 模型，這裡只剩螢幕上的畫面，位置每一幀由 phone.js place() 貼到 3D 螢幕的四個角 */
+.phone.ph-3d { left: 0; top: 0; right: auto; bottom: auto; width: 248px; height: 550px; padding: 0; border-radius: 0; background: none; box-shadow: none; transform-origin: 0 0; transition: none; will-change: transform; }
+.phone.ph-3d:not([hidden]) { animation: none; }
+.phone.ph-3d::before, .phone.ph-3d::after { display: none; }
+.phone.ph-3d .ph-screen { border-radius: 28px; }
+.phone.ph-out { animation: ph-down 0.24s cubic-bezier(0.5, 0, 0.9, 0.4) forwards; }
+@keyframes ph-down { to { transform: translateY(118%) rotate(5deg); opacity: 0.5; } }
+@keyframes ph-up { from { transform: translateY(118%) rotate(5deg); opacity: 0.5; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .phone:not([hidden]), .phone.ph-out { animation: none; } }
 .phone::before, .phone::after { content: ""; position: absolute; width: 3px; border-radius: 2px; background: linear-gradient(90deg, #17181a, #55575c); }
 .phone::before { left: -3px; top: 104px; height: 30px; box-shadow: 0 44px 0 #2f3033, 0 -40px 0 0 #2f3033; }
 .phone::after { right: -3px; top: 132px; height: 62px; transform: scaleX(-1); }

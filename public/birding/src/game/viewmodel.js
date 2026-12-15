@@ -46,10 +46,27 @@ export async function createViewmodel(camera) {
   fit.quaternion.set(0.0712, 0.8366, 0.3686, 0.3989)
   fit.position.set(0.2205, -0.1771, -0.0765); fit.scale.setScalar(0.3)
   camRig.add(hand)
-  root.traverse((o) => {
+  const onLayer = (r) => r.traverse((o) => {
     o.layers.set(VM_LAYER)
     if (o.isMesh) { o.frustumCulled = false; o.castShadow = false; o.receiveShadow = false }
   })
+  onLayer(root)
+  // 2026-12-15 打電話時右手拿的手機（使用者：打電話要有手拿的模型、相機收起來）：ChatGPT 畫「右手握著黑螢幕手機」的正面圖
+  // （models/raw/ref/phone-hand-front.png）→ Tripo → tools/phone-hand/tripo1.py、tripo2.py 減面、把螢幕轉正壓平 → models/phone-hand.glb。
+  // 模型原點＝螢幕畫面中心、+Z 朝玩家、真實大小（公尺）。螢幕上的通話畫面是網頁元素（phone.js，iPad 要能打字），
+  // 這裡每一幀把螢幕四個角投影成畫面座標交給它對齊（phoneQuad）：手機怎麼動、怎麼轉，畫面都貼在玻璃上。
+  // PHONE：畫面（不含黑邊）的高＝tripo2.py 印出來的 screen.h；寬照網頁那邊的比例 248:550（量到的是 0.06335，差 0.03 公釐）
+  const PHONE = { w: 0.14043 * 248 / 550, h: 0.14043 }
+  const phoneRig = new THREE.Group(); phoneRig.visible = false; phoneRig.rotation.order = 'ZXY'
+  root.add(phoneRig)
+  let phoneReady = false, skin = null
+  load('models/phone-hand.glb').then((m) => {   // 不擋進場；載不到就沿用沒有手的手機介面
+    onLayer(m)
+    m.traverse((o) => { if (o.isMesh && o.material.map) { skin = o.material; skin.normalScale.set(0.5, 0.5); skin.emissiveMap = skin.map; skin.emissive.setRGB(0, 0, 0) } })
+    phoneRig.add(m); phoneReady = true
+  }).catch((e) => console.warn('phone-hand', e))
+  // 晚上在戶外：手電筒照不到拿在旁邊的手（整隻黑掉），用手機螢幕的光把手照亮一點（k＝手電筒開的程度；店裡晚上另外有 setFill 的補光）
+  const setGlow = (k) => { if (skin) skin.emissive.setRGB(0.21 * k, 0.25 * k, 0.24 * k) }
   // 手和相機用自己的鏡頭畫（視角固定 62 度、近平面 1 公分）：玩家的鏡頭會跟著焦段變焦，手如果用同一個鏡頭畫，
   // 舉起／放下相機時會被放大成一大片。畫完世界之後清掉深度、再用這個鏡頭只畫 layer 3（也不會插進牆壁裡）
   camera.layers.disable(VM_LAYER)
@@ -80,7 +97,7 @@ export async function createViewmodel(camera) {
   for (const [id, b] of Object.entries(bodies)) b.traverse((o) => { if (o.isMesh && o.material.name === 'Screen') screens[id] = o })
 
   /* ---------- 姿勢 ---------- */
-  const st = { raise: 0, view: 0, bob: 0, sway: V(), lastYaw: 0, lastPitch: 0, body: 'b1', lens: 'l1' }
+  const st = { raise: 0, view: 0, stow: 0, phone: 0, rect: null, bob: 0, sway: V(), lastYaw: 0, lastPitch: 0, body: 'b1', lens: 'l1' }
   // 手是對 b2 機身做的（握把右緣 W1＝0.082）：其他機身左右挪；再往外、往前一點，手指才不會陷進我們比較厚的握把
   const W1 = { b1: 0.072, b2: 0.082, b3: 0.086 }
   const tune = { hand: V(0.006, 0, -0.005) }
@@ -91,11 +108,18 @@ export async function createViewmodel(camera) {
     for (const [k, m] of Object.entries(lenses)) m.visible = k === lens
   }
   const pose = new THREE.Object3D()
-  const qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), _q = new THREE.Quaternion()
-  function update(dt, { raise = 0, view = 0, speed = 0, t = 0 } = {}) {
+  const qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = V()
+  function update(dt, { raise = 0, view = 0, speed = 0, t = 0, phone = 0, phoneRect = null } = {}) {
     st.raise = damp(st.raise, raise, 14, dt); st.view = damp(st.view, view, 9, dt)
-    // 舉到眼前（85%）就換成觀景窗，整組不畫：觀景窗裡不會看到手指、相機
-    root.visible = st.raise < 0.85
+    // 2026-12-15 打電話：同一隻右手 → 相機先放下（stow，掛在胸前、出畫面），手機才拿上來；掛斷反過來，手機先下去、相機再拿回來
+    if (phoneRect) { const r = st.rect; if (!r || st.phone < 0.01) st.rect = { ...phoneRect }; else for (const k of ['cx', 'cy', 'h']) { r[k] = damp(r[k], phoneRect[k], 16, dt); if (Math.abs(r[k] - phoneRect[k]) < 0.4) r[k] = phoneRect[k] } }
+    const want = phone && phoneReady && st.rect ? 1 : 0
+    st.stow = damp(st.stow, want || st.phone > 0.2 ? 1 : 0, want ? 12 : 7, dt)
+    st.phone = damp(st.phone, want && st.stow > 0.7 ? 1 : 0, want ? 9 : 13, dt); if (!want && st.phone < 0.004) st.phone = 0
+    // 舉到眼前（85%）就換成觀景窗，相機那組不畫：觀景窗裡不會看到手指、相機；收起來到底也不畫
+    camRig.visible = st.raise < 0.85 && st.stow < 0.985
+    phoneRig.visible = st.phone > 0
+    root.visible = camRig.visible || phoneRig.visible
     if (!root.visible) return
     // 走路晃：跟著步伐上下、左右晃；舉起來或看螢幕時不太晃
     st.bob += dt * (speed > 0.3 ? 5 + speed * 0.7 : 0)
@@ -116,7 +140,28 @@ export async function createViewmodel(camera) {
     // 長鏡頭比較重：拿著的時候往下垂一點
     const Ln = LENS[st.lens]
     pose.position.y -= (Ln.L - 0.06) * 0.06 * (1 - st.raise) * (1 - st.view)
+    if (st.stow > 0.001) { const k = st.stow * st.stow * (3 - 2 * st.stow); pose.position.y -= 0.34 * k; pose.position.x += 0.05 * k; pose.quaternion.multiply(_q.setFromEuler(_e.set(-0.5 * k, 0, -0.25 * k))) }
     camRig.position.copy(pose.position); camRig.quaternion.copy(pose.quaternion)
+    if (phoneRig.visible) placePhone(Math.sin(st.bob) * 0.0026 * amp + st.sway.x * 0.5, -Math.abs(Math.cos(st.bob)) * 0.0026 * amp + st.sway.y * 0.5)
+  }
+  // 手機擺在哪：phone.js 給「畫面要在螢幕上的哪裡」（st.rect：中心 cx、cy 和高度 h，CSS px），這裡換成鏡頭座標。
+  // 螢幕正對鏡頭軸（跟感覺圖一樣正正的）→ 投影出來就是不變形的長方形、大小剛好 1:1，字才清楚；
+  // 拿上來／放下去（st.phone 0→1）從右下角帶一點旋轉進場，走路、轉頭時跟著晃一點（小於 0.3 px 就當作沒動，靜止時畫面對齊整數像素）
+  const quad = new Float64Array(8)
+  function placePhone(sx, sy) {
+    const R = st.rect, W = innerWidth, H = innerHeight, T = Math.tan(THREE.MathUtils.degToRad(vmCam.fov / 2))
+    const u = PHONE.h / R.h, d = H * u / (2 * T)   // u：一個 CSS px 在手機那個深度是幾公尺；d：手機離眼睛多遠（真實大小的手機，iPad 上大約 22 公分）
+    const k = st.phone * st.phone * (3 - 2 * st.phone), drop = 1 - k
+    if (Math.abs(sx) < 0.3 * u) sx = 0
+    if (Math.abs(sy) < 0.3 * u) sy = 0
+    phoneRig.position.set((R.cx - W / 2 + drop * 90) * u + sx, (H / 2 - R.cy - drop * (H - R.cy + R.h * 0.5 + 90)) * u + sy, -d)
+    phoneRig.rotation.set(-0.5 * drop, 0.3 * drop, -0.42 * drop)
+    phoneRig.updateMatrix()
+    const hw = PHONE.w / 2, hh = PHONE.h / 2
+    for (let i = 0; i < 4; i++) {   // 左上、右上、右下、左下
+      _v.set(i === 1 || i === 2 ? hw : -hw, i < 2 ? hh : -hh, 0).applyMatrix4(phoneRig.matrix)
+      quad[i * 2] = W / 2 + _v.x / (-_v.z * T) * H / 2; quad[i * 2 + 1] = H / 2 - _v.y / (-_v.z * T) * H / 2
+    }
   }
   // 五稜鏡正面的銘牌：機身型號（白字）
   for (const [id, b] of Object.entries(bodies)) b.traverse((o) => {
@@ -135,7 +180,8 @@ export async function createViewmodel(camera) {
   }
   // 鏡頭被程式直接搬走（首頁 ↔ 遊戲）時呼叫：不要把這一跳當成甩頭、跑步，手才不會一進遊戲就晃
   function snap() { st.lastYaw = camera.rotation.y; st.lastPitch = camera.rotation.x; st.sway.set(0, 0, 0); st.bob = 0 }
-  const vm = { root, camRig, hand, fit, handModel, bodies, lenses, screens, tune, setGear, update, render, setFill, st, POSES, setScreenTexture, snap, get screen() { return screens[st.body] } }
+  const vm = { root, camRig, hand, fit, handModel, bodies, lenses, screens, tune, setGear, update, render, setFill, st, POSES, setScreenTexture, snap, get screen() { return screens[st.body] },
+    phoneRig, PHONE, setGlow, get phoneReady() { return phoneReady }, phoneQuad: () => (phoneRig.visible ? quad : null) }
   window.__vm = vm
   return vm
 }
