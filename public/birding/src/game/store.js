@@ -1303,6 +1303,9 @@ totalEmissiveRadiance = mix( totalEmissiveRadiance, totalEmissiveRadiance * vec3
     geos.ti.push(new THREE.CylinderGeometry(0.173, 0.173, 0.003, 40).translate(x, 0.9395, z - 0.04))
     geos[kind === 'body' ? 'graphL' : 'graph'].push(new THREE.CylinderGeometry(0.168, 0.17, 0.019, 40).translate(x, 0.9505, z - 0.04))
     m.updateMatrixWorld(true)
+    // 2026-12-15 機身原點是卡口中心，三台機身底到卡口的距離不一樣（旗艦有直拍把手）：固定高度 1.06 只有旗艦剛好貼在墊上，
+    // 入門、中階浮在墊子上 4～5 公分 → 量出機身最低點，放到商品墊頂面（0.96）上
+    if (kind === 'body') { m.position.y -= new THREE.Box3().setFromObject(m).min.y - 0.9605; m.updateMatrixWorld(true) }
     const mb = new THREE.Box3().setFromObject(m), msz = mb.getSize(V(0, 0, 0))
     const tall = Math.max(0.3, mb.max.y - 0.91 + 0.07) - 0.1               // 上面留 7 公分
     const cw = Math.max(0.54, Math.max(msz.x, msz.z) + 0.36)                // 旁邊要放得下產品盒（0.11）還留縫
