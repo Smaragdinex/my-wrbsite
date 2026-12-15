@@ -1138,6 +1138,7 @@ export function createFlight(world, player) {
     for (const o of grassObjs) {
       yield 'grass.obj'
       const a = o.geometry.attributes.gA.array, b = o.geometry.attributes.gB.array
+      if (!a || !b) continue   // 2026-12-15 iPad 省記憶體模式：草的頂點資料上傳顯示卡後就放掉了（array＝null），以前這裡直接丟錯、那一格的更新整個中斷
       for (let i = 0; i < a.length; i += 4) {
         const ix = Math.floor(a[i] - gx0), iz = Math.floor(a[i + 2] - gz0); if (ix < 0 || iz < 0 || ix >= NX || iz >= NZ) continue
         const t = a[i + 1] + Math.abs(b[i + 3]) - terrainHeight(a[i], a[i + 2]); if (t > top[iz * NX + ix]) top[iz * NX + ix] = t

@@ -310,19 +310,22 @@ export function buildSummit({ g, avoid = [], printsUrl }) {
     Promise.all(['models/camera/body-b3.glb', 'models/camera/lens-l4.glb'].map((u) => loadOnce(u))).then(([bd, ln]) => {
       const rig = new THREE.Group()
       rig.add(bd.scene, ln.scene)
-      // 鏡身中段（鏡頭腳的位置）那一小段的底部：遮光罩比鏡身粗，不能拿整支鏡頭的最低點
-      const bb = new THREE.Box3().setFromObject(ln.scene), lensMid = bb.min.z + (bb.max.z - bb.min.z) * 0.55
-      let under = Infinity
+      // 2026-12-15 鏡頭模型重做（tools/camera/make-camera2.py）：鏡頭自己有腳架環＋腳，在鏡身後段靠卡口那邊（以前是另外補一塊在鏡身中段）
+      // → 找整支鏡頭最低的那一片（腳底的止滑墊）當鎖在雲台上的位置；找不到（最低點不是一小片）才退回鏡身中段
+      const bb = new THREE.Box3().setFromObject(ln.scene)
+      let under = Infinity, zs = 0, zn = 0
       ln.scene.updateMatrixWorld(true)
-      ln.scene.traverse((o) => {
+      const eachVert = (fn) => ln.scene.traverse((o) => {
         if (!o.isMesh) return
         const p = o.geometry.attributes.position, v = new THREE.Vector3()
-        for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld); if (Math.abs(v.z - lensMid) < 0.03) under = Math.min(under, v.y) }
+        for (let i = 0; i < p.count; i++) fn(v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld))
       })
-      if (!isFinite(under)) under = bb.min.y
+      eachVert((v) => { if (v.y < under) under = v.y })
+      eachVert((v) => { if (v.y < under + 0.0015) { zs += v.z; zn++ } })
+      const lensMid = zn ? zs / zn : bb.min.z + (bb.max.z - bb.min.z) * 0.55
       rig.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true } })
-      const FOOT = 0.035   // 鏡頭腳座（接在鏡身底下、鎖在快拆座上）
-      const foot = new THREE.Mesh(new RoundedBoxGeometry(0.05, FOOT + 0.01, 0.11, 2, 0.008), mats.carbon); foot.position.set(0, under - FOOT / 2 + 0.004, lensMid); rig.add(foot)
+      const FOOT = 0.012   // 快拆板（夾住鏡頭腳、鎖在快拆座上）
+      const foot = new THREE.Mesh(new RoundedBoxGeometry(0.044, FOOT + 0.004, 0.08, 2, 0.004), mats.carbon); foot.position.set(0, under - FOOT / 2 + 0.002, lensMid); rig.add(foot)
       rig.position.copy(at(TU, HGT + 0.114 + FOOT - under, TV)).addScaledVector(fwd, -lensMid)   // 鏡頭腳正好在雲台正上方
       rig.rotation.y = C.yaw
       rig.rotateX(0.04)                                                                              // 微微往上，對著窗外的山
