@@ -411,7 +411,7 @@ function tick(dt, t) {
   cam.state.vfReady = vm.st.raise > 0.85
   world.tick(t, dt)
   store.tick(t, dt, camera, { play: !menuCam, look: !panelOpen() && player.controls.isLocked && !cam.state.raised })
-  store.probe(renderer, hour, dt)   // 12-07 地板反射探針（載入後一次、換時段再拍）
+  store.probe(renderer, hour, dt, camera)   // 12-07 地板反射探針（載入後一次、換時段再拍）
   world.setBloom?.(inStoreXZ(camera.position.x, camera.position.z, 0.5))   // 12-07 店裡燈條光暈（只在店裡）
   {   // 12-08 晚上在店裡：手和相機補光（店裡是燈光充足的地方；外面晚上照樣暗）
     const hh = ((hour % 24) + 24) % 24, night = hh >= 19 || hh < 5 ? 1 : hh >= 18 ? hh - 18 : hh < 6 ? 6 - hh : 0

@@ -6,6 +6,7 @@
 //   解析度＝renderer 的 pixelRatio；陰影＝太陽陰影貼圖大小；倒影＝水面倒影的解析度／幾格更新一次；路燈＝晚上同時亮幾盞真的點光源
 import { PHONE, TABLET, CRASHES } from '../world.js'
 import { lodSetScale } from '../lod.js'
+import { inStoreXZ } from '../layout.js'
 import { t as tr } from '../i18n.js'
 
 const KEY = 'birdpark.settings'
@@ -129,7 +130,11 @@ export function createSettings({ world, player }) {
     // 自己量真實的每格時間（主迴圈的 dt 上限 0.05 秒，20 FPS 以下會被算成比實際快）；now 可以傳進來做測試
     a.tick = (_, now = performance.now()) => {
       const dt = a.last ? (now - a.last) / 1000 : 0; a.last = now
-      clock += dt; a.t += dt
+      // 2026-12-16 使用者：iPad「出公園很卡」——開場站在相機行裡（窗外是一張全景圖，很輕），8 秒快速測試在店裡跑完、把畫質升上去，
+      // 一走出門真的公園要畫，再一級一級降下來（每 4 秒一級，每次重設解析度還要卡 110～130 ms）。
+      // → 在店裡不升級、快速測試的 8 秒也不計時：到了園區才開始量。店裡如果本來就慢，照樣可以降
+      const inShop = inStoreXZ(player.state?.x ?? 1e9, player.state?.z ?? 1e9, 0.5)
+      clock += dt; if (!inShop) a.t += dt
       if (document.hidden || dt > 0.25 || dt <= 0) return
       a.win += dt; a.frames++
       const span = a.t < 8 ? 1.5 : 4
@@ -140,7 +145,8 @@ export function createSettings({ world, player }) {
         if (a.tried && clock - a.tried.at < 15) a.lock[a.tried.from - 1] = clock + 60   // 剛升上來就撐不住：這一級 60 秒內不再試
         a.tried = null
         set(a.level + (a.t < 8 && fps < target * 0.5 ? 2 : 1))
-      } else if (fps > target * 0.97 && a.level > 0) {
+      } else if (inShop) a.good = 0
+      else if (fps > target * 0.97 && a.level > 0) {
         a.good += span
         if ((a.t < 8 || a.good >= 12) && a.lock[a.level - 1] < clock) set(a.level - 1)
       } else a.good = 0

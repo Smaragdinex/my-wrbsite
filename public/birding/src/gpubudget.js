@@ -87,17 +87,20 @@ export function createGpuBudget(renderer, { budgetMB = 400, minAgeMs = 4000, onM
   const progEpoch = () => { for (const p of renderer.info.programs ?? []) p.__seen = -1e12 }
 
   // 每格呼叫（畫之前）；大約每秒檢查一次
-  let lastSweep = 0
+  // 2026-12-16 以前超過預算時同一格一次卸 280 多個、卡 90 ms → 每格最多卸 PER_FRAME 個，接下來幾格繼續卸到目標為止
+  const PER_FRAME = 24
+  let lastSweep = 0, draining = false
   function update() {
     now = performance.now()
     if (now - matScanAt > 10000) { matScanAt = now; matGen++ }      // 材質換了貼圖：每 10 秒重掃一次
-    if (!st.on || now - lastSweep < 1000) return
+    if (!st.on || (!draining && now - lastSweep < 1000)) return
     lastSweep = now
     const budget = st.budgetMB * 1e6
     // 12-15 網頁那份已經丟掉的貼圖（__freed）卸不了：不算進預算，不然這種貼圖越來越多（每隻鳥 3 MB）之後，預算全被它們佔走，模型變成每秒都在卸了又送
     let pinned = 0; for (const [x, e] of texs) if (x.image?.__freed || keepTex?.(x)) pinned += e.bytes
     st.pinnedMB = pinned / 1e6
-    if (st.total - pinned <= budget) return
+    if (st.total - pinned <= (draining ? budget * 0.88 : budget)) { draining = false; return }
+    draining = false; let n = 0
     const old = []
     for (const [x, e] of geos) if (now - e.seen > minAgeMs) old.push([x, e, 0])
     for (const [x, e] of texs) if (now - e.seen > minAgeMs) old.push([x, e, 1])
@@ -105,10 +108,11 @@ export function createGpuBudget(renderer, { budgetMB = 400, minAgeMs = 4000, onM
     const goal = budget * 0.88 + pinned                               // 一次多卸一點，不要每秒都在卸
     for (const [x, e, isTex] of old) {
       if (st.total <= goal) break
+      if (n >= PER_FRAME) { draining = true; break }
       if (!isTex && geoBytes(x) < 0) { st.total -= e.bytes; geos.delete(x); continue }   // 資料後來被丟掉了：不能卸，也不再追蹤
       if (isTex && (x.image?.__freed || keepTex?.(x))) continue                          // 還在顯示卡裡、只是不能卸：照樣算在總量裡
       if (isTex && texBytes(x) < 0) { st.total -= e.bytes; texs.delete(x); continue }
-      st.out++; st.outMB += e.bytes / 1e6
+      st.out++; n++; st.outMB += e.bytes / 1e6
       x.dispose()                                                     // dispose 事件裡會扣掉、移出清單
     }
   }

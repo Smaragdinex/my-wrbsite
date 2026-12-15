@@ -1825,8 +1825,31 @@ ${NIGHT_FIX(LNK, SKY, +(new URLSearchParams(location.search).get('sofad') ?? 1.2
     }
     const crt = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType }), cc = new THREE.CubeCamera(0.05, 80, crt); cc.position.copy(PP)
     let pm = null, pmrem = null, lastH = null, wait = 1.0
-    probeOut = (renderer, hour, dt) => {
+    // 2026-12-16 走路頓挫（tools/memwalk/newprogs.js 量的）：①這個探針每過半小時（遊戲時間）就重拍六面＋重算一次，人在園區另一頭也照拍，一次卡 80～130 ms
+    //   → 人離店 45 m 外不拍，走回來才補拍。②第一次拍的時候老闆的模型還沒載好，她的材質要等「下一次重拍」才換上店內環境光，
+    //   那一刻 11 個材質的著色器一起重編（人已經走到草地，卡 250 ms）→ 改成每秒看一次，模型一到就換、並且先在背景編好。?probefar=1 還原舊行為。
+    const PROBE_FAR = new URLSearchParams(location.search).get('probefar') === '1'
+    let ienvT = 0
+    const applyIenv = (renderer, cam) => {
+      if (!(IENV > 0) || !pm) return
+      let fresh = 0
+      keeper.model.traverse((o) => { if (!o.isMesh) return; for (const m of [o.material].flat()) { const f = m.envMap !== pm.texture && !m.userData.ienv; m.envMap = pm.texture; m.envMapIntensity = IENV; if (f) {
+        fresh++
+        m.userData.ienv = true; const ob = m.onBeforeCompile, k0 = m.customProgramCacheKey
+        m.onBeforeCompile = (sh, r) => {
+          ob?.call(m, sh, r)
+          sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', `#if defined( RE_IndirectSpecular )\nradiance *= ${ISPEC.toFixed(3)};\n#endif\n#include <lights_fragment_end>`)
+          // 12-08 使用者「腿還是太暗，可以跟臉一樣亮嗎」：臉有跟著她的補光燈、腿沒有 → 胸口以下的間接光加亮（世界高度 1.35 m 以上不變、0.95 m 以下全加）
+          sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vIY;').replace('#include <skinning_vertex>', '#include <skinning_vertex>\nvIY = ( modelMatrix * vec4( transformed, 1.0 ) ).y;')
+          sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vIY;').replace('#include <aomap_fragment>', `reflectedLight.indirectDiffuse *= 1.0 + ${(/Skin/.test(m.name) ? LEGB : 0).toFixed(3)} * ( 1.0 - smoothstep( 0.95, 1.35, vIY ) );\n#include <aomap_fragment>`)   // 只加皮膚（量過：2.2 倍時小腿≈臉的亮度；短褲、鞋子不加，不然泛白）
+        }   // 探針只拿來當漫射：鏡面反射壓低，不然牛仔褲會反成銀灰色
+        m.customProgramCacheKey = () => (k0 ? k0() : '') + '-ienv'; m.needsUpdate = true } } })
+      if (fresh && cam && !PROBE_FAR) { try { renderer.compileAsync?.(keeper.model, cam, g.parent ?? g)?.catch?.(() => {}) } catch {} }   // 新換上的先在背景編，不等第一次畫到
+    }
+    probeOut = (renderer, hour, dt, cam) => {
       if (wait > 0) { wait -= dt; return }   // 等植物、遠景載完
+      if (!PROBE_FAR && (ienvT += dt) > 1) { ienvT = 0; applyIenv(renderer, cam) }
+      if (!PROBE_FAR && lastH != null && cam && Math.hypot(cam.position.x + 82, cam.position.z) > 45) return
       if (lastH != null && Math.min(Math.abs(hour - lastH), 24 - Math.abs(hour - lastH)) < 0.5) return
       if (lastH == null) install()
       lastH = hour
@@ -1839,16 +1862,7 @@ ${NIGHT_FIX(LNK, SKY, +(new URLSearchParams(location.search).get('sofad') ?? 1.2
       const first = !fm.envMap; fm.envMap = pm.texture; if (first) fm.needsUpdate = true
       // 12-07 使用者：「Irene 腿不應該有黑色，他在室內」→ 她原本吃的是室外天空的環境光（晚上幾乎全黑，臉只有跟著她的小聚光燈），
       //   改用同一張店內探針當她的環境光：被店裡的燈照亮，白天晚上都一樣。?ienv= 調強度、?ienv=0 看原本
-      if (IENV > 0) keeper.model.traverse((o) => { if (!o.isMesh) return; for (const m of [o.material].flat()) { const f = m.envMap !== pm.texture && !m.userData.ienv; m.envMap = pm.texture; m.envMapIntensity = IENV; if (f) {
-        m.userData.ienv = true; const ob = m.onBeforeCompile, k0 = m.customProgramCacheKey
-        m.onBeforeCompile = (sh, r) => {
-          ob?.call(m, sh, r)
-          sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', `#if defined( RE_IndirectSpecular )\nradiance *= ${ISPEC.toFixed(3)};\n#endif\n#include <lights_fragment_end>`)
-          // 12-08 使用者「腿還是太暗，可以跟臉一樣亮嗎」：臉有跟著她的補光燈、腿沒有 → 胸口以下的間接光加亮（世界高度 1.35 m 以上不變、0.95 m 以下全加）
-          sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vIY;').replace('#include <skinning_vertex>', '#include <skinning_vertex>\nvIY = ( modelMatrix * vec4( transformed, 1.0 ) ).y;')
-          sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vIY;').replace('#include <aomap_fragment>', `reflectedLight.indirectDiffuse *= 1.0 + ${(/Skin/.test(m.name) ? LEGB : 0).toFixed(3)} * ( 1.0 - smoothstep( 0.95, 1.35, vIY ) );\n#include <aomap_fragment>`)   // 只加皮膚（量過：2.2 倍時小腿≈臉的亮度；短褲、鞋子不加，不然泛白）
-        }   // 探針只拿來當漫射：鏡面反射壓低，不然牛仔褲會反成銀灰色
-        m.customProgramCacheKey = () => (k0 ? k0() : '') + '-ienv'; m.needsUpdate = true } } })
+      applyIenv(renderer, cam)
     }
   }
   const _pw = V(0, 0, 0)
@@ -2161,5 +2175,5 @@ ${NIGHT_FIX(LNK, SKY, +(new URLSearchParams(location.search).get('sofad') ?? 1.2
     if (on !== detailOn) { detailOn = on; for (const c of detail) c.visible = on }
     return tick0(t, dt, cam, opt)
   }
-  return { group: g, focus, tick: tickD, refresh, items, checkout: keeper.checkout, keeper, gearModel, probe: (r, h, dt) => probeOut?.(r, h, dt) }
+  return { group: g, focus, tick: tickD, refresh, items, checkout: keeper.checkout, keeper, gearModel, probe: (r, h, dt, cam) => probeOut?.(r, h, dt, cam) }
 }
