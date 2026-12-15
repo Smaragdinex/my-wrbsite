@@ -202,8 +202,21 @@ export function coniferMidGeo(kind) {
   const K = CONIFER_KIT?.[kind], t = K ? thinCards(K, 2, 1.4) : null; return t ? shadeConifer(t.toNonIndexed(), kind === 'fir') : null
 }
 export function coniferLoGeo(kind) { const K = CONIFER_KIT?.[kind + '_lo']; return K ? shadeConifer(K.clone().toNonIndexed(), kind === 'fir') : null }
+// 兩個三角形一片的針葉：每 keep 片留一片，以自己的中心放大 grow 倍
+export function halfCards(src, keep, grow) {
+  const at = src.attributes, n = Math.floor(at.position.count / 6), m = Math.ceil(n / keep), out = new THREE.BufferGeometry()
+  for (const [k, a] of Object.entries(at)) { const w = a.itemSize, arr = new a.array.constructor(m * 6 * w); for (let c = 0; c < m; c++) arr.set(a.array.subarray(c * keep * 6 * w, (c * keep + 1) * 6 * w), c * 6 * w); out.setAttribute(k, new THREE.BufferAttribute(arr, w, a.normalized)) }
+  const p = out.attributes.position.array
+  for (let c = 0; c < m; c++) for (let e = 0; e < 3; e++) { let q = 0; for (let v = 0; v < 6; v++) q += p[(c * 6 + v) * 3 + e] / 6; for (let v = 0; v < 6; v++) { const i = (c * 6 + v) * 3 + e; p[i] = q + (p[i] - q) * grow } }
+  out.computeBoundingSphere(); return out
+}
 export function coniferGeo(kind, tiersN) {
-  if (CONIFER_KIT) { const K = CONIFER_KIT[(tiersN != null && tiersN <= 10) ? kind + '_lo' : kind]; if (K) return shadeConifer(K.clone().toNonIndexed(), kind === 'fir') }
+  if (CONIFER_KIT) { const K = CONIFER_KIT[(tiersN != null && tiersN <= 10) ? kind + '_lo' : kind]; if (K) {
+    const g = shadeConifer(K.clone().toNonIndexed(), kind === 'fir'), lite = tiersN != null && tiersN <= 10
+    // 2026-12-16 FPS：沒有另外給遠處版本的針葉（優勝美地松樹的枝葉團、圓柏、樹頭上的小樹）以前多遠都畫完整的 → 交給 lod.js 自動補：完整的 40 m 外換輕量版；輕量版 70 m 外留一半的針葉片、放大 1.3 倍
+    g.userData.lodLow = { d: lite ? 70 : 40, make: () => lite ? halfCards(g, 2, 1.3) : coniferLoGeo(kind) }
+    return g
+  } }
   const fir = kind === 'fir', R = fir ? 0.19 : 0.29, tiers = tiersN ?? (fir ? 22 : 17), rnd = mulberry32(fir ? 3 : 5)
   const cards = []
   for (let i = 0; i < tiers; i++) {

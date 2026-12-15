@@ -8,6 +8,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { ALP_SPURS, alpineHeight, alpineTrailDist, alpineStreamDist, domeRho, domeY, addCollider, addRailSeg, YOSE, CAMP, EAST } from './layout.js'
 import { mulberry32, fbm2 } from './noise.js'
 import { coniferGeo, needleMaterial } from './alpine.js'
+import { lodGrassCells } from './lod.js'
 import { barkMaterial } from './bark.js'
 import { parts, scatter } from './plants.js'
 import { bladeMesh } from './flora.js'
@@ -1904,7 +1905,7 @@ export function buildYosemite(scene, { lib } = {}) {
       A.push(x, alpineHeight(x, z) - 0.02, z, rnd() * TAU)
       B.push(c.r, c.g, c.b, (0.12 + rnd() * 0.2 + Math.max(0, n - 0.4) * 0.4) * (e < 1.15 ? 1.4 : 1))   // 水邊的草長一點
     }
-    if (A.length) { const gm = bladeMesh(A, B, { width: [0.006, 0.008], sun: sunV }); gm.frustumCulled = false; g.add(gm) }
+    if (A.length) lodGrassCells(A, B, g, (a, b) => bladeMesh(a, b, { width: [0.006, 0.008], sun: sunV }))   // 2026-12-16 以前 4 萬株一整片、站在花園也全畫
     if (lib) {
       const ferns = ['fern_sa', 'fern_sb', 'fern2_b', 'fern2_c', 'fern_a'].filter((n) => lib[n]), rocks = ['mrock_2', 'mrock_5', 'mrock_8', 'mrock_10', 'mrock_11'].filter((n) => lib[n])
       const fl = {}, rl = {}

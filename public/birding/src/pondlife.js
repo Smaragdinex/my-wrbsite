@@ -5,7 +5,7 @@
 import * as THREE from 'three'
 import { ALP_POND, alpineHeight } from './layout.js'
 import { mulberry32 } from './noise.js'
-import { parts } from './plants.js'
+import { parts, lowGeo } from './plants.js'
 
 const TAU = Math.PI * 2, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
 const W = ALP_POND.water
@@ -175,16 +175,19 @@ export function buildPondLife(scene, { lib } = {}) {
       m2.customProgramCacheKey = () => 'koiSwim'
       m2.transparent = true; m2.depthWrite = true   // 放進透明物件那一批，才排得到水面（renderOrder 2）後面畫
       const im = new THREE.InstancedMesh(geo, m2, fish.length)
-      im.geometry = geo.clone(); im.geometry.setAttribute('aPhase', phase)
+      im.geometry = ((/[?&]koifar=1/.test(globalThis.location?.search ?? '') ? null : lowGeo(geo, { ratio: 0.25, err: 0.02, border: false })) ?? geo).clone(); im.geometry.setAttribute('aPhase', phase)
       fish.forEach((f, i) => im.setColorAt(i, new THREE.Color(...f.tint)))
       im.castShadow = false; im.receiveShadow = true; im.frustumCulled = false; im.renderOrder = 3
       g.add(im); fishMeshes.push(im)
     }
   }
   const fv = V(), fq = new THREE.Quaternion(), fs = V(), up = V(0, 1, 0)
-  function tick(t, dt) {
+  // 2026-12-16 FPS：著色器裡魚離鏡頭 26 m 外就全透明，以前照樣每格送 26 條 × 1.2 萬面 → 湖岸離鏡頭超過 26 m 就不畫（畫面一樣）
+  const NEAR = R + 27, FAROFF = !(typeof location !== 'undefined' && /[?&]koifar=1/.test(location.search))
+  function tick(t, dt, cam) {
     uTime.value = t
     if (!fishMeshes.length) return
+    if (cam) { const on = !FAROFF || Math.hypot(cam.position.x - ALP_POND.x, cam.position.z - ALP_POND.z) < NEAR; for (const im of fishMeshes) im.visible = on }
     dt = Math.min(dt, 0.1)
     fish.forEach((f, i) => {
       // 漫遊：每隔幾秒換一個轉向；快到淺水或岸邊就轉回湖心

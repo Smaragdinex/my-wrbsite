@@ -19,6 +19,29 @@ export const lodStats = { instances: 0, drawn: 0, grass: 0, grassDrawn: 0 }
 export const lodQuality = { scale: 1, plantMin: 0.8 }   // plantMin：矮植物、草的距離最多縮到幾成（最低畫質 0.55）
 export const lodSetScale = (k, pm = 0.8) => { if (Math.abs(lodQuality.scale - k) > 1e-3 || lodQuality.plantMin !== pm) { lodQuality.scale = k; lodQuality.plantMin = pm; last.fov = 0 } }
 
+// 2026-12-16 FPS：針葉樹冠、卡片樹葉是「沒有索引」的幾何，一個三角形要算 3 次頂點（一片針葉 6 次，其實只有 4 個點）。
+// 平板的顯示卡主要就卡在這裡 → 登記時把「所有屬性都一樣」的點併起來加索引：畫出來一模一樣，頂點少三分之一以上。?weld=0 關掉（對照用）
+const WELD = !(typeof location !== 'undefined' && /[?&]weld=0/.test(location.search)), welded = new WeakMap()
+function weldExact(m) {
+  const g = m.geometry; if (!WELD || g.index || g.isInstancedBufferGeometry || m.geometry.groups.length) return
+  if (!welded.has(g)) {
+    let out = null; const at = Object.entries(g.attributes), n = g.attributes.position?.count ?? 0
+    if (n >= 300 && n < 2e5 && !Object.keys(g.morphAttributes).length && at.every(([, a]) => a.array && !a.isInterleavedBufferAttribute && !a.isInstancedBufferAttribute)) {
+      const seen = new Map(), idx = new Uint32Array(n), keep = []
+      for (let i = 0; i < n; i++) { let k = ''; for (const [, a] of at) for (let e = 0; e < a.itemSize; e++) k += a.array[i * a.itemSize + e] + ','; let j = seen.get(k); if (j === undefined) { j = keep.length; seen.set(k, j); keep.push(i) } idx[i] = j }
+      if (keep.length < n * 0.85) {
+        out = new THREE.BufferGeometry(); out.name = g.name; Object.assign(out.userData, g.userData)
+        for (const [k, a] of at) { const sz = a.itemSize, arr = new a.array.constructor(keep.length * sz); keep.forEach((i, u) => { for (let e = 0; e < sz; e++) arr[u * sz + e] = a.array[i * sz + e] }); out.setAttribute(k, new THREE.BufferAttribute(arr, sz, a.normalized)) }
+        out.setIndex(new THREE.BufferAttribute(keep.length < 65536 ? new Uint16Array(idx) : idx, 1))
+        if (!g.boundingSphere) g.computeBoundingSphere(); out.boundingSphere = g.boundingSphere.clone(); out.boundingBox = g.boundingBox?.clone() ?? null
+        lodStats.weld = (lodStats.weld ?? 0) + n - keep.length
+      }
+    }
+    welded.set(g, out)
+  }
+  const w = welded.get(g); if (w) m.geometry = w
+}
+
 // meshes：共用同一份擺放清單的 InstancedMesh（一種植物的各個材質）；h：這種植物大概多高（公尺）
 // lows：（可選）跟 meshes 一一對應的低面數版本（plants.js 的 lowGeo），沒有的放 null；遠處的株改畫低面數版本
 // far2：[[第三級的 mesh（每個 meshes 一個，可 null）], 距離]——再遠一級更省的版本（2026-11-17 紅杉屏障的枝葉團）
@@ -26,6 +49,7 @@ export function lodRegister(meshes, h, lows = [], { solid = false, auto = false,
   const keep = meshes.map((m, i) => m?.isInstancedMesh && m.count > 0 ? i : -1).filter((i) => i >= 0)
   meshes = keep.map((i) => meshes[i]); lows = keep.map((i) => lows[i] ?? null)
   // 2026-11-14 FPS：自己建的 InstancedMesh（石頭一顆 2.6 萬面、岩廊牆、樹）以前沒有低面數版本，多遠都畫原本的 → 這裡自動用 meshoptimizer 減面補一份（plants.js lowGeo）
+  for (const m of meshes) weldExact(m)
   lows = lows.map((lo, i) => lo ?? autoLow(meshes[i]))
   if (!meshes.length) return
   const m0 = meshes[0], n = m0.count
@@ -47,11 +71,12 @@ export function lodRegister(meshes, h, lows = [], { solid = false, auto = false,
   const cols = meshes.map((m) => m.instanceColor ? m.instanceColor.array.slice(0, n * 3) : null)
   // 矮的（蕨類、地被）14～40 公尺開始變稀、更遠就不畫；4 公尺以上的樹只做視野外不畫
   // 2026-11-13 使用者「草可以遠一點都先畫嗎，不然靠近才出現很怪」：矮植物 14 m 開始變稀、32 m 不畫 → 30 m 開始變稀、80 m 才全部不畫
+  for (const m of [...meshes, ...lows, ...(far2?.[0] || [])]) if (m) weldExact(m)
   const d0 = Math.max(30, h * 30), d1 = h >= 4 || solid ? Infinity : Math.max(80, h * 90)
   if (!solid || auto) for (const m of [...meshes, ...lows, ...(far2?.[0] || [])]) if (m?.castShadow) m.userData.lodManaged = true   // auto：自動登記的（石頭、岩廊牆）影子也交給替身，轉頭時畫面外的影子不會不見   // 陰影由 lodShadowProxies 的替身負責（shadowcache.js）
   // 換成低面數的距離：一公尺的蕨類 10 公尺外、越高的越遠才換（長焦時照變焦倍率拉遠）
   // 2026-11-12 使用者：遠景的樹看起來是板狀的低模——「應該像人眼一樣：圓的、看不清楚，但不是低模」→ 4 m 以上的樹換低面數版本的距離拉遠一倍多（20 m 的樹 200 m → 440 m）
-  const dL = dLo ?? (h >= 4 ? h * 12 : Math.max(10, h * 10))   // dLo：自己指定（巨木 h 40 → 480 m 等於永遠不換）   // 4 m 以上：120～150 m 外換輕量版（冷杉的輕量版也是立體樹冠，不是板）
+  const dL = dLo ?? Math.max(lows.some((l) => l?.geometry.userData.soft) ? 24 : 0, ...lows.map((l) => l?.geometry.userData.dL ?? 0), h >= 4 ? h * 12 : Math.max(10, h * 10))   // dLo：自己指定（巨木 h 40 → 480 m 等於永遠不換）   // 4 m 以上：120～150 m 外換輕量版（冷杉的輕量版也是立體樹冠，不是板）
   const S0 = { far2: far2 ? { m: keep.map((i) => far2[0][i] ?? null), d: far2[1] } : null, meshes, lows, n, base, cols, pos, rad, hash, d0, d1, dL, vis: new Uint32Array(n), far: new Uint8Array(n), scl: new Float32Array(n), proxies: null, auto }
   sets.push(S0)
   // 2026-11-12 遠景替身（ChatGPT：3A 遊戲的遠景不是整片烘成一張圖，是遠處的樹換成「多角度替身貼片」）：
@@ -202,11 +227,15 @@ let lowGen = null
 export const lodSetLowGen = (f) => { lowGen = f }
 let shGen = null
 export const lodSetShadowGen = (f) => { shGen = f }
+const AUTOCON = !(typeof location !== 'undefined' && /[?&]autocon=0/.test(location.search))
 function autoLow(m) {
   if (!lowGen || !m.parent || m.userData.noAutoLow) return null
   const g = m.geometry, per = (g.index ? g.index.count : 0) / 3
-  if (per < 1200) return null
-  const lg = lowGen(g); if (!lg) return null
+  const own = AUTOCON ? g.userData.lodLow : null   // 針葉樹自己帶遠處版本的做法（alpine.js coniferGeo）
+  if (per < 1200 && !own) return null
+  let lg = null
+  if (own) { lg = own.geo ??= own.make(); if (lg) lg.userData.dL = own.d } else lg = lowGen(g)
+  if (!lg) return null
   const lo = new THREE.InstancedMesh(lg, m.material, m.count)
   lo.instanceMatrix.array.set(m.instanceMatrix.array.subarray(0, m.count * 16))
   if (m.instanceColor) lo.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(m.instanceColor.array), 3)
@@ -220,6 +249,13 @@ function autoLow(m) {
 
 // 草葉一塊：mesh（InstancedBufferGeometry，草已經打亂順序）、中心、半徑
 // fall：[全密到幾公尺, 到幾公尺剩四成, 幾公尺外不畫]（沒給就用預設 55／150／220）
+// 一整片草（A、B 是每株 4 個數）切成 cell 公尺一格、各自登記：視野外的格不畫、越遠越稀。make(a, b) 回傳那一格的 mesh（flora.js bladeMesh）
+export function lodGrassCells(A, B, parent, make, cell = 20) {
+  if (typeof location !== 'undefined' && /[?&]grasscells=0/.test(location.search)) { const m = make(A, B); m.frustumCulled = false; parent.add(m); return }   // 對照用
+  const C = new Map()
+  for (let i = 0; i < A.length; i += 4) { const k = Math.floor(A[i] / cell) + ',' + Math.floor(A[i + 2] / cell); let c = C.get(k); if (!c) C.set(k, c = { a: [], b: [], lo: [1e9, 1e9, 1e9], hi: [-1e9, -1e9, -1e9] }); for (let e = 0; e < 4; e++) { c.a.push(A[i + e]); c.b.push(B[i + e]) } for (let e = 0; e < 3; e++) { c.lo[e] = Math.min(c.lo[e], A[i + e]); c.hi[e] = Math.max(c.hi[e], A[i + e]) } }
+  for (const c of C.values()) { const m = make(c.a, c.b), lo = new THREE.Vector3(...c.lo), hi = new THREE.Vector3(...c.hi); m.frustumCulled = false; parent.add(m); lodRegisterGrass(m, lo.clone().add(hi).multiplyScalar(0.5), lo.distanceTo(hi) / 2 + 1) }
+}
 export function lodRegisterGrass(mesh, center, r, fall = null) {
   grass.push({ mesh, c: center.clone(), r, n: mesh.geometry.instanceCount, mask0: mesh.layers.mask, fall })
   lodStats.grass += mesh.geometry.instanceCount

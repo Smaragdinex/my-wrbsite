@@ -55,6 +55,41 @@ function cardLow(geo, P, idx, keep = 4, grow = 1.9) {
   out.boundingSphere = geo.boundingSphere.clone(); out.boundingSphere.radius *= 1.1; out.boundingBox = geo.boundingBox?.clone() ?? null
   return out
 }
+// 2026-12-16 FPS：石頭（一顆 2.7 萬面）、大蕨類（一株 4,320 面）上面那招減不動——同一個位置的點被法線、貼圖接縫拆成好幾份，每條邊都像破口 →
+// 以前多遠都畫完整模型。這裡先照「位置＋貼圖座標」把點併回來（法線取平均）再減；不透明的不用鎖邊，去背的葉片先試鎖邊。
+// 換上的距離由 lod.js 拉遠一點（userData.soft）。?weldlow=0 關掉（對照用）
+const WELDLOW = !(typeof location !== 'undefined' && /[?&]weldlow=0/.test(location.search))
+function weldLow(geo, P, idx) {
+  const uv = geo.attributes.uv, nrm = geo.attributes.normal
+  if (Object.values(geo.attributes).some((a) => a.isInterleavedBufferAttribute)) return null
+  const nv = P.length / 3, map = new Uint32Array(nv), first = [], seen = new Map(), N = []
+  if (!geo.boundingSphere) geo.computeBoundingSphere()
+  const q = 2e4 / Math.max(1e-6, geo.boundingSphere.radius)
+  for (let i = 0; i < nv; i++) {
+    const k = Math.round(P[i * 3] * q) + ',' + Math.round(P[i * 3 + 1] * q) + ',' + Math.round(P[i * 3 + 2] * q) + (uv ? ',' + Math.round(uv.getX(i) * 4096) + ',' + Math.round(uv.getY(i) * 4096) : '')
+    let j = seen.get(k); if (j === undefined) { j = first.length; seen.set(k, j); first.push(i); N.push(0, 0, 0) }
+    map[i] = j; if (nrm) { N[j * 3] += nrm.getX(i); N[j * 3 + 1] += nrm.getY(i); N[j * 3 + 2] += nrm.getZ(i) }
+  }
+  const W = new Float32Array(first.length * 3); first.forEach((i, j) => { W[j * 3] = P[i * 3]; W[j * 3 + 1] = P[i * 3 + 1]; W[j * 3 + 2] = P[i * 3 + 2] })
+  const I = []; for (let t = 0; t < idx.length; t += 3) { const a = map[idx[t]], b = map[idx[t + 1]], c = map[idx[t + 2]]; if (a !== b && b !== c && a !== c) I.push(a, b, c) }
+  const src = new Uint32Array(I), big = idx.length / 3 > 10000, target = Math.floor(idx.length * (big ? 0.12 : 0.3) / 3) * 3
+  let res = simp.simplify(src, W, 3, target, LOW_ERR, ['LockBorder'])[0]
+  if (res.length > idx.length * 0.5) res = simp.simplify(src, W, 3, target, LOW_ERR, [])[0]
+  if (res.length > idx.length * 0.7) return null
+  // 只留用到的點
+  const use = new Int32Array(first.length).fill(-1), keep = [], ix = new Uint32Array(res.length)
+  for (let i = 0; i < res.length; i++) { let u = use[res[i]]; if (u < 0) { u = use[res[i]] = keep.length; keep.push(res[i]) } ix[i] = u }
+  const out = new THREE.BufferGeometry()
+  for (const [k, a] of Object.entries(geo.attributes)) {
+    const sz = a.itemSize, arr = new a.array.constructor(keep.length * sz)
+    keep.forEach((j, u) => { for (let e = 0; e < sz; e++) arr[u * sz + e] = a.array[first[j] * sz + e] })
+    out.setAttribute(k, new THREE.BufferAttribute(arr, sz, a.normalized))
+  }
+  if (nrm) { const no = new Float32Array(keep.length * 3); keep.forEach((j, u) => { const l = Math.hypot(N[j * 3], N[j * 3 + 1], N[j * 3 + 2]); for (let e = 0; e < 3; e++) no[u * 3 + e] = l > 1e-4 ? N[j * 3 + e] / l : nrm.array[first[j] * 3 + e] * (nrm.normalized ? 1 / 127 : 1) }); out.setAttribute('normal', new THREE.BufferAttribute(no, 3)) }
+  out.setIndex(new THREE.BufferAttribute(ix, 1)); out.userData.soft = true
+  out.boundingSphere = geo.boundingSphere.clone(); out.boundingBox = geo.boundingBox?.clone() ?? null
+  return out
+}
 export function lowGeo(geo, opt = null) {
   if (!opt && lowCache.has(geo)) return lowCache.get(geo)
   let out = null
@@ -72,6 +107,7 @@ export function lowGeo(geo, opt = null) {
       if (!geo.boundingSphere) geo.computeBoundingSphere()
       out.boundingSphere = geo.boundingSphere.clone(); out.boundingBox = geo.boundingBox?.clone() ?? null
     } else if (!opt && CARDLOW) out = cardLow(geo, P, idx)
+    else if (!opt && WELDLOW) out = weldLow(geo, P, idx)
   }
   if (!opt) lowCache.set(geo, out)
   return out

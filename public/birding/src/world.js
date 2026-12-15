@@ -830,7 +830,7 @@ export async function buildWorld(canvas, { onProgress, extraReserve = [], extraM
     time?.tick(t, dt)
     cloudSea.tick(t, camera, { day: dayLight.value, fog: fogIn })
     camp.tick(t, dt, { day: dayLight.value })
-    pondLife.tick(t, dt)
+    pondLife.tick(t, dt, camera)
     yose.tick(t)
     streambedTick(t)
     giants.tick(t, camera, { day: dayLight.value })

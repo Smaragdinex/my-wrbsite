@@ -10,7 +10,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { YOSE, alpineHeight, alpineStreamDist, addCollider } from './layout.js'
 import { mulberry32, fbm2 } from './noise.js'
 import { coniferGeo, needleMaterial, coniferMidGeo, coniferLoGeo, coniferKit2 } from './alpine.js'
-import { lodRegister } from './lod.js'
+import { lodRegister, lodGrassCells } from './lod.js'
 import { scatter, lowGeo } from './plants.js'
 import { bladeMesh } from './flora.js'
 import { waterNormalTex } from './textures.js'
@@ -302,7 +302,7 @@ export function buildSummit(scene, kit, lib) {
       A.push(x, groundY(x, z) - 0.02, z, rnd() * TAU)
       B.push(cc.r, cc.g, cc.b, 0.12 + rnd() * 0.22 + Math.max(0, nz - 0.5) * 0.4)
     }
-    if (A.length) { const gm = bladeMesh(A, B, { width: [0.006, 0.008] }); gm.frustumCulled = false; g.add(gm) }
+    if (A.length) lodGrassCells(A, B, g, (a, b) => bladeMesh(a, b, { width: [0.006, 0.008] }))
   }
   const place = (name, list) => { if (!list.length || !kit.geo[name]) return; const mat = name.startsWith('mrockm') ? kit.rockM : name.startsWith('moss') ? kit.mossM : kit.grassM; const im = new THREE.InstancedMesh(kit.geo[name], mat, list.length); list.forEach((t, i) => im.setMatrixAt(i, m4.compose(t.p, t.q, t.s))); im.castShadow = !name.startsWith('grass'); im.receiveShadow = true; im.computeBoundingSphere(); g.add(im) }
   const L = {}; const push = (name, item) => { if (name.startsWith('mrockm')) return; (L[name] ||= []).push(item) }   /* 2026-11-15 使用者「山頂的大顆鵝卵石、石頭都移除，至少湖外圈走得動不卡；石頭只畫一面、背面沒圖」：山頂所有大岩塊（平台、湖岸、出水溪兩岸）不放 */

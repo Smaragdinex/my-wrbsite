@@ -41,7 +41,7 @@ const riverOutD = (x, z) => { let b = 1e9; for (const r of outRivers()) b = Math
 import { fbm3, mulberry32 } from './noise.js'
 import { dayLight, duskLight, weatherU, wetify } from './structures.js'
 import { canopyGeometry, canopyBump, leafify, barkify, leafCardGeometry, leafCardMaterial } from './fju-foliage.js'
-import { coniferGeo, needleMaterial , coniferLoGeo } from './alpine.js'
+import { coniferGeo, needleMaterial, coniferLoGeo, halfCards } from './alpine.js'
 import { graniteMaterial, rockTex, grassTex, GLSL_ROCK } from './yosemite.js'
 import { lodRegister } from './lod.js'
 import * as T from './textures.js'
@@ -271,9 +271,12 @@ for (let k = 0; k < NR - 1; k++) { const a = i * NR + k, b = j * NR + k; idx.pus
           const impM = new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.95 })
           lows = [fill(crossBoards(W), impM, list, sc, (it, c) => c.setScalar(0.8 + it.c * 0.3)), null, null]
         }
+        // 2026-12-16 FPS：180 m 外（一棵在畫面上不到 50 像素高）再一級：針葉片留一半、放大 1.35 倍。?far3=0 關掉（對照用）
+        let opt = {}
+        if (loG && !loG.index && !/[?&]far3=0/.test(globalThis.location?.search ?? '')) { const fm = fill(halfCards(loG, 2, 1.35), needleM, list, sc, col); fm.count = 0; g.add(fm); opt = { far2: [[fm, null, null], 180] } }
         for (const m of [...ms, ...lows]) if (m) g.add(m)
         lows.forEach((m) => { if (m) m.count = 0 })
-        lodRegister(ms, 10, lows)
+        lodRegister(ms, 10, lows, opt)
       }
     }
     // 2026-11-15 使用者（西頭折返平台往外看）「晴天看外面風景少了很多樹林，補上、要記得效能」：
