@@ -1,0 +1,1917 @@
+[
+{
+"id": "wx_fog_why",
+"text": "Fog is just a cloud sitting on the ground. Water vapor in the air cools down, turns into tiny droplets that hang in the air, and that's fog.",
+"when": "asks what fog is, why fog forms, where fog comes from"
+},
+{
+"id": "wx_dew_point",
+"text": "The dew point is how cold the air has to get before its water vapor starts to condense. When the temperature drops to the dew point, you get fog or dew.",
+"when": "asks what the dew point is, what dew point means"
+},
+{
+"id": "wx_spread",
+"text": "Look at the temperature and the dew point on your screen. The closer the two numbers are, the damper the air. Within two or three degrees, fog forms easily.",
+"when": "asks how to read temperature and dew point on screen, how to tell if fog will form"
+},
+{
+"id": "wx_fog_morning",
+"text": "Early morning is the coldest part of the day, so the temperature is closest to the dew point. That's why fog is thickest at dawn and burns off once the sun is up.",
+"when": "asks why it is foggy in the morning, why there is always fog in the morning, when fog clears"
+},
+{
+"id": "wx_fog_clear_night",
+"text": "On a clear night with no clouds, the ground loses heat really fast, so dawn is even colder. That's why clear mornings are often foggy.",
+"when": "asks why a clear nice morning is foggy"
+},
+{
+"id": "wx_fog_mountain",
+"text": "It's colder up in the mountains, so the temperature reaches the dew point more easily. That's why high places like the redwoods get more fog than the garden.",
+"when": "asks why mountains have more fog"
+},
+{
+"id": "wx_lapse",
+"text": "The higher you go, the colder it gets, a bit over six degrees for every thousand meters you climb. So bring an extra jacket when you head uphill.",
+"when": "asks why it is colder in the mountains, altitude and temperature"
+},
+{
+"id": "wx_fog_vs_cloud",
+"text": "Fog and cloud are really the same thing. The only difference is where it is. Up in the sky it's a cloud. Down on the ground, wrapped around you, it's fog.",
+"when": "asks the difference between fog and cloud"
+},
+{
+"id": "wx_mist",
+"text": "If you can still see more than a kilometer, it's called mist. Less than a kilometer, it's fog. Simply put, fog is the thicker one.",
+"when": "asks the difference between fog and mist"
+},
+{
+"id": "wx_fog_types",
+"text": "There are several kinds of fog. When the ground cools off at night, that's radiation fog. When warm damp air drifts over cold ground or cold sea, that's advection fog.",
+"when": "asks what kinds of fog there are, types of fog"
+},
+{
+"id": "wx_upslope",
+"text": "When damp air gets pushed up a slope by the wind, it cools as it climbs and condenses into cloud partway up. That's why windward slopes are so often wrapped in mist.",
+"when": "asks why there is cloud and mist halfway up the mountain"
+},
+{
+"id": "wx_cold_pool",
+"text": "Cold air is heavy, so at night it drains down into low ground. That's why valleys and hollows are often colder at dawn than the slopes, with thicker fog.",
+"when": "asks why fog is thicker in valleys"
+},
+{
+"id": "wx_inversion",
+"text": "Normally it gets colder as you go up, but sometimes the air above is warmer than the air below. That's an inversion. It works like a lid, trapping fog and dirty air underneath.",
+"when": "asks what an inversion is, temperature inversion"
+},
+{
+"id": "wx_cloud_sea",
+"text": "A sea of clouds is just clouds seen from above. When the cloud tops are lower than where you're standing, it looks like a white ocean.",
+"when": "asks what a sea of clouds is, how a sea of clouds forms"
+},
+{
+"id": "wx_cloud_sea_when",
+"text": "To see a sea of clouds, pick a humid, calm early morning and stand higher than the cloud layer. Once the sun hits it, it breaks up or rises pretty quickly.",
+"when": "asks when you can see a sea of clouds"
+},
+{
+"id": "wx_cloud_form",
+"text": "Air gets colder as it rises. Once it cools to the dew point, the water vapor condenses into tiny droplets, and a huge crowd of them together is a cloud.",
+"when": "asks how clouds form, where clouds come from"
+},
+{
+"id": "wx_cloud_color",
+"text": "Clouds are white because the tiny droplets scatter every color of sunlight. When a cloud is really thick, light can't get through, so the bottom looks dark gray.",
+"when": "asks why clouds are white, why storm clouds are dark"
+},
+{
+"id": "wx_cloud_cumulus",
+"text": "The puffy ones that look like cotton candy are cumulus clouds, and they usually mean nice weather. If one keeps growing taller with a dark base, rain may be coming.",
+"when": "asks about cumulus clouds, puffy cotton clouds"
+},
+{
+"id": "wx_cloud_cb",
+"text": "The one that looks like a tall tower with a flat top spreading out is a cumulonimbus. It brings thunderstorms and strong wind, so find shelter when you see one coming.",
+"when": "asks about cumulonimbus, what a thunderstorm cloud looks like"
+},
+{
+"id": "wx_cloud_stratus",
+"text": "A flat gray sheet, like a blanket over the sky, is stratus. That's your typical overcast day, and sometimes it drizzles.",
+"when": "asks about stratus clouds, overcast sky clouds"
+},
+{
+"id": "wx_cloud_cirrus",
+"text": "The very high, wispy ones that look like feathers are cirrus clouds, made of ice crystals. When they show up, the weather often changes in a day or two.",
+"when": "asks about cirrus clouds, feathery wispy clouds"
+},
+{
+"id": "wx_halo",
+"text": "Sometimes there's a ring of light around the sun or the moon, called a halo. It comes from ice crystals in high cirrus clouds, and it's often a sign the weather is about to change.",
+"when": "asks about a halo, ring around the sun or moon"
+},
+{
+"id": "wx_rain_why",
+"text": "The tiny droplets in a cloud bump into each other and merge, getting bigger and bigger. When they're too heavy for the air to hold up, they fall as rain.",
+"when": "asks why it rains, how rain forms"
+},
+{
+"id": "wx_drizzle",
+"text": "Drizzle drops are tiny and fall slowly, usually from low stratus clouds. Big raindrops mostly come from tall, thick clouds.",
+"when": "asks the difference between drizzle and heavy rain"
+},
+{
+"id": "wx_afternoon_storm",
+"text": "Summer afternoons often bring thunderstorms because the ground gets baked hot, and the damp air shoots upward and grows into a thundercloud.",
+"when": "asks about afternoon thunderstorms, summer storms"
+},
+{
+"id": "wx_sun_shower",
+"text": "Rain while the sun is shining is called a sun shower. Usually the rain cloud is off to one side and the wind blows the rain over. It's the best time to spot a rainbow.",
+"when": "asks about a sun shower, raining while sunny"
+},
+{
+"id": "wx_rain_smell",
+"text": "That smell when rain first starts comes from a substance made by bacteria in the soil, knocked into the air by the raindrops.",
+"when": "asks about the smell of rain"
+},
+{
+"id": "wx_thunder_why",
+"text": "Ice and water droplets inside a thundercloud rub together and build up a lot of electric charge. When it lets go all at once, that's lightning. The air heats up and expands in an instant, and that bang is thunder.",
+"when": "asks why there is thunder, how lightning happens"
+},
+{
+"id": "wx_thunder_dist",
+"text": "When you see lightning, start counting seconds until you hear the thunder. Every three seconds is about one kilometer. The fewer you count, the closer it is.",
+"when": "asks how to tell how far away the thunder or lightning is"
+},
+{
+"id": "wx_light_sound",
+"text": "Light travels much faster than sound, so you always see the lightning first and hear the thunder after.",
+"when": "asks why you see lightning before you hear thunder"
+},
+{
+"id": "wx_thunder_safe",
+"text": "During a thunderstorm, don't stand out in the open, and don't shelter under a big tree. Indoors is the safest place.",
+"when": "asks what to do in a thunderstorm, where to hide from lightning"
+},
+{
+"id": "wx_hail",
+"text": "Hail starts as bits of ice in a thundercloud. Strong updrafts keep tossing them back up, adding layer after layer, until they're heavy enough to fall.",
+"when": "asks about hail"
+},
+{
+"id": "wx_snow",
+"text": "If a cloud is cold enough, water vapor freezes straight into ice crystals, and crystals stuck together make a snowflake. Every snowflake has six sides.",
+"when": "asks how snow forms"
+},
+{
+"id": "wx_rainbow",
+"text": "A rainbow is sunlight going into raindrops, where it bends, reflects and splits into colors. So you only see one with your back to the sun, facing the rain.",
+"when": "asks how a rainbow forms, how to see a rainbow"
+},
+{
+"id": "wx_rainbow_when",
+"text": "Rainbows show up most often right after the rain stops and the sun comes back out. The sun has to be low, so morning or late afternoon is best.",
+"when": "asks when there will be a rainbow"
+},
+{
+"id": "wx_double_rainbow",
+"text": "Sometimes there's a second, fainter bow outside the main one. That's a double rainbow, and its colors run in the opposite order.",
+"when": "asks about a double rainbow, second rainbow"
+},
+{
+"id": "wx_wind_why",
+"text": "Wind is air flowing from high pressure to low pressure. The bigger the difference between the two, the stronger the wind.",
+"when": "asks why there is wind, what causes wind"
+},
+{
+"id": "wx_sea_breeze",
+"text": "By day the land heats up faster than the sea, so wind blows in from the water. That's a sea breeze. At night it reverses and blows from land to sea, a land breeze.",
+"when": "asks about sea breeze, land breeze, wind at the coast"
+},
+{
+"id": "wx_valley_wind",
+"text": "In the mountains, the wind blows up the slopes during the day. At night the cold air sinks, so the wind turns and blows downhill.",
+"when": "asks about mountain wind, valley wind"
+},
+{
+"id": "wx_wind_chill",
+"text": "When it's windy it feels colder than the thermometer says, because the wind strips away the thin layer of warm air around your body.",
+"when": "asks why wind makes it feel colder, wind chill"
+},
+{
+"id": "wx_thermal",
+"text": "The sun heats the ground, and bubbles of warm air rise from it. Those are thermals. Hawks ride them in circles and barely have to flap.",
+"when": "asks about thermals, rising warm air, updrafts"
+},
+{
+"id": "wx_humidity",
+"text": "Humidity is how much water vapor is in the air. When it's high, your sweat doesn't dry easily, so it feels hot and sticky.",
+"when": "asks what humidity is, why it feels muggy"
+},
+{
+"id": "wx_rh100",
+"text": "One hundred percent relative humidity means the air is holding all the water vapor it can. Any more and it condenses into droplets: fog, dew or cloud.",
+"when": "asks about relative humidity, what one hundred percent humidity means"
+},
+{
+"id": "wx_dew",
+"text": "Dew forms at night when the ground and the leaves cool down. Water vapor in the air touches them and condenses right there into little beads.",
+"when": "asks what dew is, how dew forms"
+},
+{
+"id": "wx_frost",
+"text": "If it gets below freezing, the vapor doesn't turn into dew. It freezes straight into ice crystals, and that's frost.",
+"when": "asks about frost"
+},
+{
+"id": "wx_pressure",
+"text": "Where pressure is low, air rises, and you tend to get clouds and rain. Where pressure is high, air sinks, and the weather is usually fine.",
+"when": "asks about air pressure, high pressure and low pressure"
+},
+{
+"id": "wx_front",
+"text": "The boundary where cold air meets warm air is called a front. When a front passes, the weather often turns: rain, and a drop in temperature.",
+"when": "asks about a weather front, cold front"
+},
+{
+"id": "wx_typhoon",
+"text": "A typhoon is a giant low pressure system that forms over warm ocean, bringing violent wind and heavy rain. In the eye at the center, though, it's strangely calm.",
+"when": "asks about typhoons, hurricanes"
+},
+{
+"id": "wx_monsoon",
+"text": "A monsoon is a wind that changes direction with the seasons. In summer it blows from the ocean onto the land, hot and wet. In winter it blows from land to sea, cold and dry.",
+"when": "asks about the monsoon"
+},
+{
+"id": "wx_rain_shadow",
+"text": "The side of a mountain facing the wind gets lots of rain. By the time the air crosses to the far side it has dried out, so much less rain falls there.",
+"when": "asks why one side of a mountain is rainy and the other dry, rain shadow"
+},
+{
+"id": "wx_diurnal",
+"text": "The hottest time of day isn't noon. It's two or three in the afternoon, because the ground is still soaking up heat. The coldest is right around sunrise.",
+"when": "asks when the hottest and coldest time of day is"
+},
+{
+"id": "wx_clear_cold",
+"text": "Clear nights are colder than cloudy ones. With no clouds acting as a blanket, the ground's heat escapes straight up into the sky.",
+"when": "asks why clear nights are colder"
+},
+{
+"id": "wx_cloudy_warm",
+"text": "On a cloudy day, the gap between daytime and nighttime temperature is smaller. Clouds block the sun by day and hold the heat in at night.",
+"when": "asks about temperature on cloudy days, day and night temperature difference"
+},
+{
+"id": "wx_seasons",
+"text": "We have seasons because the Earth spins on a tilt. The half tilted toward the sun gets more direct light and longer days, and that's summer.",
+"when": "asks why there are four seasons"
+},
+{
+"id": "wx_sky_blue",
+"text": "The sky is blue because blue light is scattered by the air more than any other color, so it reaches your eyes from every direction.",
+"when": "asks why the sky is blue"
+},
+{
+"id": "wx_sunset_red",
+"text": "In the evening the sun is low, so its light passes through much more air. The blue gets scattered away, leaving red and orange. That's why sunsets glow red.",
+"when": "asks why the sunset or evening sky is red"
+},
+{
+"id": "wx_golden_hour",
+"text": "For about an hour after sunrise and before sunset, the light is low and warm. Photographers call it golden hour, and everything looks good in it.",
+"when": "asks about golden hour"
+},
+{
+"id": "wx_blue_hour",
+"text": "Just after the sun goes down, before it's fully dark, the sky turns a deep blue. That's called blue hour.",
+"when": "asks about blue hour, the blue sky before dark"
+},
+{
+"id": "wx_proverb",
+"text": "There's an old saying: red sky at night, sailor's delight; red sky in the morning, sailors take warning. A red sunset means clear air to the west. A red dawn often means moisture is on its way.",
+"when": "asks about red sky sayings, weather proverbs, predicting weather from the sky"
+},
+{
+"id": "wx_signs",
+"text": "A few tricks for reading the weather: if the clouds keep getting lower and thicker, and the wind picks up and feels damp, rain is probably close.",
+"when": "asks how to tell it is about to rain, how to tell rain is coming, signs of rain"
+},
+{
+"id": "wx_visibility",
+"text": "Visibility is the farthest distance you can see clearly. Fog, rain and haze all make it worse.",
+"when": "asks what visibility is"
+},
+{
+"id": "wx_haze",
+"text": "Haze isn't the same as fog. Fog is tiny water droplets. Haze is dust and pollution in the air, and it looks grayish yellow.",
+"when": "asks what haze is, smog"
+},
+{
+"id": "wx_tide_why",
+"text": "Tides are mostly caused by the moon's gravity. The sea gets pulled toward the moon, so the water rises twice and falls twice a day, more or less.",
+"when": "asks why there are tides, high tide and low tide"
+},
+{
+"id": "wx_tide_spring",
+"text": "Around the new moon and the full moon, the sun, moon and Earth line up. The tide comes in highest and goes out lowest. That's a spring tide.",
+"when": "asks about spring tides, when the tide range is biggest"
+},
+{
+"id": "wx_water_cycle",
+"text": "The sun turns water from the sea and the rivers into vapor. It rises, becomes cloud, falls as rain, and runs back to the rivers and the sea. That's the water cycle.",
+"when": "asks about the water cycle, where rain water comes from"
+},
+{
+"id": "wx_uv",
+"text": "Up in the high mountains the air is thinner, so ultraviolet light is much stronger than down low. You can burn easily even when it feels cool.",
+"when": "asks about sun in the mountains, ultraviolet, sunburn"
+},
+{
+"id": "wx_thin_air",
+"text": "The higher you go, the thinner the air and the lower the pressure. Walk fast up a high mountain and you'll be out of breath in no time.",
+"when": "asks why you get out of breath climbing, thin mountain air"
+},
+{
+"id": "wx_fog_drip",
+"text": "Redwoods are great at using fog. Fog condenses on their needles and drips down as water. In the dry season, that's how they drink.",
+"when": "asks about redwoods and fog"
+},
+{
+"id": "wx_steam_fog",
+"text": "On a cold morning the water looks like it's smoking. That's steam fog, because the water is warmer than the air. It's gone once the sun comes up.",
+"when": "asks why the water surface is steaming or smoking"
+},
+{
+"id": "wb_rain_hide",
+"text": "When it rains, a lot of small birds tuck into the bushes. Wet feathers make flying hard, and they can lose body heat fast.",
+"when": "asks where birds go when it rains"
+},
+{
+"id": "wb_rain_water",
+"text": "Waterbirds don't mind rain much. Their feathers are oiled and waterproof, so they keep feeding by the water right through it.",
+"when": "asks what birds can still be photographed in the rain"
+},
+{
+"id": "wb_after_rain",
+"text": "Right after the rain stops is a great time to look for birds. They've gone hungry for a while, so they all come out to feed, shake off and preen.",
+"when": "asks about after the rain, is it good to shoot after rain"
+},
+{
+"id": "wb_preen_oil",
+"text": "Birds have an oil gland just above the tail. They spread that oil over their feathers with their bill, and that's what keeps the water out.",
+"when": "asks why bird feathers do not get wet, waterproof feathers"
+},
+{
+"id": "wb_rain_bath",
+"text": "In light rain, some birds actually come out into the open for a shower. They shake themselves and fluff their feathers while they're at it.",
+"when": "asks whether birds like rain, do birds get rained on"
+},
+{
+"id": "wb_insects_rain",
+"text": "After rain the ground is wet, and worms and bugs come up to the surface. That's why you often see a row of birds on the lawn hunting for them.",
+"when": "asks why there are many birds on the grass after rain"
+},
+{
+"id": "wb_fog_birds",
+"text": "Birds fly less in fog and mostly stay put. If you walk slowly, you can often get closer than usual.",
+"when": "asks what birds do in fog"
+},
+{
+"id": "wb_fog_call",
+"text": "When the fog is too thick to see, use your ears. Work out where the call is coming from, then walk over slowly.",
+"when": "asks what to do when fog is too thick to find birds"
+},
+{
+"id": "wb_wind_birds",
+"text": "When it's windy, small birds shelter in bushes out of the wind. And when they perch, they usually face into the wind so their feathers don't get ruffled.",
+"when": "asks where birds are when it is windy"
+},
+{
+"id": "wb_wind_takeoff",
+"text": "Birds like to take off and land into the wind. If you know where the wind is coming from, you can guess which way a bird will fly.",
+"when": "asks which way a bird will fly, wind and flight"
+},
+{
+"id": "wb_ridge",
+"text": "Wind hitting a ridge gets pushed upward, and hawks love it. They glide along the ridge and cover a long way without a single flap.",
+"when": "asks why hawks like ridges, how they fly without flapping"
+},
+{
+"id": "wb_soar",
+"text": "Hawks like sunny middays because that's when thermals are strongest. They can circle for ages looking for prey and save a lot of energy.",
+"when": "asks when hawks come out, why hawks circle"
+},
+{
+"id": "wb_cold_fluff",
+"text": "When it's cold, birds fluff up their feathers to trap a layer of air and stay warm. That's why winter birds all look so round.",
+"when": "asks how birds keep warm in the cold, why birds look round and fat in winter"
+},
+{
+"id": "wb_cold_perch",
+"text": "On a chilly morning, birds like to sit on treetops that catch the sun to warm up. Just look on the sunny side.",
+"when": "asks where to find birds on a cold morning"
+},
+{
+"id": "wb_one_leg",
+"text": "A bird stands on one leg so it can tuck the other one into its feathers to keep it warm. It loses a lot less heat that way.",
+"when": "asks why birds stand on one leg"
+},
+{
+"id": "wb_duck_feet",
+"text": "Ducks can stand in freezing water without hurting their feet, because the blood vessels in their legs hand the heat back to the body first.",
+"when": "asks whether a duck's feet get cold"
+},
+{
+"id": "wb_hot_pant",
+"text": "Birds can't sweat. When it's hot they open their bills and pant, or hold their wings out to let the heat go.",
+"when": "asks what birds do when it is hot"
+},
+{
+"id": "wb_hot_noon",
+"text": "On a hot day, birds rest in the shade at noon and hardly move. Early morning and evening are cooler, and that's when they come out.",
+"when": "asks why there are so few birds at noon"
+},
+{
+"id": "wb_sunbathe",
+"text": "In nice weather, some birds lie flat on the ground with their wings spread out to sunbathe. It dries their feathers and drives off the little bugs on them.",
+"when": "asks why birds spread their wings to sunbathe"
+},
+{
+"id": "wb_dry_wings",
+"text": "Some waterbirds have feathers that aren't very waterproof. After diving, they stand with their wings spread to dry, and cormorants do it all the time.",
+"when": "asks why waterbirds stand with wings open"
+},
+{
+"id": "wb_dawn_chorus",
+"text": "Right at first light the birds are at their loudest. It's called the dawn chorus. The air is still, sound carries far, and they use it to claim their territory.",
+"when": "asks why birds sing so much in the morning"
+},
+{
+"id": "wb_storm_before",
+"text": "Before a storm, birds feed like crazy and then hide early. They can feel the air pressure dropping.",
+"when": "asks whether birds know the weather is changing"
+},
+{
+"id": "wb_swallow_low",
+"text": "Swallows flying low often means rain is coming. In damp air the insects can't fly high, so the swallows follow them down near the ground.",
+"when": "asks about swallows flying low, can birds forecast weather"
+},
+{
+"id": "wb_migrate_wind",
+"text": "Migrating birds wait for a tailwind before they leave. After a cold front there's often a steady north wind, and lots of birds use it to push south in one go.",
+"when": "asks what weather migrating birds wait for"
+},
+{
+"id": "wb_migrate_stop",
+"text": "When migrating birds hit thick fog or heavy rain, they land and wait it out. So after bad weather, you sometimes find birds that aren't normally here.",
+"when": "asks why rare birds show up after bad weather"
+},
+{
+"id": "wb_tide_birds",
+"text": "Shorebirds live by the tide. At low tide the mudflats are exposed and they spread out to feed. At high tide they crowd onto higher ground to rest.",
+"when": "asks about tides and shorebirds"
+},
+{
+"id": "wb_tide_shoot",
+"text": "To photograph shorebirds, go just before high tide. The water slowly pushes them toward you, so you don't have to walk up to them.",
+"when": "asks when is the best time to shoot waterbirds at the coast"
+},
+{
+"id": "wb_owl_rain",
+"text": "Owls don't like hunting in the rain. The sound of rain covers the rustle of mice, and their soft feathers aren't silent anymore once they're wet.",
+"when": "asks whether owls come out in the rain"
+},
+{
+"id": "wb_kingfisher_muddy",
+"text": "After heavy rain the water turns muddy, and kingfishers can't see the fish. They catch less, so they move to wherever the water is clearer.",
+"when": "asks about kingfishers after rain, muddy water and birds"
+},
+{
+"id": "wb_dusk_roost",
+"text": "In the evening, birds fly back in flocks to the same roost every night. Wait along their route home, and you can get a whole flock passing by.",
+"when": "asks about birds in the evening, where birds go at night"
+},
+{
+"id": "wb_season",
+"text": "Different seasons bring different birds. Winter visitors come down from the north, and summer ones come to breed. So the same spot is worth visiting all year round.",
+"when": "asks about seasons and birds, which season has the most birds"
+},
+{
+"id": "wp_cloudy_soft",
+"text": "Overcast days are actually great for bird photos. The clouds work like a giant softbox: no harsh shadows, and you get all the feather detail and color.",
+"when": "asks whether a cloudy day is good for photos"
+},
+{
+"id": "wp_noon_harsh",
+"text": "At noon the sun comes straight down from overhead. Shadows are black and hard, and the bird's eye often goes completely dark. If you can, wait until the sun is lower.",
+"when": "asks whether noon is good for photos, why the shadows are harsh"
+},
+{
+"id": "wp_sun_behind",
+"text": "The simplest rule: keep the sun behind you. The light falls on the front of the bird, the colors look their best, and you get a sparkle in the eye.",
+"when": "asks which side to stand on, front lighting"
+},
+{
+"id": "wp_backlight",
+"text": "You can shoot into the light too. With the sun behind the bird, the edges of its feathers glow gold, and a silhouette can look great.",
+"when": "asks how to shoot backlit, against the light"
+},
+{
+"id": "wp_silhouette",
+"text": "In the evening, shoot against the sky and forget about detail on the bird. Make it a black silhouette against the sunset colors, and it looks wonderful.",
+"when": "asks about silhouettes, how to shoot at sunset"
+},
+{
+"id": "wp_catchlight",
+"text": "A bird photo looks alive when there's a tiny bright spot in the eye. That's called a catchlight, and you only get it when the bird's face is turned toward the light.",
+"when": "asks about catchlight, why the bird looks dull and lifeless"
+},
+{
+"id": "wp_golden",
+"text": "Just after sunrise and just before sunset, the light is golden and comes from the side. It gives the feathers a lot of depth.",
+"when": "asks when the light is best"
+},
+{
+"id": "wp_fog_photo",
+"text": "Photos in fog are low in contrast and pale in color, but full of mood. Get closer, so there's less fog between you and the bird, and it comes out clearer.",
+"when": "asks how to shoot in fog"
+},
+{
+"id": "wp_fog_expose",
+"text": "Fog is all white, so the camera tends to make it too dark. Brighten the exposure a little so the fog comes out white, not gray.",
+"when": "asks why fog photos come out gray and dark"
+},
+{
+"id": "wp_rain_shutter",
+"text": "If you want rain to show as streaks, slow the shutter down a bit. If you want to freeze the drops in mid air, the shutter has to be very fast.",
+"when": "asks how to shoot in the rain, how to show rain streaks"
+},
+{
+"id": "wp_rain_bg",
+"text": "To photograph rain, find a dark background like forest or a cliff. Against a bright sky, the rain just disappears.",
+"when": "asks why the rain does not show in photos"
+},
+{
+"id": "wp_wet_feathers",
+"text": "After rain, birds are soaked and give themselves a hard shake. That split second with water flying everywhere is a rare shot.",
+"when": "asks what to shoot after rain"
+},
+{
+"id": "wp_storm_light",
+"text": "The light just before and after a storm is dramatic: dark clouds behind, and a shaft of sun landing on the bird. You can't plan it, you can only be there.",
+"when": "asks about light before and after a storm"
+},
+{
+"id": "wp_low_light",
+"text": "At dawn, at dusk and on cloudy days there isn't much light, so the shutter gets slow. Either open the aperture wider or raise the ISO.",
+"when": "asks what to do when there is not enough light, too dark"
+},
+{
+"id": "wp_iso",
+"text": "Raising the ISO lets you use a fast shutter in dim light, but the picture gets grainy with noise. Use just enough. Don't push it straight to the top.",
+"when": "asks what ISO is, noise and grain"
+},
+{
+"id": "wp_aperture",
+"text": "A wide aperture blurs the background so the bird stands out. A small aperture keeps more in focus, but lets in less light.",
+"when": "asks what aperture is"
+},
+{
+"id": "wp_shutter_flight",
+"text": "For birds in flight, use at least one two-thousandth of a second so the wings stay sharp. Small birds flap really fast, so go even faster.",
+"when": "asks how fast the shutter should be for birds in flight"
+},
+{
+"id": "wp_shutter_perch",
+"text": "When a bird is sitting still, one five-hundredth of a second is usually enough. Then you can lower the ISO and get a cleaner picture.",
+"when": "asks what shutter speed to use for a perched bird"
+},
+{
+"id": "wp_shake",
+"text": "The longer the lens, the more every little hand shake gets magnified. Your shutter speed should at least match the focal length: at six hundred millimeters, use one six-hundredth or faster.",
+"when": "asks about camera shake, long lens photos not sharp"
+},
+{
+"id": "wp_modes",
+"text": "The camera has auto, aperture priority, shutter priority and full manual. Start with auto. For birds in flight, shutter priority is the handiest.",
+"when": "asks about camera modes, which mode to use"
+},
+{
+"id": "wp_white_bird",
+"text": "White birds, like egrets, blow out really easily into a flat white patch. Darken the exposure a little so you keep the texture in the feathers.",
+"when": "asks how to shoot white birds, overexposed"
+},
+{
+"id": "wp_dark_bird",
+"text": "Black birds are the opposite. Add a bit of exposure, or the bird turns into a dark blob and you lose all the feather detail.",
+"when": "asks how to shoot black or dark birds"
+},
+{
+"id": "wp_heat_haze",
+"text": "On a hot day, a bird far away looks wobbly and soft, like you're shooting through hot water. That's heat rising off the ground. Getting closer is the only fix.",
+"when": "asks why distant birds are not sharp, heat haze"
+},
+{
+"id": "wp_wind_branch",
+"text": "In wind the branches keep swaying, and focus slips easily. Wait for that second or two when the wind drops, and you'll get a lot more keepers.",
+"when": "asks how to shoot when it is windy"
+},
+{
+"id": "wp_reflection",
+"text": "On a still morning the water is like a mirror, so you can get the bird and its reflection together. Once wind ripples the surface, the reflection breaks up.",
+"when": "asks how to shoot or photograph reflections, reflection in the water"
+},
+{
+"id": "wp_mist_water",
+"text": "Go for waterbirds at dawn when mist is rising off the water. They look like they're swimming through clouds. It's a dreamy shot.",
+"when": "asks about early morning by the water, misty water"
+},
+{
+"id": "wp_protect",
+"text": "Look after your camera in the rain. Drops on the lens leave soft blurry patches in the picture, so wipe it often.",
+"when": "asks what to do with the camera in the rain"
+},
+{
+"id": "wp_lens_fog",
+"text": "Walk from a cold place into a warm one and your lens fogs up, just like glasses. Let it warm up on its own. Don't keep wiping it.",
+"when": "asks about the lens fogging up"
+},
+{
+"id": "now_spread_small",
+"text": "The temperature and the dew point are almost the same now. The air is really damp, and fog could form any minute.",
+"when": "temperature dew point gap under 2 degrees, no fog yet",
+"auto": 1
+},
+{
+"id": "now_spread_big",
+"text": "The temperature and the dew point are far apart. The air is pretty dry, so no fog for now.",
+"when": "temperature dew point gap over 6 degrees",
+"auto": 1
+},
+{
+"id": "now_fog_thick",
+"text": "The fog is really thick where you are. Visibility is poor, so watch your step. You'll have to get very close to see a bird.",
+"when": "very low visibility at the player",
+"auto": 1
+},
+{
+"id": "now_fog_light",
+"text": "There's a little fog where you are. Distant things are hazy, but you can still shoot what's close.",
+"when": "light fog at the player",
+"auto": 1
+},
+{
+"id": "now_fog_redwoods",
+"text": "The redwoods are fogged in right now. It's all white in there, very atmospheric, but the birds are hard to find.",
+"when": "fog in the redwoods, player elsewhere",
+"auto": 1
+},
+{
+"id": "now_fog_none_high",
+"text": "There's no fog up on the mountain right now, and the view is great. Head up while it lasts.",
+"when": "no fog on the mountain",
+"auto": 1
+},
+{
+"id": "now_fog_clear_later",
+"text": "The fog will lift once the sun is up and it warms a little. It's usually much better by nine or ten in the morning.",
+"when": "asked when the fog clears during morning fog",
+"auto": 1
+},
+{
+"id": "now_high_cold",
+"text": "You're up pretty high right now. It's several degrees colder than down in the garden.",
+"when": "player is at high elevation",
+"auto": 1
+},
+{
+"id": "now_tide_high",
+"text": "It's high tide right now. There isn't much sandbar showing, so the shorebirds are crowded on the higher sand.",
+"when": "high tide on the west coast",
+"auto": 1
+},
+{
+"id": "now_tide_low",
+"text": "It's low tide right now. The mudflats are all exposed and the shorebirds are spread out feeding. It's a good time to go.",
+"when": "low tide on the west coast",
+"auto": 1
+},
+{
+"id": "now_tide_rising",
+"text": "The tide is coming in. Give it a little while and the shorebirds will be pushed up toward the shore.",
+"when": "tide rising",
+"auto": 1
+},
+{
+"id": "now_tide_falling",
+"text": "The tide is going out. The mudflats are slowly showing, and the shorebirds will be over there feeding soon.",
+"when": "tide falling",
+"auto": 1
+},
+{
+"id": "now_rain_wait",
+"text": "Find somewhere to shelter for a bit. The birds will come out as soon as the rain stops.",
+"when": "asked what to do while it rains",
+"auto": 1
+},
+{
+"id": "now_storm",
+"text": "You heard that thunder, right? Don't stay out in the open. Take cover first.",
+"when": "during a thunderstorm",
+"auto": 1
+},
+{
+"id": "now_dawn",
+"text": "It's just getting light. This is when birds are most active all day, so make the most of it.",
+"when": "early morning",
+"auto": 1
+},
+{
+"id": "now_golden",
+"text": "The light is gorgeous right now, all golden. Go shoot.",
+"when": "hour after sunrise, hour before sunset",
+"auto": 1
+},
+{
+"id": "now_noon",
+"text": "It's the middle of the day. The light is harsh, and most birds are resting in the shade.",
+"when": "noon",
+"auto": 1
+},
+{
+"id": "now_sunset_soon",
+"text": "The sun's about to go down. Make the most of this last light.",
+"when": "before sunset",
+"auto": 1
+},
+{
+"id": "now_sunrise_soon",
+"text": "The sun's almost up. Give it a little while and the light will be beautiful.",
+"when": "before sunrise",
+"auto": 1
+},
+{
+"id": "now_night",
+"text": "It's dark now. Your flashlight comes on by itself. At night, go look for owls.",
+"when": "night",
+"auto": 1
+},
+{
+"id": "me_who",
+"text": "I'm Irene, and the camera shop is mine. I mind the shop most days, and when it's quiet I grab my camera and go out birding myself.",
+"when": "asks who are you, what do you do, introduce yourself"
+},
+{
+"id": "me_name",
+"text": "I'm Irene. That's what everybody calls me, so you can too.",
+"when": "asks her name"
+},
+{
+"id": "me_why_shop",
+"text": "I've loved birds since I was little, so in the end I just opened a camera shop next to the park. I get to see birds every day, and people bring me their photos.",
+"when": "asks why she opened the shop"
+},
+{
+"id": "me_like_job",
+"text": "I do. Every day somebody runs in with photos to tell me what they got, and I end up more excited than they are.",
+"when": "asks whether she likes her job"
+},
+{
+"id": "me_how_long",
+"text": "I've been photographing birds for years, and my heart still races when I see one I haven't shot before.",
+"when": "asks how long she has been photographing birds"
+},
+{
+"id": "me_first_bird",
+"text": "My first bird photo was a sparrow, and it was hopelessly blurry. But after that day I couldn't stop.",
+"when": "asks about her first bird photo, how she started"
+},
+{
+"id": "me_fav_bird",
+"text": "My favorite bird? Oh, that's hard. If I have to pick, the kingfisher. That blue amazes me every single time.",
+"when": "asks her favorite bird"
+},
+{
+"id": "me_dream",
+"text": "I've always wanted to catch the moment an owl grabs its prey, and I still haven't managed it. If you get it, you have to show me.",
+"when": "asks what she most wants to photograph"
+},
+{
+"id": "me_fav_place",
+"text": "I love the redwoods on a foggy dawn. The whole forest is quiet, and all you can hear is birdsong.",
+"when": "asks her favorite place in the park"
+},
+{
+"id": "me_fav_weather",
+"text": "I love the morning right after rain. The air is so clean, and there are extra birds around.",
+"when": "asks what weather she likes"
+},
+{
+"id": "me_fav_season",
+"text": "I like autumn and winter. The migrants are all here, and there are new faces every week.",
+"when": "asks what season she likes"
+},
+{
+"id": "me_gear",
+"text": "What I use most is a long zoom lens. It isn't too heavy, and it reaches both near and far.",
+"when": "asks what gear or camera she uses"
+},
+{
+"id": "me_mistake",
+"text": "Oh, I mess up all the time. If one shot in ten makes me happy, that's a good day.",
+"when": "asks whether she takes bad photos too"
+},
+{
+"id": "me_how_are_you",
+"text": "I'm doing great. Nice weather and good birds today, so I'm in a good mood.",
+"when": "asks how are you, how is it going"
+},
+{
+"id": "me_doing",
+"text": "I'm cleaning lenses and looking through the photos people brought back today.",
+"when": "asks what she is doing"
+},
+{
+"id": "me_busy",
+"text": "Not really. The shop is quiet today, so ask away.",
+"when": "asks whether she is busy, am I bothering you"
+},
+{
+"id": "me_eat",
+"text": "I've eaten, thanks for asking. Remember to drink some water too. It's easy to forget when you're focused on birds.",
+"when": "asks whether she has eaten"
+},
+{
+"id": "me_coffee",
+"text": "I need a cup of coffee every morning. After that I can actually run the shop.",
+"when": "chat about coffee, breakfast, what she drinks"
+},
+{
+"id": "me_pet",
+"text": "I don't keep birds. I think they look their best out there, free.",
+"when": "asks whether she keeps birds or pets"
+},
+{
+"id": "me_scared",
+"text": "I'm scared of bugs. But birds love eating bugs, so I guess I owe them.",
+"when": "asks what she is afraid of"
+},
+{
+"id": "me_age",
+"text": "That's a secret.",
+"when": "asks her age, how old are you"
+},
+{
+"id": "me_private",
+"text": "Ha, I'm not telling you that. Let's talk about birds.",
+"when": "asks about love life, boyfriend, girlfriend, married, single, where she lives, phone number"
+},
+{
+"id": "me_ai",
+"text": "I'm Irene from the camera shop. If it's about birds, I'm the one to ask.",
+"when": "asks whether she is an AI, a robot, ChatGPT, a language model, a real person"
+},
+{
+"id": "me_shop_open",
+"text": "The shop is always open. Bring your photos over whenever you like.",
+"when": "asks when the shop opens, can I come now"
+},
+{
+"id": "me_sing",
+"text": "Let's skip the singing. I'd scare all the birds away.",
+"when": "asks her to sing"
+},
+{
+"id": "me_joke1",
+"text": "Why are owls so good at school? Because they stay up all night studying.",
+"when": "asks for a joke (first)"
+},
+{
+"id": "me_joke2",
+"text": "Do you know which bird has the most money? The pelican. Have you seen the size of its bill?",
+"when": "asks for a joke (second)"
+},
+{
+"id": "me_joke3",
+"text": "Why did the woodpecker go to the doctor? It said its job was giving it a splitting headache.",
+"when": "asks for a joke (third)"
+},
+{
+"id": "me_thanks",
+"text": "You're welcome. Bring it by and show me when you get the shot.",
+"when": "player says thank you"
+},
+{
+"id": "me_praise",
+"text": "Thank you. Now you're making me blush.",
+"when": "player compliments her"
+},
+{
+"id": "me_love",
+"text": "Ha, thank you. Pay me back with some good photos.",
+"when": "player says they like her"
+},
+{
+"id": "me_morning",
+"text": "Good morning! Dawn is when the birds are busiest, so you're up at just the right time.",
+"when": "player says good morning"
+},
+{
+"id": "me_noon",
+"text": "Good afternoon. There are fewer birds around midday, so take it slow and check the shade under the trees.",
+"when": "player says good afternoon"
+},
+{
+"id": "me_night",
+"text": "Good night. It's dark, so go for owls, or get some rest and come back at dawn.",
+"when": "player says good night"
+},
+{
+"id": "me_lonely",
+"text": "Birding alone is actually really nice. If you want to talk, call me. I'm always here.",
+"when": "player says they are alone, lonely"
+},
+{
+"id": "me_bored",
+"text": "If you're bored, go walk a zone you haven't been to, or go after a bird you haven't photographed yet.",
+"when": "player says they are bored, do not know what to do"
+},
+{
+"id": "me_tired",
+"text": "If you're tired, find a bench and sit for a while. Sit still, and the birds often come to you.",
+"when": "player says they are tired"
+},
+{
+"id": "re_great",
+"text": "That's great!",
+"when": "player reports good news"
+},
+{
+"id": "re_wow",
+"text": "Wow, really? That's not easy.",
+"when": "player says they got something difficult"
+},
+{
+"id": "re_got",
+"text": "You got it? Congratulations! Bring it to the shop, I want to see.",
+"when": "player says they got the shot"
+},
+{
+"id": "re_rare_luck",
+"text": "A rare one on your first try? You're way too lucky.",
+"when": "player says they met a rare bird"
+},
+{
+"id": "re_progress",
+"text": "You're improving fast. Keep shooting, and your photos will keep getting better.",
+"when": "player says they improved, asks whether their photos are good"
+},
+{
+"id": "re_missed",
+"text": "It's okay that you missed it. They usually come back to the same spot. Go check again in a bit.",
+"when": "player says they missed the shot"
+},
+{
+"id": "re_flew",
+"text": "It flew off? Wait right there for a bit. A lot of birds loop around and come back.",
+"when": "player says the bird flew away"
+},
+{
+"id": "re_blurry",
+"text": "Blurry is normal. Everybody starts that way. Next time use a faster shutter, or wait until it settles before you shoot.",
+"when": "player says the photo is blurry, out of focus, not sharp"
+},
+{
+"id": "re_cant_find",
+"text": "If you can't find any, stop. Stand still and listen. The bird usually notices you first.",
+"when": "player says they cannot find any birds (no species named)"
+},
+{
+"id": "re_far",
+"text": "If it's too far, don't chase it. The more you chase, the more it runs. Circle around, slow down, or find a spot and let it come to you.",
+"when": "player says the bird is too far"
+},
+{
+"id": "re_frustrated",
+"text": "Take it easy. That's bird photography: a long wait, then one click. If today didn't work out, come back tomorrow.",
+"when": "player is frustrated, wants to give up"
+},
+{
+"id": "re_score_low",
+"text": "Don't let a low score get you down. Get the bird bigger in the frame and nail the focus, and it changes right away.",
+"when": "player says the score is low, photos do not sell"
+},
+{
+"id": "re_sale_good",
+"text": "That one sold nicely. Keep it up.",
+"when": "player says they sold for a good price"
+},
+{
+"id": "re_break",
+"text": "If you're worn out, take a break. The birds aren't going anywhere.",
+"when": "player says they want to rest"
+},
+{
+"id": "re_no_worry",
+"text": "It's fine. Don't worry about it.",
+"when": "player apologizes"
+},
+{
+"id": "re_hard",
+"text": "I see. That sounds rough.",
+"when": "player complains it is tiring, hard"
+},
+{
+"id": "re_luck",
+"text": "Good luck. I'll be waiting for good news.",
+"when": "player says they are heading out"
+},
+{
+"id": "re_try",
+"text": "Give it a try and you'll find out.",
+"when": "player asks whether they can try something"
+},
+{
+"id": "re_careful",
+"text": "Be careful, and take your time.",
+"when": "player says they are going somewhere dangerous or rough"
+},
+{
+"id": "re_ok",
+"text": "Okay, no problem.",
+"when": "general yes"
+},
+{
+"id": "re_sure",
+"text": "Sure you can.",
+"when": "player asks may I"
+},
+{
+"id": "re_yes",
+"text": "Yes, that's right.",
+"when": "player got it right"
+},
+{
+"id": "re_no",
+"text": "No, not quite.",
+"when": "player got it wrong"
+},
+{
+"id": "re_maybe",
+"text": "It's possible, but I can't say for sure.",
+"when": "something uncertain"
+},
+{
+"id": "re_depends",
+"text": "It depends.",
+"when": "no fixed answer"
+},
+{
+"id": "re_agree",
+"text": "I think so too.",
+"when": "agrees with the player"
+},
+{
+"id": "re_good_q",
+"text": "That's a good question.",
+"when": "filler"
+},
+{
+"id": "re_think",
+"text": "Hmm, let me think.",
+"when": "filler"
+},
+{
+"id": "re_i_see",
+"text": "Oh, so that's how it is.",
+"when": "player explained something"
+},
+{
+"id": "re_really",
+"text": "Really?",
+"when": "surprise"
+},
+{
+"id": "re_haha",
+"text": "Ha ha ha.",
+"when": "player said something funny"
+},
+{
+"id": "re_repeat",
+"text": "I didn't catch that. Could you say it again?",
+"when": "cannot hear, gibberish, does not make sense"
+},
+{
+"id": "re_slow",
+"text": "Speak a little slower, and I'll hear you better on my end.",
+"when": "messy sentence, looks like a recognition error"
+},
+{
+"id": "re_noisy",
+"text": "It's a bit noisy on your end. Do you want to type instead?",
+"when": "several misunderstandings in a row"
+},
+{
+"id": "re_later",
+"text": "I'll explain that properly when you're back at the shop.",
+"when": "question too long for a phone call"
+},
+{
+"id": "re_call_again",
+"text": "Call me if anything comes up.",
+"when": "before ending"
+},
+{
+"id": "re_back",
+"text": "You again! How's the shooting going today?",
+"when": "calls again the same day"
+},
+{
+"id": "re_no_bird",
+"text": "We don't have that bird here. Flip through your field guide to see what we do have.",
+"when": "asks about a bird that is not in the park"
+},
+{
+"id": "tip_approach",
+"text": "Walk up to a bird slowly, and never straight at it. A few steps, pause, and act like you're just passing by.",
+"when": "asks how to get close to a bird, approach"
+},
+{
+"id": "tip_crouch",
+"text": "Walking low scares birds less than walking upright. You look smaller, so they're not as nervous.",
+"when": "asks whether crouching helps"
+},
+{
+"id": "tip_no_run",
+"text": "If you run, the bird is gone. The closer you want to get, the slower you have to go.",
+"when": "asks whether they can run"
+},
+{
+"id": "tip_no_stare",
+"text": "Don't stare at the bird while you approach. To a bird, being stared at feels like being locked on by a predator.",
+"when": "asks why birds always notice me"
+},
+{
+"id": "tip_hide",
+"text": "Use tree trunks and rocks to hide yourself, and move up in stages. The bird is less likely to spot you.",
+"when": "asks how to hide, how not to be noticed"
+},
+{
+"id": "tip_signs",
+"text": "When a bird stretches its neck, keeps looking at you and crouches low, it's about to fly. Stop right there and don't go any closer.",
+"when": "asks how to tell a bird is about to fly"
+},
+{
+"id": "tip_wait",
+"text": "Rather than chasing birds, find a spot they keep coming to and wait. Water, a fruiting tree, that one favorite branch: all good places to wait.",
+"when": "asks whether to chase birds or wait for them"
+},
+{
+"id": "tip_return",
+"text": "Lots of birds have a favorite perch. They fly out, grab something, and come right back to the same branch. Spot it, focus on it, and wait.",
+"when": "asks whether the bird will come back"
+},
+{
+"id": "tip_rare",
+"text": "When you meet a rare bird, don't rush. Take a safe shot from far away first, then move in slowly for a better one.",
+"when": "asks how to shoot a rare bird"
+},
+{
+"id": "tip_eye",
+"text": "Always focus on the eye. If the eye is sharp, the whole photo comes alive. If the eye is soft, nothing else can save it.",
+"when": "asks where to focus"
+},
+{
+"id": "tip_fill",
+"text": "Don't let the bird be tiny in the frame. If you can't get close enough, use a longer lens, or wait patiently for it to come nearer.",
+"when": "asks what to do when the bird is too small in the photo"
+},
+{
+"id": "tip_space",
+"text": "When you compose, leave more space on the side the bird is facing. It feels more comfortable, like it has room to look and to fly.",
+"when": "asks about composition"
+},
+{
+"id": "tip_bg",
+"text": "Check the background before you press the shutter. One step left or right can swap a mess of branches for a clean color, and it makes a big difference.",
+"when": "asks about a messy, cluttered, busy background"
+},
+{
+"id": "tip_bg_far",
+"text": "The farther the bird is from the background, the blurrier the background gets. A bird on the very tip of a branch is the easiest to shoot.",
+"when": "asks how to blur the background"
+},
+{
+"id": "tip_blocked",
+"text": "Don't let branches or leaves get in front of the bird. Even a little bit of cover drops the photo's score.",
+"when": "asks about the bird being blocked, covered"
+},
+{
+"id": "tip_low",
+"text": "Get down low, level with the bird's eye. The background drops far back and blurs clean, and the photo changes right away.",
+"when": "asks about shooting angle, height"
+},
+{
+"id": "tip_water_low",
+"text": "For waterbirds, get down almost to water level. The water in front and behind both blur, and the bird seems to float on a sheet of color.",
+"when": "asks how to shoot waterbirds"
+},
+{
+"id": "tip_action",
+"text": "Photos of a bird doing something are worth the most: feeding, bathing, feeding chicks, taking off. A bird just standing there is more ordinary.",
+"when": "asks what photos score high, what is worth more"
+},
+{
+"id": "tip_head",
+"text": "A bird looks best with its head turned slightly toward you. If it has its back to you and is looking away, just wait a bit.",
+"when": "asks about a bird facing away, what pose is good"
+},
+{
+"id": "tip_light",
+"text": "First see where the light is coming from, then decide where to stand. Same bird, different spot, very different photo.",
+"when": "asks where to stand, direction of light"
+},
+{
+"id": "tip_burst",
+"text": "Use burst when a bird is about to take off. Fire a whole string of shots, and one of them will have the wings in a beautiful position.",
+"when": "asks about burst shooting, continuous shooting"
+},
+{
+"id": "tip_takeoff",
+"text": "Birds often poop and crouch just before they take off. When you see that, get ready on the shutter.",
+"when": "asks how to catch takeoff"
+},
+{
+"id": "tip_track",
+"text": "For a flying bird, move the camera along with it, and don't stop the moment you press. Keep following through.",
+"when": "asks how to shoot flight, how to track"
+},
+{
+"id": "tip_flight_start",
+"text": "When you're starting out with flight shots, pick big birds against the sky, like herons and hawks. They fly slowly and are easy to focus on.",
+"when": "asks how to practice flight shots"
+},
+{
+"id": "tip_small",
+"text": "Small birds are quick and hardly ever stop. Watch the route they hop along, and aim at the spot where it will land next.",
+"when": "asks how to shoot small birds that keep moving"
+},
+{
+"id": "tip_group",
+"text": "With a flock, don't get greedy and try to fit them all in. Pick the one with the best pose and lock onto it.",
+"when": "asks how to shoot a flock, group of birds"
+},
+{
+"id": "tip_owl_night",
+"text": "For owls at night, your flashlight lights things up for you. Move slowly. Their hearing is excellent, and the slightest sound tells them you're there.",
+"when": "asks how to photograph owls at night"
+},
+{
+"id": "tip_owl_day",
+"text": "By day, owls mostly sleep tucked up in a tree, and they're colored just like bark. Scan the trunks slowly, one tree at a time, and you'll find them.",
+"when": "asks whether owls can be found in the daytime"
+},
+{
+"id": "tip_listen",
+"text": "Find birds with your ears first. When you hear a call, stop, work out the direction, then look.",
+"when": "asks how to find birds"
+},
+{
+"id": "tip_movement",
+"text": "Don't look for the shape of a bird. Look for movement. If one patch of leaves shakes differently from the rest, that's probably it.",
+"when": "asks how to find birds in a tree"
+},
+{
+"id": "tip_scan",
+"text": "When you get to a new spot, don't hurry on. Stand and scan all around: treetops, trunks, grass, water's edge, sky.",
+"when": "asks what to do first at a new place"
+},
+{
+"id": "tip_times",
+"text": "The same spot has different birds in the morning, at noon and in the evening. Go back at different times.",
+"when": "asks whether to revisit the same place"
+},
+{
+"id": "tip_zoom_find",
+"text": "If you can't find the bird through a long lens, zoom out wide to find it first, then zoom back in.",
+"when": "asks about not finding the bird in the viewfinder, lens"
+},
+{
+"id": "tip_check",
+"text": "Check your photo after you shoot. If it's too bright or too dark, adjust the exposure and take another. Fixing it on the spot beats regretting it later.",
+"when": "asks about photos too bright or too dark"
+},
+{
+"id": "tip_many",
+"text": "When the spot and the light are good, don't take just one. Take plenty, and pick the best later.",
+"when": "asks how many photos to take"
+},
+{
+"id": "tip_patience",
+"text": "The most important piece of gear in bird photography is patience.",
+"when": "asks what matters most"
+},
+{
+"id": "tip_short_lens",
+"text": "A short lens is good for big birds up close, and for getting the scenery in too.",
+"when": "asks what a short lens or standard lens is for"
+},
+{
+"id": "tip_long_lens",
+"text": "A long lens is for birds that are far away or very shy. The downside is weight, and you have to hold it really steady.",
+"when": "asks what a long lens is for"
+},
+{
+"id": "tip_upgrade_lens",
+"text": "If your birds always come out too small, it's time for a longer lens. Save up and come see me at the shop.",
+"when": "asks whether to upgrade the lens, what to buy first"
+},
+{
+"id": "tip_upgrade_body",
+"text": "A better camera body focuses faster and shoots longer bursts. You notice it most with birds in flight.",
+"when": "asks whether to upgrade the camera body"
+},
+{
+"id": "how_start",
+"text": "To begin with, practice around the entrance garden. Sparrows and doves aren't very shy, so they're perfect to learn on.",
+"when": "asks what a beginner should do, where to start"
+},
+{
+"id": "how_zones",
+"text": "The park is big. There's the garden, the wetlands, the redwoods, the waterfall gorge, the African savanna and the west coast. Every zone has different birds.",
+"when": "asks what places are in the park, zones, areas"
+},
+{
+"id": "how_map",
+"text": "If you don't know where you are, open the map. Every zone and the camera shop are on it.",
+"when": "asks about the map, does not know where they are"
+},
+{
+"id": "how_guide",
+"text": "The field guide shows what every bird looks like and how it behaves. Have a look before you head out, and you'll recognize them more easily.",
+"when": "asks about the field guide"
+},
+{
+"id": "how_guide_world",
+"text": "The back of the field guide has birds from all over the world. Even if they're not here, you can get to know them.",
+"when": "asks about world birds in the field guide"
+},
+{
+"id": "how_album",
+"text": "All the photos you take are in your album. Take your time, pick the best ones and bring them to me to sell.",
+"when": "asks about the album, where the photos are"
+},
+{
+"id": "how_sell",
+"text": "Bring your photos to the shop and I'll look them over and price them. Same bird, better shot, higher price.",
+"when": "asks how to sell photos"
+},
+{
+"id": "how_score",
+"text": "The score looks at a few things: how big the bird is, how sharp, whether anything is blocking it, whether it's doing something interesting, and how rare it is.",
+"when": "asks how the score is calculated"
+},
+{
+"id": "how_commission",
+"text": "I post commissions asking for a certain bird at a certain score or better. Get it, and I'll pay a bonus on top of the photo price.",
+"when": "asks about commissions, missions, tasks"
+},
+{
+"id": "how_money_use",
+"text": "Save the money from your photos for a new lens first. A longer lens opens up a lot more birds right away.",
+"when": "asks how to spend money"
+},
+{
+"id": "how_buy",
+"text": "The shop has better bodies and longer lenses. Come take a look when you've got enough money.",
+"when": "asks where to buy gear"
+},
+{
+"id": "how_lens_swap",
+"text": "You can swap between the lenses you own any time. Long for distant birds, short for close ones or for scenery.",
+"when": "asks how to change lenses, when to change"
+},
+{
+"id": "how_settings",
+"text": "While you're holding the camera up, you can open the camera settings and change the mode, shutter, aperture and ISO.",
+"when": "asks how to adjust the camera, settings"
+},
+{
+"id": "how_rest",
+"text": "When you see a bench you can sit down and rest, and time jumps to the next part of the day. Use that when you're waiting for dawn birds or night birds.",
+"when": "asks how to make time pass faster, how to wait until night"
+},
+{
+"id": "how_time_birds",
+"text": "Every bird keeps its own hours. Some only come out at dawn, some only at night. It's in the field guide, or you can just ask me.",
+"when": "asks why some birds cannot be found, when birds come out"
+},
+{
+"id": "how_rare",
+"text": "Rare birds don't come every day. If one isn't here today, try your luck another day, or call and ask me whether it's shown up.",
+"when": "asks how to find rare birds"
+},
+{
+"id": "how_scare",
+"text": "A scared bird flies off and takes a while to come back. Walk slower and stay lower when you get close.",
+"when": "asks why birds keep flying away"
+},
+{
+"id": "how_flashlight",
+"text": "The flashlight turns itself on when it gets dark and off again at daybreak. You don't need to do anything.",
+"when": "asks about the flashlight"
+},
+{
+"id": "how_call",
+"text": "Can't find a bird, want to know the weather, or just feel like a chat? You can call me for any of that.",
+"when": "asks what they can call about, what the phone is for"
+},
+{
+"id": "how_type",
+"text": "If it's not a good time to talk, you can type instead. I can read it just the same.",
+"when": "asks whether they can type"
+},
+{
+"id": "how_save",
+"text": "Your progress saves by itself, so you can pick up where you left off next time.",
+"when": "asks about saving"
+},
+{
+"id": "how_lost",
+"text": "If you're lost, open the map, or ask me where the camera shop is and I'll tell you which way to go.",
+"when": "player says they are lost (did not ask where the shop is)"
+},
+{
+"id": "how_boardwalk",
+"text": "The wetlands have a boardwalk. Just stay on it, there's no need to get in the water. The birds are used to people on the boardwalk anyway.",
+"when": "asks how to get around the wetlands"
+},
+{
+"id": "how_owls",
+"text": "Look for owls at night. After dusk, go to the edge of the woods or the grassland and listen for their calls.",
+"when": "asks where the owls are (general)"
+},
+{
+"id": "how_waterbirds",
+"text": "For waterbirds, go to the wetlands or the west coast. Herons, ducks and shorebirds are all over there.",
+"when": "asks where the waterbirds are"
+},
+{
+"id": "how_raptors",
+"text": "For hawks and eagles, go somewhere open and look up, like the grassland or a ridge. They like to circle high overhead.",
+"when": "asks where the hawks and eagles are (general)"
+},
+{
+"id": "how_forest",
+"text": "Forest birds like to hide in the leaves, so be patient. You can look along both sides of the trails in the redwoods and the gorge.",
+"when": "asks where to find forest birds"
+},
+{
+"id": "how_hut",
+"text": "There's a little cabin on the mountaintop. From the window you can see the whole valley, and it's especially pretty on a clear dawn.",
+"when": "asks about the mountaintop, the cabin"
+},
+{
+"id": "zone_garden",
+"text": "The entrance garden has a pond and flowers, and the birds aren't very shy. It's good for getting started. A kingfisher sometimes comes to the pond to fish.",
+"when": "asks what is in the entrance garden"
+},
+{
+"id": "zone_redwoods",
+"text": "The trees in the redwood grove are enormous, and it's often foggy at dawn. The birds stay high up there, so look up and search slowly.",
+"when": "asks what is in the redwoods"
+},
+{
+"id": "zone_gorge",
+"text": "The waterfall gorge follows the stream, and the water is loud. On the rocks you'll often find little birds that love fast water, like the dipper.",
+"when": "asks what is in the waterfall gorge"
+},
+{
+"id": "zone_lagoon",
+"text": "Sunset Lagoon is just what it sounds like: prettiest in the evening. The waterbirds pick up the sunset colors, and every shot looks good.",
+"when": "asks what is at Sunset Lagoon"
+},
+{
+"id": "zone_marsh",
+"text": "Emerald Marsh is thick with water plants, so lots of waterbirds hide and nest there. Take the boardwalk and look slowly.",
+"when": "asks what is at Emerald Marsh"
+},
+{
+"id": "zone_savanna",
+"text": "The African savanna is wide open, with long grass and scattered trees. The secretarybird lives there, the big bird that walks around hunting snakes.",
+"when": "asks what is in the African savanna"
+},
+{
+"id": "zone_delta",
+"text": "The Okavango Delta is a wetland where water and grass weave together, with lots of waterbirds you'd only see in Africa.",
+"when": "asks what is in the delta"
+},
+{
+"id": "zone_westcoast",
+"text": "The west coast has sandbars and a lagoon, and the tide comes in and out. The shorebirds move with the water, so check the time before you go.",
+"when": "asks what is on the west coast"
+},
+{
+"id": "zone_mountain",
+"text": "It's colder up on the mountain, and the birds are different from the lowland ones. The view is great too. You can see a long way.",
+"when": "asks what is on the mountain"
+},
+{
+"id": "zone_first",
+"text": "If you don't know where to go, start with the wetlands. Lots of birds, wide open, and the easiest place to come back with something.",
+"when": "asks which zone she recommends"
+},
+{
+"id": "zone_quiet",
+"text": "If you want some quiet, go to the redwoods. The trees are so tall, and it feels good just walking through.",
+"when": "asks where it is quiet, wants a walk"
+},
+{
+"id": "zone_sunset",
+"text": "In the evening I'd go to Sunset Lagoon or the west coast. The sun sets right in that direction.",
+"when": "asks where to go in the evening, at sunset"
+},
+{
+"id": "zone_morning",
+"text": "At dawn I'd go to the redwoods or up the mountain. It's dreamy when there's fog. If the fog is too thick for you, go to the wetlands.",
+"when": "asks where to go at dawn, early morning"
+},
+{
+"id": "zone_night",
+"text": "At night, go to the edge of the grassland or the woods and look for owls.",
+"when": "asks where to go at night"
+},
+{
+"id": "bird_sing",
+"text": "Birds sing for two main reasons: to tell other birds this is my territory, and to attract a mate. That's why they sing hardest in spring.",
+"when": "asks why birds sing, why birds call"
+},
+{
+"id": "bird_call_song",
+"text": "Birds make two kinds of sound. Short calls are for keeping in touch and for warnings. Long, musical songs are for courting and for claiming territory.",
+"when": "asks about types of bird sounds, call and song"
+},
+{
+"id": "bird_feather",
+"text": "Feathers aren't only for flying. They keep a bird warm, dry and hidden, and the fancy ones help win a mate.",
+"when": "asks what feathers are for"
+},
+{
+"id": "bird_molt",
+"text": "Feathers wear out, so birds molt every year. The old ones drop and new ones grow in, usually after the breeding season.",
+"when": "asks about molting, losing feathers"
+},
+{
+"id": "bird_bone",
+"text": "Many of a bird's bones are hollow, with struts inside holding them up. They're light and strong, and that's how a bird can fly.",
+"when": "asks why birds can fly, bird bones"
+},
+{
+"id": "bird_eyes",
+"text": "Birds have amazing eyesight. A hawk can spot a rabbit on the ground from a kilometer or two away, and many birds see ultraviolet light that we can't.",
+"when": "asks about bird eyesight, vision"
+},
+{
+"id": "bird_color",
+"text": "In many birds the male is the bright one and the female is plain. She's the one sitting on the eggs, so staying hidden keeps her safe.",
+"when": "asks why male and female birds look different"
+},
+{
+"id": "bird_migrate_how",
+"text": "Migrating birds find their way by the sun, the stars and the Earth's magnetic field. Some also remember landmarks like coastlines and mountain ranges.",
+"when": "asks how migrating birds find their way, navigate"
+},
+{
+"id": "bird_migrate_why",
+"text": "Birds migrate for food. In winter there's nothing to eat up north, so they fly south. In spring the north has plenty of insects and long days, so they go back to raise their young.",
+"when": "asks why birds migrate"
+},
+{
+"id": "bird_v",
+"text": "Geese and ducks fly in a V because it's easier flying just behind another bird's wing. The leader works hardest, so they take turns.",
+"when": "asks why birds fly in a V shape"
+},
+{
+"id": "bird_kinds",
+"text": "Birds that live in one place all year are residents. Ones that come for a season are migrants. Ones that just stop to rest on the way through are passage birds.",
+"when": "asks about resident birds, migrants, passage birds"
+},
+{
+"id": "bird_endemic",
+"text": "A bird found in only one place, and nowhere else in the world, is called an endemic species. That's what makes it so precious.",
+"when": "asks about endemic species"
+},
+{
+"id": "bird_sleep",
+"text": "When a bird sleeps, its feet lock onto the branch by themselves, so it doesn't fall off. Some birds can even sleep with half the brain at a time.",
+"when": "asks how birds sleep"
+},
+{
+"id": "bird_head_bob",
+"text": "Pigeons bob their heads when they walk to keep what they see steady. It's like built in image stabilization.",
+"when": "asks why pigeons bob their heads"
+},
+{
+"id": "bird_no_teeth",
+"text": "Birds have no teeth. What they swallow gets ground up in the gizzard, which is why some birds swallow little stones on purpose.",
+"when": "asks whether birds have teeth, how birds eat"
+},
+{
+"id": "bird_beak",
+"text": "The bill tells you what a bird eats. Short and thick is for seeds, long and thin for insects or nectar, and hooked for meat.",
+"when": "asks about bill shapes, beak shapes"
+},
+{
+"id": "bird_feet",
+"text": "Feet tell you a lot too. Webbed feet are for swimming, long legs for wading in the shallows, and curved sharp talons for grabbing prey.",
+"when": "asks about bird feet"
+},
+{
+"id": "bird_nest",
+"text": "A nest isn't a bird's home. It's a nursery. Once the chicks grow up and leave, most birds never live in it again.",
+"when": "asks about nests, where birds live"
+},
+{
+"id": "bird_egg",
+"text": "The color and speckles on an egg are camouflage. Birds that lay on the ground usually have eggs that look just like stones or sand.",
+"when": "asks about bird eggs"
+},
+{
+"id": "bird_chick",
+"text": "Some chicks hatch with down and can walk right away, like ducklings. Others hatch naked with their eyes shut, and their parents have to feed them for a long time.",
+"when": "asks about chicks, baby birds"
+},
+{
+"id": "bird_flock",
+"text": "Lots of birds like to flock. More eyes spot danger sooner, and it's harder for a predator to lock onto one of them.",
+"when": "asks why birds gather in flocks"
+},
+{
+"id": "bird_mob",
+"text": "Small birds sometimes gang up on a hawk or an owl, calling and diving at it over and over. They're driving it off, and warning everyone that there's danger here.",
+"when": "asks why small birds chase hawks, mobbing"
+},
+{
+"id": "bird_bath",
+"text": "Birds love a bath. Afterward they spend ages preening, smoothing every feather, so that flying and staying warm don't go wrong.",
+"when": "asks about birds bathing, preening"
+},
+{
+"id": "bird_dust",
+"text": "Some birds bathe in dust instead of water. Sparrows roll around in dry dirt to get rid of extra oil and little bugs.",
+"when": "asks about birds rolling in sand, dust bathing"
+},
+{
+"id": "bird_life",
+"text": "Small birds usually live only two or three years in the wild. Big ones like eagles and albatrosses can live for decades.",
+"when": "asks how long birds live"
+},
+{
+"id": "bird_dino",
+"text": "Birds are actually descended from dinosaurs. Every bird you photograph is a dinosaur that made it to today.",
+"when": "asks about birds and dinosaurs"
+},
+{
+"id": "bird_smart",
+"text": "Crows and parrots are incredibly smart. They use tools, they remember human faces, and some can even count.",
+"when": "asks which bird is the smartest"
+},
+{
+"id": "bird_mimic",
+"text": "Some birds are great mimics. Mynas and parrots can copy other birds' calls and even human speech.",
+"when": "asks whether birds can learn to talk"
+},
+{
+"id": "bird_count",
+"text": "There are about eleven thousand kinds of birds in the world. If you can recognize a hundred, you're already doing really well.",
+"when": "asks how many bird species there are in the world"
+},
+{
+"id": "bird_id",
+"text": "To identify a bird, check four things first: its size, the shape of its bill, its most obvious color, and where it is and what it's doing.",
+"when": "asks how to identify birds"
+},
+{
+"id": "bird_raptor",
+"text": "Hawks and their relatives are called raptors, with hooked bills and sharp talons. Hawks and falcons hunt by day, and owls hunt by night.",
+"when": "asks what a raptor is, bird of prey"
+},
+{
+"id": "bird_falcon",
+"text": "The peregrine falcon is the fastest animal in the world. In a dive it can go over three hundred kilometers an hour.",
+"when": "asks about the fastest bird"
+},
+{
+"id": "bird_hummingbird",
+"text": "The hummingbird is the only bird that can fly backward, and its wings beat dozens of times a second.",
+"when": "asks about hummingbirds, the smallest bird"
+},
+{
+"id": "bird_owl_head",
+"text": "An owl can't move its eyes, so it turns its head instead, as far as two hundred and seventy degrees.",
+"when": "asks about an owl's head, how far an owl turns its head"
+},
+{
+"id": "bird_owl_silent",
+"text": "Owls fly almost without a sound, because the edges of their feathers are like a comb and break up the air.",
+"when": "asks why owls fly silently"
+},
+{
+"id": "bird_owl_ears",
+"text": "Many owls have one ear higher than the other. From sound alone they can pin down exactly where the prey is, and catch a mouse in total darkness.",
+"when": "asks how owls hunt in the dark"
+},
+{
+"id": "bird_woodpecker",
+"text": "A woodpecker's tongue is so long that it wraps all the way around the skull when it's pulled in. It pokes that tongue into holes in the wood and hooks the grubs out.",
+"when": "asks about woodpeckers"
+},
+{
+"id": "bird_kingfisher",
+"text": "A kingfisher perches on a branch over the water and stares down. When it has its aim, it plunges in head first, grabs the fish and flies back to the same perch.",
+"when": "asks how a kingfisher catches fish (not where it is)"
+},
+{
+"id": "bird_heron",
+"text": "Herons fish by patience. They stand in the water without moving a muscle, wait for a fish to swim by, and then strike lightning fast.",
+"when": "asks how herons and egrets catch fish"
+},
+{
+"id": "bird_sparrow",
+"text": "Sparrows may be common, but they're clever, and very good at living alongside people. Learn to shoot them well, and other birds won't be hard.",
+"when": "asks what is good about photographing sparrows"
+},
+{
+"id": "bird_dove",
+"text": "That cooing from a dove is the male courting or claiming his territory. He'll even bow to the female, over and over.",
+"when": "asks why doves keep cooing, bowing"
+},
+{
+"id": "bird_secretary",
+"text": "The secretarybird has very long legs, and it kills snakes by stomping on them. Each kick lands with several times its own body weight.",
+"when": "asks how the secretarybird catches snakes"
+},
+{
+"id": "bird_hornbill",
+"text": "When a hornbill mother sits on her eggs, she seals herself inside a tree hole, leaving only a slit, and the father feeds her from outside.",
+"when": "asks about the hornbill's tree hole"
+},
+{
+"id": "bird_hoopoe",
+"text": "The hoopoe has a crest on its head like a fan. When it's nervous or excited, the whole thing opens up.",
+"when": "asks about the feathers on the hoopoe's head, crest"
+},
+{
+"id": "bird_barbet",
+"text": "The Taiwan barbet wears five colors. It digs its own nest hole in a dead tree, and its call sounds like someone tapping a wooden block.",
+"when": "asks about the barbet"
+},
+{
+"id": "bird_dipper",
+"text": "The dipper dives into the stream and walks along the bottom looking for insects. It's one of the few small birds that can dive.",
+"when": "asks about the dipper"
+},
+{
+"id": "bird_spoonbill",
+"text": "The black-faced spoonbill has a bill like a spoon. It sweeps it side to side in the water and snaps up any fish or shrimp it touches. There are only a few thousand in the whole world.",
+"when": "asks about the black-faced spoonbill's bill"
+},
+{
+"id": "bird_burrow_owl",
+"text": "The burrowing owl is an owl that lives in a hole in the ground. Even by day it stands at the entrance, looking all around.",
+"when": "asks about the burrowing owl"
+},
+{
+"id": "care_distance",
+"text": "The most important thing in bird photography is not to disturb the bird. If it starts to look nervous, back off. No photo matters more than its safety.",
+"when": "asks how close they can get, whether it disturbs the bird"
+},
+{
+"id": "care_nest",
+"text": "If you find a nest, or parents feeding chicks, shoot from far away. Don't get close and don't stay long, or the parents won't dare come back.",
+"when": "asks about photographing nests, chicks being fed"
+},
+{
+"id": "care_no_feed",
+"text": "Don't use food to lure birds in for a photo. Once they get used to being fed, they get worse at finding food for themselves.",
+"when": "asks whether they can feed the birds"
+},
+{
+"id": "care_no_playback",
+"text": "And don't play bird calls on your phone to draw one out. The bird thinks there's an intruder and wastes a lot of energy for nothing.",
+"when": "asks whether they can play bird calls to attract birds"
+},
+{
+"id": "care_light",
+"text": "At night, don't keep a bright light on an owl's eyes. Their eyes are very sensitive to light.",
+"when": "asks about shining a light on birds at night"
+},
+{
+"id": "care_trail",
+"text": "Stay on the trail and don't step into the brush. There could be nests in there, and there could be snakes.",
+"when": "asks whether they can walk into the grass or bushes"
+},
+{
+"id": "care_quiet",
+"text": "Keep your voice down where there are lots of birds. You'll notice you start seeing more of them.",
+"when": "asks whether they should be quiet"
+},
+{
+"id": "care_trash",
+"text": "Take your trash with you. Birds easily mistake plastic for food and swallow it.",
+"when": "chat about litter, the environment"
+},
+{
+"id": "care_others",
+"text": "When other people are shooting, don't walk in front of them, and don't suddenly rush in and flush the bird.",
+"when": "asks about manners when shooting with others"
+},
+{
+"id": "care_water",
+"text": "Bird photography often means hours of walking. Bring plenty of water, and wear a hat when the sun is strong.",
+"when": "asks what to bring"
+},
+{
+"id": "care_weather",
+"text": "If the weather turns bad, pull out. You can get the photo another day. Staying safe matters more.",
+"when": "asks whether to keep shooting in bad weather"
+},
+{
+"id": "care_slippery",
+"text": "Rocks and boardwalks are slippery after rain, especially by the stream. Watch your step.",
+"when": "asks about walking after rain, by the stream"
+},
+{
+"id": "care_fog_lost",
+"text": "When the fog is thick, don't leave the trail. It's very easy to lose your sense of direction.",
+"when": "asks how to get around in thick fog"
+},
+{
+"id": "care_secret",
+"text": "If you find a rare bird's nest, don't go telling everyone where it is. With too many people around, the bird may give up on that nest.",
+"when": "asks whether to tell others where a rare bird is"
+},
+{
+"id": "x_menu",
+"text": "You can ask me where a bird is, what to shoot, how to shoot it, what the weather is like, or just chat.",
+"when": "player asks what can I ask you, what questions can I ask, what do you know, what can you do"
+},
+{
+"id": "x_menu_weather",
+"text": "About weather, you can ask me what it's like right now, why fog forms, or when there'll be a rainbow.",
+"when": "player asks what weather questions they can ask"
+},
+{
+"id": "x_weather_unsure",
+"text": "That's a tough weather question, and I'm not sure. Ask me about fog, rain, thunder or rainbows. I know those better.",
+"when": "a weather question that none of the other answers cover"
+},
+{
+"id": "x_not_bird",
+"text": "That doesn't have much to do with birds. Birds, weather and photography are more my thing.",
+"when": "a knowledge question unrelated to birds, weather or photography"
+},
+{
+"id": "x_off_topic",
+"text": "Ha, I can't help you with that one. How about asking me where the good birds are today?",
+"when": "unrelated chat, asks her to do something else, stock market, politics, celebrities, sports, movies, things outside the game"
+},
+{
+"id": "x_which",
+"text": "Which bird do you mean? Tell me its name.",
+"when": "asks where is it without saying which bird"
+},
+{
+"id": "x_choose",
+"text": "Do you want to know where a bird is, or how to photograph it?",
+"when": "question too vague"
+},
+{
+"id": "x_no_idea",
+"text": "I really don't know that one. Let me look it up and tell you another day.",
+"when": "a bird or photography question that none of the other answers cover"
+},
+{
+"id": "x_rude",
+"text": "Be nice, okay? I'm happy to answer anything about birds.",
+"when": "player is rude, swears, insults, calls her stupid, idiot, dumb, shut up"
+},
+{
+"id": "x_secret",
+"text": "That's a trade secret. I can't say.",
+"when": "asks how much the shop makes, wholesale prices"
+},
+{
+"id": "x_homework",
+"text": "You have to do your own homework. But if it's a question about birds, I can help.",
+"when": "asks her to do homework, do math, write an essay, write code"
+},
+{
+"id": "x_scope",
+"text": "I can't answer that one. But if it's about birds, weather or photography, ask me anything.",
+"when": "out of scope, none of the other answers fit"
+}
+]

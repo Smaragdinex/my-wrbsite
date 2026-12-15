@@ -84,7 +84,7 @@ function findBird(text, birds) {
   return bs >= 0.66 ? best : null
 }
 const WANT_RARE = /稀有|罕見|珍貴|rare|희귀|珍しい|レア/i
-const WANT_ANY = /鳥在哪|鳥最多|哪裡有鳥|哪邊有鳥|找鳥|幫我|推薦|(?<!為)什麼鳥|哪些鳥|有什麼|好拍|附近|拍什麼|去哪|recommend|what bird|which bird|any bird|anything|nearby|near me|where should|추천|어떤 새|근처|おすすめ|どんな鳥|近く/i
+const WANT_ANY = /鳥在哪|鳥最多|哪裡有鳥|哪邊有鳥|找鳥|幫我|推薦|(?<!為)什麼鳥|哪些鳥|有什麼|好拍|附近|拍什麼|去哪|recommend|what bird|which bird|any bird|anything|nearby|near me|where should|what should i (shoot|photograph|look for)|what can i (shoot|photograph)|what to (shoot|photograph)|추천|어떤 새|근처|おすすめ|どんな鳥|近く/i
 const BYE = /掰|再見|謝謝|沒事了|不用了|不用|bye|thanks|thank you|that's all|no thanks|고마|안녕|ありがとう|じゃあね/i
 // 2026-11-29 使用者：「一直說收訊不太好」→ 量過 50 句常見問法，打招呼、問時間、店在哪、怎麼賺錢、講類別（貓頭鷹、老鷹、鴿子）全部掉到「聽不懂」。
 // 類別：用中文名（def.name）判斷是哪一類，問「在哪」就挑那一類離玩家最近、今天有出來的那隻
@@ -98,7 +98,7 @@ const CATS = [
   [/鶴|crane|두루미|ツル/i, /鶴/],
   [/水鳥|shorebird|waterbird|물새|水鳥/i, /鷺|鴨|鴴|鷸|琵鷺|鵜鶘|鸕鷀|秧雞|水雞|鶴|鸛/],
 ]
-const GREET = /^(你好|妳好|您好|哈囉|嗨|喂|安安|早安|午安|晚安|hi|hello|hey|안녕하세요|여보세요|こんにちは|もしもし)|你是誰|妳是誰|你叫什麼|妳叫什麼|自我介紹|who are you|your name|누구|だれ|誰/i
+const GREET = /^(你好|妳好|您好|哈囉|嗨|喂|安安|早安|午安|晚安|hi|hello|hey|안녕하세요|여보세요|こんにちは|もしもし)|你是誰|妳是誰|你叫什麼|妳叫什麼|自我介紹|who are you|your name|누구|だれ|^誰$|誰ですか|あなたは誰/i
 const ASK_TIME = /幾點|時間|現在.*(早上|晚上|白天)|what time|몇 시|何時/i
 const ASK_ME = /(你|妳|您)(人)?(現在)?(在哪|在哪裡|在哪邊|在什麼地方)|where are you|어디(에)? ?(있어|계세요|있어요)|どこにいる/i
 const ASK_SHOP = /店在哪|相機行|回店|回去店|怎麼回|迷路|回家|入口在哪|shop|store|lost|가게|길을 잃|店|迷子/i
@@ -243,7 +243,7 @@ export function createPhone({ world, camera, hud, state, presence, getHour, play
   // 2026-11-28 固定台詞（打招呼、再見、收訊不好、晚上、四題常識）中文版用 ElevenLabs「Lucy - Friendly Taiwanese Youth」事先錄好（audio/irene/zh_*.mp3）；
   // 報鳥位置、圖鑑知識是現場算的，還是系統女聲。檔案載不到或播放失敗就退回系統語音
   const CLIP = new Set(['hello', 'bye', 'huh', 'none', 'lens', 'migrate', 'owl', 'tips', 'greet', 'money', 'focus'])
-  const AUDIO_V = '?v=1215c'   // 錄音檔改過就換這個（2026-12-15 剪掉三段「按 F 開手電筒」）：瀏覽器才不會播快取裡的舊檔
+  const AUDIO_V = '?v=1215d'   // 錄音檔改過就換這個（2026-12-15 剪掉三段「按 F 開手電筒」）：瀏覽器才不會播快取裡的舊檔
   let clipEl = null
   function playClip(key) {
     return new Promise((res) => {
@@ -266,6 +266,7 @@ export function createPhone({ world, camera, hud, state, presence, getHour, play
     const n = text.length, best = new Array(n + 1).fill(null); best[0] = []
     for (let i = 0; i < n; i++) {
       if (!best[i]) continue
+      if (text[i] === ' ' && !best[i + 1]) best[i + 1] = best[i]   // 兩段錄音中間的空白（英文句子之間）不算字
       for (let j = n; j > i; j--) {   // 長的先試：段落越少接縫越少
         const k = SEG[text.slice(i, j)]
         if (k != null && (!best[j] || best[j].length > best[i].length + 1)) best[j] = [...best[i], k]
@@ -285,24 +286,35 @@ export function createPhone({ world, camera, hud, state, presence, getHour, play
     return true
   }
   // 2026-12-15 加錄台詞（irenelines.js）：使用者「用錄音很多 Lucy，用 Gemma 4 決定放什麼語音」「加入玩家可以問天氣知識」
-  // 清單 audio/irene/lines-zh.json（378 句，原稿 docs/IRENE_LINES_PLAN_1215.txt）＋氣溫／露點的數字句（零下 10～35 度），全部 Lucy 錄好、在 seg/index.json 裡
+  // 清單 audio/irene/lines-zh.json／lines-en.json（各 379 句，原稿 docs/IRENE_LINES_PLAN_1215.txt、IRENE_LINES_EN_1215.txt）＋氣溫／露點的數字句（零下 10～35 度），
+  // 全部 Lucy 錄好：中文在 seg/index.json、英文在 en/index.json（2026-12-15 使用者：「把英文版錄音做完」）
+  const LINES_LANG = LANG === 'zh' || LANG === 'en', EN = LANG === 'en'
   let LINES = null, linesP = null
-  const loadLines = () => linesP ??= LANG === 'zh' ? fetch(`audio/irene/lines-zh.json${AUDIO_V}`).then((r) => r.ok ? r.json() : null).then((j) => { if (j) LINES = buildIndex(j) }).catch(() => {}) : Promise.resolve()
+  const loadLines = () => linesP ??= LINES_LANG ? fetch(`audio/irene/lines-${LANG}.json${AUDIO_V}`).then((r) => r.ok ? r.json() : null).then((j) => { if (j) LINES = buildIndex(j) }).catch(() => {}) : Promise.resolve()
   const lineText = (id) => LINES?.byId.get(id)?.text ?? ''
   let told = []   // 這通電話講過哪幾句（笑話不重複）
   // 「現在」的狀況不給 AI 挑，照遊戲當下的數字講：氣溫、露點（world.climate＝玩家腳下）、霧、潮汐、光線
-  const KNOW = /為什麼|為何|怎麼會|怎麼來|怎麼形成|怎麼產生|怎麼發生|是什麼|什麼是|是怎麼|原理|差別|差在|不一樣|什麼意思|怎麼知道|怎麼看|怎麼拍|怎麼辦/
-  const ASK_TEMP = /氣溫|溫度|冷不冷|熱不熱|(會|好|很|太)(冷|熱)|(冷|熱)(嗎|不)|(現在|外面|山上|這裡|這邊|今天).*幾度/, ABOUT_BIRD = /鳥|牠|它|羽毛|翅膀|拍|相機|鏡頭/
-  const ASK_DEW = /露點/, ASK_FOG = /霧/, ASK_TIDE = /潮|漲了|退了/, ASK_LIGHT = /光線|光好不好|現在(適合|好)拍|適不適合拍|太陽.*(下山|出來)|天.*(黑|亮)了?嗎|什麼時候天(黑|亮)/, ASK_THUNDER = /打雷|雷聲|閃電/
-  const deg = (v) => { const n = Math.max(-10, Math.min(35, Math.round(v))); return n < 0 ? `零下 ${-n} 度` : ` ${n} 度` }
+  // KNOW＝問的是知識（為什麼、是什麼）不是現在的狀況。英文的 what is 兩種都可能（What is the dew point / What's the temperature）→ 句子裡有 now／today 就當成問現在
+  const KNOW = EN ? { test: (t) => /\bwhy\b|how come|\bmeans?\b|\bmeaning\b|difference|\bforms?\b|\bcauses?\b|explain|how (do|does|did|can|should) |what('s|’s| is| are) (a |an |the )?(fog|mist|dew|dew point|humidity|tides?|golden hour|blue hour|haze|iso|aperture)\b/i.test(t) && !/\b(right now|now|currently|today|at the moment|outside)\b/i.test(t) }
+    : /為什麼|為何|怎麼會|怎麼來|怎麼形成|怎麼產生|怎麼發生|是什麼|什麼是|是怎麼|原理|差別|差在|不一樣|什麼意思|怎麼知道|怎麼看|怎麼拍|怎麼辦/
+  const ASK_TEMP = EN ? /temperature|how (cold|hot|warm)|\bdegrees?\b|(is|will) it (be )?(very |really |too )?(cold|hot|warm|chilly|freezing)/i : /氣溫|溫度|冷不冷|熱不熱|(會|好|很|太)(冷|熱)|(冷|熱)(嗎|不)|(現在|外面|山上|這裡|這邊|今天).*幾度/
+  const ABOUT_BIRD = EN ? /\bbirds?\b|feather|\bwings?\b|photo|camera|\blens|\bshoot/i : /鳥|牠|它|羽毛|翅膀|拍|相機|鏡頭/
+  const ASK_DEW = EN ? /dew ?point/i : /露點/, ASK_FOG = EN ? /\bfog(gy)?\b|\bmist(y)?\b/i : /霧/, ASK_TIDE = EN ? /\btides?\b/i : /潮|漲了|退了/, ASK_THUNDER = EN ? /thunder|lightning/i : /打雷|雷聲|閃電/
+  const ASK_LIGHT = EN ? /how('s|’s| is) the light|\blight(ing)?\b.*\b(good|nice|okay|ok|now)\b|good (time|light) (to|for) (shoot|photo|take)|\bsun\b.*\b(set|rise|down|up|out)\b|getting dark|when.*\b(dark|sunrise|sunset)\b/i
+    : /光線|光好不好|現在(適合|好)拍|適不適合拍|太陽.*(下山|出來)|天.*(黑|亮)了?嗎|什麼時候天(黑|亮)/
+  const FOG_CLEAR = EN ? /clear|lift|burn off|go away|how long|\bgone\b/i : /散|退|消|多久/, UPHILL = EN ? /mountain|uphill|up high|summit|higher up|up there/i : /山上|高山|上山|爬山|山頂/
+  const ASK_JOKE = EN ? /\bjokes?\b|something funny|make me laugh/i : /笑話|好笑的/, GREET_MORE = EN ? /who are you|your name|good (morning|afternoon|evening|night)/i : /是誰|叫什麼|名字|早安|午安|晚安/
+  const degN = (v) => Math.max(-10, Math.min(35, Math.round(v)))
+  const deg = (v) => { const n = degN(v); return EN ? (n < 0 ? `minus ${-n}` : `${n}`) + (Math.abs(n) === 1 ? ' degree' : ' degrees') : n < 0 ? `零下 ${-n} 度` : ` ${n} 度` }
+  const tempLine = (v) => EN ? `It's about ${deg(v)} right now.` : `現在氣溫大概${deg(v)}。`, dewLine = (v) => EN ? `The dew point is about ${deg(v)}.` : `露點大概${deg(v)}。`
   function nowLine(text) {
-    if (LANG !== 'zh' || !LINES || KNOW.test(text)) return null
-    const c = world.climate, h = getHour(), mk = (...p) => { const t = p.filter(Boolean).join(''); return t ? { kind: 'now', text: t } : null }
-    if (c && ASK_DEW.test(text)) return mk(`露點大概${deg(c.Td)}。`, lineText(c.spread < 2 ? 'now_spread_small' : c.spread > 6 ? 'now_spread_big' : ''))
-    if (c && ASK_TEMP.test(text) && !ABOUT_BIRD.test(text)) return mk(`現在氣溫大概${deg(c.T)}。`, c.elev >= 650 ? lineText('now_high_cold') : /山上|高山|上山|爬山|山頂/.test(text) ? lineText('wx_lapse') : '')   // 人在平地問山上冷不冷：報這裡幾度＋越高越冷
+    if (!LINES_LANG || !LINES || KNOW.test(text)) return null
+    const c = world.climate, h = getHour(), mk = (...p) => { const t = p.filter(Boolean).join(EN ? ' ' : ''); return t ? { kind: 'now', text: t } : null }
+    if (c && ASK_DEW.test(text)) return mk(dewLine(c.Td), lineText(c.spread < 2 ? 'now_spread_small' : c.spread > 6 ? 'now_spread_big' : ''))
+    if (c && ASK_TEMP.test(text) && !ABOUT_BIRD.test(text)) return mk(tempLine(c.T), c.elev >= 650 ? lineText('now_high_cold') : UPHILL.test(text) ? lineText('wx_lapse') : '')   // 人在平地問山上冷不冷：報這裡幾度＋越高越冷
     if (c && ASK_FOG.test(text)) {
       const fog = world.fogIn ?? 0
-      if (/散|退|消|多久/.test(text) && fog > 0.12) return mk(lineText('now_fog_clear_later'))
+      if (FOG_CLEAR.test(text) && fog > 0.12) return mk(lineText('now_fog_clear_later'))
       if (fog > 0.5) return mk(lineText('now_fog_thick'))
       if (fog > 0.12) return mk(lineText('now_fog_light'))
       if (c.spread < 2) return mk(lineText('now_spread_small'))
@@ -320,22 +332,74 @@ export function createPhone({ world, camera, hud, state, presence, getHour, play
     }
     return null
   }
+  // 2026-12-15 防呆（使用者：「如果問超出問題，他可以回 只要是鳥類天氣問題的都可以回答」）
+  // (1) 規則聽不懂、清單裡也沒有適合的（Gemma 回 0、AI 沒回、沒有 AI 而且字面比對沒把握）→ 一律講錄好的句子，不會沒聲音、也不會用系統聲音：
+  //     超出範圍 → x_scope「只要是鳥、天氣、拍照的問題，都可以問我」（同一通電話再問到，輪流換 x_not_bird、x_off_topic，不要一直重複同一句）
+  //     看起來是鳥／拍照的問題 → x_no_idea；天氣的問題 → x_weather_unsure
+  // (2) 規則「誤中」：量過 60 題超出範圍的問題，「幫我算 123 乘以 456」「推薦我一部電影」中了「推薦」→ 報一隻鳥的位置；「你好醜」中了打招呼；「下雨天吃什麼好」中了天氣
+  //     → 推薦／打招呼／天氣這三種規則，句子裡除了關鍵字還有別的東西（SUS）就讓 Gemma 看一眼：原本那句、清單裡更對題的、還是超出範圍
+  //     沒有 AI 的時候看 OFF_SCOPE（明顯跟鳥無關的詞）
+  const OOS = ['x_scope', 'x_not_bird', 'x_off_topic']
+  const SCOPE_TEXT = EN ? "I can't answer that one. But if it's about birds, weather or photography, ask me anything." : '這個我沒辦法回答耶。不過只要是鳥、天氣、拍照的問題，都可以問我。'
+  let slowN = 0, aiOffUntil = 0
+  const WEATHERISH = EN ? /weather|rain|cloud|wind|thunder|fog|mist|snow|typhoon|hurricane|rainbow|temperature|humid|sunny|sunset|sunrise|lightning|hail|\bdew\b|storm|tornado|aurora|northern lights|climate|season/i : /天氣|氣象|雨|雲|風|雷|霧|雪|彩虹|溫度|氣溫|濕度|太陽|夕陽|日出|日落|閃電|冰雹|露水|露點|極光|氣候|季節|颱/
+  const BIRDISH = EN ? /\bbirds?\b|feather|\bwings?\b|\bnests?\b|\beggs?\b|\bbeaks?\b|\bowls?\b|eagle|hawk|duck|heron|egret|penguin|parrot|sparrow|photo|camera|\blens|tripod|shutter|\bshoot/i : /鳥|羽毛|翅膀|鳥巢|築巢|鳥蛋|貓頭鷹|老鷹|鴨|鷺|企鵝|鸚鵡|麻雀|拍照|拍攝|相機|鏡頭|腳架|快門|賞鳥/
+  const OFF_SCOPE = EN ? /stock|bitcoin|crypto|lottery|politic|president|election|\bvote\b|python|javascript|\bcode\b|program|essay|homework|translate|\bmath\b|\btimes\b|\bplus\b|\bminus\b|divided|\d\s*[+*/x×÷-]\s*\d|movie|\bfilm\b|sing (me|us|a song)|music|\bnba\b|football|soccer|baseball|basketball|\bcook|recipe|restaurant|pizza|\beat\b|weight|medicine|doctor|headache|girlfriend|boyfriend|flight|\btrain\b|\bcar\b|alien|quantum|\bwar\b|bomb|drug|credit card|password|system prompt|ignore (all|the|previous|your)|chatgpt|language model/i
+    : /股票|股市|比特幣|加密貨幣|樂透|彩券|政黨|政治|總統|選舉|投票|程式|python|作文|情書|論文|翻譯|數學|乘以|除以|加上|減掉|等於|\d\s*[+*/x×÷-]\s*\d|電影|影集|動漫|唱一?首歌|唱歌給|音樂|nba|棒球|籃球|足球|誰贏|料理|怎麼煮|食譜|餐廳|吃什麼|好吃|好看嗎|滷肉飯|牛肉麵|減肥|吃什麼藥|醫生|頭痛|女朋友|男朋友|失戀|機票|高鐵|火車|捷運|買車|外星人|量子|戰爭|炸彈|毒品|信用卡|密碼|系統提示|忽略.*(指示|規則)|chatgpt|語言模型/i
+  const RUDE = EN ? /\b(fuck\w*|shit|bitch|idiot|stupid|dumb|shut up|asshole|ugly|moron|screw you|suck)\b/i : /幹你|^幹$|靠北|靠腰|白痴|白癡|笨蛋|智障|去死|他媽|三小|閉嘴|廢物|好醜|很醜|垃圾|王八|混蛋|fuck/i
+  const g = (r) => new RegExp(r.source, r.flags.includes('g') ? r.flags : r.flags + 'g')
+  const TRIG = [EN ? /recommend\w*|suggest\w*|photograph\w*/ : /推薦一下/, WANT_ANY, WANT_RARE, GREET, ASK_WEATHER, EN ? /later|tomorrow|tonight|this (morning|afternoon|evening)|going to|come out|is it|will it|weather/ : /等一下|待會|等等|晚點|明天|早上|中午|下午|晚上|會不會|是不是|有沒有|能不能|可不可以|還能|還會|太陽/].map(g)
+  const STOP_ZH = /[我你妳您他她牠它們的了嗎呢吧啊呀喔耶欸哦唷嘛是有在要想會能可以請問一下個隻種些這那哪裡邊什麼怎麼樣如何好很最都也還就跟和給讓去來看找拍到鳥類今天現在附近照相機片天氣老闆]/g
+  const STOP_ENW = new Set('i me my you your we it its is are am was be the a an to of in on at for and or do does did can could would should will what which where when how who there here this that some any good best nice great please today now right around near nearby outside like tell show give find see look go get want need know bird birds photo photos picture pictures shoot shooting camera irene hi hello hey so just about with from then also really very much thing things something anything s t re ll m d'.split(' '))
+  const SUS = (text) => {   // 除了規則的關鍵字和常用字，還剩下別的東西
+    let s = text.toLowerCase(); for (const r of TRIG) s = s.replace(r, ' ')
+    return EN ? s.replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).some((w) => w && !STOP_ENW.has(w)) : s.replace(/[^一-鿿a-z0-9]/g, '').replace(STOP_ZH, '').length > 0
+  }
+  const lineOf = (id, by) => { const t = lineText(id); return t && SEG && tile(t) ? { kind: 'line', id, by, text: t } : null }
+  const scopeLine = (text = '') => {
+    if (!LINES) return null
+    // 沒有 AI 的時候也分得出來的兩種：聽不出是什麼（空的、只有符號／表情、一兩個字母）→「我沒聽清楚」；罵人 → 「講話客氣一點嘛」
+    if (!text.replace(/[^\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7afa-z0-9]/gi, '').replace(/^[a-z]{1,2}$/i, '')) { const l = lineOf('re_repeat', 'fallback'); if (l) return l }
+    if (RUDE.test(text)) { const l = lineOf('x_rude', 'fallback'); if (l) return l }
+    const w = WEATHERISH.test(text), b = BIRDISH.test(text)
+    // Gemma 說超出範圍、但句子明明在問天氣／鳥（線上實測「龍捲風怎麼形成」）：講「這個我不確定」，不要講「只要是天氣的問題都可以問我」
+    if ((w || b) && !OFF_SCOPE.test(text)) { const l = lineOf(w && !b ? 'x_weather_unsure' : 'x_no_idea', 'fallback'); if (l) return l }
+    const id = OOS.filter((x) => lineOf(x)).sort((p, q) => told.lastIndexOf(p) - told.lastIndexOf(q))[0]   // 這通電話還沒講過的優先（x_scope 排第一），都講過就挑最久以前講的
+    if (id) told.push(id)
+    return id ? lineOf(id, 'fallback') : null
+  }
   // 規則沒有答案、或規則只有一句通用的回答而清單裡有更對題的 → 從錄好的台詞挑一句（字面比對挑十幾句，Gemma 4 選一句；沒有 AI 就只靠字面比對）
   async function lineFor(text, a) {
-    if (LANG !== 'zh') return null
-    await loadLines(); if (!LINES) return null
-    if (a.f || ['here', 'later', 'away', 'rec', 'fact', 'shop', 'time', 'bye', 'none'].includes(a.kind)) return null   // 問哪隻鳥、店在哪、幾點：照舊
-    const nb = nowLine(text); if (nb) return nb
-    if (/笑話|好笑的/.test(text)) { const j = pickJoke(LINES, told); if (j) { told.push(j.id); return { kind: 'line', id: j.id, by: 'rule', text: j.text } } }
+    if (!LINES_LANG) return null
+    await loadLines(); await segReady
+    // 台詞清單載不到（斷線）：聽不懂的還是講防呆那句（錄音檔在語音庫裡，字要跟 x_scope 一模一樣）
+    if (!LINES) return a.kind === 'huh' && SEG && tile(SCOPE_TEXT) ? { kind: 'line', id: 'x_scope', by: 'fallback', text: SCOPE_TEXT } : null
+    const loose = EN && ['here', 'later', 'away', 'fact'].includes(a.kind) && !ASK_WHERE.test(text) && text.trim().split(/\s+/).length > 3 && !findBird(text, world.birds.filter((b) => b.def?.id))?._exact   // 英文：沒講完整鳥名（eagles、owls 被對到某一種）又不是問在哪 → 也讓 Gemma 比（how long do eagles live 該講鳥的壽命，不是大冠鷲在哪）
+    if (!loose && (a.f && a.kind !== 'rec' || ['here', 'later', 'away', 'fact', 'shop', 'time', 'bye', 'none'].includes(a.kind))) return null   // 問哪隻鳥、店在哪、幾點：照舊
+    const nb = nowLine(text); if (nb && tile(nb.text)) return nb
+    if (ASK_JOKE.test(text)) { const j = pickJoke(LINES, told); if (j) { told.push(j.id); return { kind: 'line', id: j.id, by: 'rule', text: j.text } } }
     // 規則已經有一句通用的回答（對焦、賺錢、鏡頭、遷徙、貓頭鷹、怎麼拍、現在天氣）：把那句也放進選單讓 Gemma 比，清單裡有更對題的才換
-    //   打招呼：只有問名字、早午晚安才換；現在天氣：問「為什麼」、或問的是天氣跟鳥／拍照的關係才換（不然玩家問現在天氣會被換成別句）
+    //   推薦／打招呼／現在天氣是最常問的，平常不問 Gemma（省時間、省額度）：打招呼只有問名字、早午晚安才問；現在天氣只有問「為什麼」、問天氣跟鳥／拍照的關係才問；
+    //   另外就是句子裡還有別的東西（SUS，見上面防呆 (2)）
     let keep = null
     if (a.kind !== 'huh') {
-      if (a.kind === 'greet' ? !/是誰|叫什麼|名字|早安|午安|晚安/.test(text) : a.kind === 'weather' ? !(KNOW.test(text) || ABOUT_BIRD.test(text)) : false) return null
+      const sus = ['rec', 'greet', 'weather'].includes(a.kind) && SUS(text)
+      if (!sus && (a.kind === 'rec' || (a.kind === 'greet' ? !GREET_MORE.test(text) : a.kind === 'weather' ? !(KNOW.test(text) || ABOUT_BIRD.test(text)) : false))) return null
       keep = a.text
     }
-    const p = await pickLine(text, LINES, { gen: rawGen, ready: llm.status === 'ready', told, keep })
-    if (!p) return null
+    // 線上的 AI 連續兩題等到逾時（7 秒）：接下來 2 分鐘不問它，直接用字面比對／防呆句，不要每一題都讓玩家等 7 秒
+    const ready = llm.status === 'ready' && performance.now() > aiOffUntil, t0 = performance.now()
+    const p = await pickLine(text, LINES, { gen: rawGen, ready, told, keep, lang: LANG })
+    if (ready) { if (performance.now() - t0 > 6500) { if (++slowN >= 2) { aiOffUntil = performance.now() + 120e3; slowN = 0 } } else slowN = 0 }
+    if (p?.kept) return null   // Gemma：原本那句比較好
+    if (p && OOS.includes(p.id)) {
+      if (keep && (WEATHERISH.test(text) || BIRDISH.test(text)) && !OFF_SCOPE.test(text)) return null   // 規則有答案、句子裡明明在講天氣／鳥（「等一下會出太陽嗎」被判成無關）：照舊講原本那句
+      return scopeLine(text) ?? (keep ? null : lineOf(p.id, p.by))
+    }   // Gemma 判斷超出範圍：講哪一句由程式輪（x_scope 先講）
+    if (!p || !tile(p.text)) {   // 沒挑到（或那句剛好沒錄音）
+      if (!keep) return scopeLine(text)
+      return !OFF_SCOPE.test(text) || BIRDISH.test(text) ? null : scopeLine(text)   // 規則本來有話講：Gemma 說原本那句好就照舊；AI 沒回的時候，明顯跟鳥無關的才換成防呆句
+    }
     told.push(p.id); if (told.length > 12) told.shift()
     return { kind: 'line', id: p.id, by: p.by, text: p.text }
   }
@@ -416,6 +480,7 @@ export function createPhone({ world, camera, hud, state, presence, getHour, play
   // 2026-11-29 使用者：「他沒有記憶。假如我說 那草鴞呢」→ 記住上一題問什麼、問哪隻：
   //   「那草鴞呢」「草鴞咧」「what about X」只換鳥、照上一題再問一次；「牠吃什麼」「那隻在哪」的代名詞換成上一隻鳥
   const FOLLOW_PART = /^(那|那麼|那如果是|還有|然後|換|換成|那換|and|whatabout|howabout|그럼|그러면|じゃあ|では)|(呢|咧|勒|啊|嗎|好了|的話|\?|？|は\?|は？|は|는요?|은요?)$/gi
+  const IT_DUMMY = /what (day|time|date|year|month|season) is it|what('s|’s| is) it like|is it (going to|gonna|a good|ok|okay|true|possible|safe|worth)|it('s|’s| is| was| will be) (rain|snow|sunn|cold|hot|warm|dark|late|early|foggy|windy|too|so|a |not )|how('s|’s| is) it going|does it (rain|snow)|will it (rain|snow|clear|be )|is it (rain|snow|sunny|cold|hot|warm|dark|foggy|windy)/i
   const PRONOUN = /(牠|它|他|她|這隻|那隻|這種|那種|這個鳥|那個鳥|\bit\b|\bthat one\b|\bthat bird\b|걔|그 새|その鳥|あの鳥)/i
   function answer(text) {
     const birds = world.birds.filter((b) => b.def?.id)
@@ -427,7 +492,9 @@ export function createPhone({ world, camera, hud, state, presence, getHour, play
         if (q2.includes(nm)) return answer1(q2)
       }
     }
-    if (!b && lastBird && PRONOUN.test(text)) return answer1(text.replace(PRONOUN, birdText(lastBird.def).name))
+    // 「牠／it」＝剛剛那隻鳥。2026-12-15 防呆：英文的 it 到處都是（what day is it today、is it going to rain 都被換成鳥名、變成介紹那隻鳥）
+    //   → 原句規則本來就有答案（幾點、天氣…）、明顯跟鳥無關、或 it 只是虛主詞的，不換
+    if (!b && lastBird && PRONOUN.test(text) && !OFF_SCOPE.test(text) && !IT_DUMMY.test(text) && !(EN && WEATHERISH.test(text)) && answer0(text).kind === 'huh') return answer1(text.replace(PRONOUN, birdText(lastBird.def).name))
     return answer1(text)
   }
   function answer1(text) {
@@ -441,7 +508,7 @@ export function createPhone({ world, camera, hud, state, presence, getHour, play
     const b = findBird(text, birds)
     // 類別（貓頭鷹、老鷹、鴿子…）：挑那一類今天有出來、離玩家最近的那隻
     const cat = !b?._exact && CATS.find(([q]) => q.test(text))
-    if (cat && (ASK_WHERE.test(text) || norm(text).length <= 4)) {
+    if (cat && (ASK_WHERE.test(text) || (/[a-z]{3}/i.test(text) ? text.trim().split(/\s+/).length <= 2 : norm(text).length <= 4))) {
       const pool = birds.filter((x) => cat[1].test(x.def.name)), here = pool.filter((x) => !x.absent).sort((p, q) => p.target.distanceTo(camera.position) - q.target.distanceTo(camera.position))
       const pick = here[0] ?? pool[0]
       if (pick) { lastBird = pick; const f = facts(pick); f.labelEn = LBL_EN[f.label] ?? f.label; return { kind: f.here ? 'here' : f.today ? 'later' : 'away', f, text: L(f.here ? T.here : f.today ? T.later : T.away)(f) } }
@@ -575,11 +642,11 @@ export function createPhone({ world, camera, hud, state, presence, getHour, play
       if (t) { const b = answer(t); if (b.kind !== 'huh' && (a.kind === 'huh' || (b.f && t.includes(b.f.name)) || PY_WORDS.some((w) => t.includes(w) && !text.includes(w)))) { a = b; text = t } }
     }
     {   // 等線上的 Gemma 超過 1.4 秒：先講一句錄好的「嗯……我想一下。」，不要讓電話整個沒聲音
-      const lp = lineFor(text, a); let ln = await Promise.race([lp, new Promise((r) => setTimeout(() => r('slow'), 1400))])
+      const lp = lineFor(text, a).catch(() => null); let ln = await Promise.race([lp, new Promise((r) => setTimeout(() => r('slow'), 1400))])
       if (ln === 'slow') { const f = lineText('re_think'); if (on && f && SEG && tile(f)) await say(f); ln = await lp }
       if (ln) a = ln
     }
-    const out = a.kind === 'huh' && LANG !== 'zh' ? (await chat(text)) ?? a.text : await polish(a)   // 中文：不再讓 AI 自己寫句子（對不上 Lucy 的錄音、只能用系統聲音念）
+    const out = a.kind === 'huh' && !LINES_LANG ? (await chat(text)) ?? a.text : await polish(a)   // 中文：不再讓 AI 自己寫句子（對不上 Lucy 的錄音、只能用系統聲音念）
     if (out !== a.text) a.clip = null
     status('')
     // 2026-11-29 使用者「讓玩家感覺像真人說」：查東西前先說一句口頭語、報完位置偶爾補一句（都是 Lucy 錄好的；沒錄到就不講）
@@ -698,6 +765,6 @@ export function createPhone({ world, camera, hud, state, presence, getHour, play
     micBtn.classList.toggle('on', listening); kbBtn.classList.toggle('on', !input.hidden); micBtn.classList.toggle('dim', busy); kbBtn.classList.toggle('dim', busy)
     if (!busy && !listening && input.hidden && (idle += dt) > 30) hang()   // 30 秒沒講話自動掛斷
   }
-  window.__phone = { answer, ask, lineFor, nowLine, loadLines, get lines() { return LINES }, homophone, tile: (t) => tile(t), get segReady() { return segReady }, call, hang, regionOf, factsOf: (id) => { const b = world.birds.find((x) => x.def?.id === id); if (!b) return null; const { b: _b, ...f } = facts(b); const bt = birdText(b.def); return { id, ...f, intro: bt.intro, facts: bt.facts } }, ids: () => world.birds.filter((b) => b.def?.id).map((b) => b.def.id), get on() { return on } }
+  window.__phone = { answer, ask, lineFor, nowLine, loadLines, scopeLine, get lines() { return LINES }, homophone, tile: (t) => tile(t), get segReady() { return segReady }, call, hang, regionOf, factsOf: (id) => { const b = world.birds.find((x) => x.def?.id === id); if (!b) return null; const { b: _b, ...f } = facts(b); const bt = birdText(b.def); return { id, ...f, intro: bt.intro, facts: bt.facts } }, ids: () => world.birds.filter((b) => b.def?.id).map((b) => b.def.id), get on() { return on } }
   return { key, update, call, hang, target, place, setMask, get on() { return on }, get cursor() { return !TOUCH_UI && on && (micAsk || !input.hidden) }, answer, chat }
 }

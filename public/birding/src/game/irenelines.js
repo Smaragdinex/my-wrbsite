@@ -11,7 +11,16 @@
 
 const STOP1 = new Set('的了嗎呢啊吧喔耶我你妳他她是有在會要不都很也就那這嘛呀哦欸請問一個說跟和'.split(''))
 const norm = (s) => String(s).toLowerCase().replace(/[^一-鿿a-z0-9]/g, '')
+// 英文版（2026-12-15 使用者：「把英文版錄音做完」）：照「字」比不是照「字母」比。去掉常見虛詞、簡單去字尾（birds→bird、raining→rain），再加相鄰兩個字的組合
+const STOP_EN = new Set('a an the is are was were be been am do does did i you me my your it its to of in on at for and or so that this there they them their he she we us with as by from about help helps player says say could would should will have has had if then than just very really please'.split(' '))
+const stem = (w) => w.length > 4 ? w.replace(/(ing|ed|es|s)$/, '').replace(/([b-df-hj-np-tv-z])\1$/, '$1') : w.length === 4 ? w.replace(/s$/, '') : w   // 很粗的去字尾：只求問句和清單兩邊變成同一個字
+function gramsEn(s) {
+  const ws = String(s).toLowerCase().replace(/['’]s\b/g, '').replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/).filter((w) => w && !STOP_EN.has(w)).map(stem), out = new Set()
+  for (let i = 0; i < ws.length; i++) { out.add(ws[i]); if (i + 1 < ws.length) out.add(ws[i] + ' ' + ws[i + 1]) }
+  return out
+}
 function grams(s) {
+  if (!/[一-鿿]/.test(s)) return gramsEn(s)
   const t = norm(s), out = new Set()
   for (let i = 0; i < t.length; i++) {
     if (!STOP1.has(t[i])) out.add(t[i])
@@ -52,10 +61,15 @@ export function shortlist(q, ix, k = 12) {
 }
 
 // 每次都附在選單最後的幾句：罵人、完全無關、聽不清楚這些，字面比對抓不到，要靠 Gemma 判斷
-const ALWAYS = ['x_weather_unsure', 'x_no_idea', 'x_not_bird', 'x_off_topic', 'x_rude', 're_repeat']
+const ALWAYS = ['x_weather_unsure', 'x_no_idea', 'x_not_bird', 'x_off_topic', 'x_rude', 're_repeat', 'x_scope']   // x_scope＝防呆句（2026-12-15）：超出範圍就講「只要是鳥、天氣、拍照的問題都可以問我」
+const OFF = ['x_not_bird', 'x_off_topic', 'x_rude', 'x_homework', 'x_scope']
 const JOKES = ['me_joke1', 'me_joke2', 'me_joke3']
 
-export function buildPrompt(q, opts) {
+export function buildPrompt(q, opts, lang = 'zh') {
+  if (lang === 'en') return "You are helping Irene, who runs the camera shop at a birding park, answer the phone. A customer said something. From the numbered replies below, pick the one that best answers it.\n"
+    + 'Output only one number. No explanation, no other words. If none of them fits, output 0.\n\n'
+    + `Customer: "${q.slice(0, 160)}"\n\n`
+    + opts.map((o, i) => `${i + 1}. (${o.when}) ${o.text}`).join('\n')
   return '你在幫賞鳥公園相機行的老闆 Irene 接電話。客人說了一句話，請從下面編號的回答裡，挑最適合用來回這句話的一個。\n'
     + '只輸出一個編號，不要解釋、不要加別的字。沒有任何一句適合就輸出 0。\n\n'
     + `客人說：「${q.slice(0, 80)}」\n\n`
@@ -72,7 +86,7 @@ const hedged = (fn, after, timeout) => new Promise((res, rej) => {
 // gen(messages, opts) → 文字（judge.js 的 rawGen）；ready＝現在有沒有 AI 可以問；told＝這通電話講過的編號（笑話不重複）
 // keep＝規則原本要講的那句（有的話）：一起放進選單讓 Gemma 比，它覺得原本那句比較好就回 null（照舊講原本那句）
 // 回傳 { id, text, by: 'llm' | 'lex' } 或 null
-export async function pickLine(q, ix, { gen, ready, told = [], keep = null, timeout = 7000 } = {}) {
+export async function pickLine(q, ix, { gen, ready, told = [], keep = null, timeout = 7000, lang = 'zh' } = {}) {
   const top = shortlist(q, ix, 12)
   const lex = () => {
     const a = top[0], b = top[1]
@@ -84,14 +98,15 @@ export async function pickLine(q, ix, { gen, ready, told = [], keep = null, time
   }
   if (!ready || !gen) return lex()
   const opts = top.map((t) => ({ id: t.id, when: t.when, text: t.text }))
-  if (keep) opts.unshift({ id: '__keep', when: '一般的回答', text: keep.slice(0, 70) })
-  else for (const id of ALWAYS) if (!opts.some((o) => o.id === id)) { const l = ix.byId.get(id); if (l) opts.push({ id, when: l.when, text: l.text }) }
+  if (keep) opts.unshift({ id: '__keep', when: lang === 'en' ? 'general answer' : '一般的回答', text: keep.slice(0, lang === 'en' ? 160 : 70) })
+  for (const id of keep ? OFF : ALWAYS) if (!opts.some((o) => o.id === id)) { const l = ix.byId.get(id); if (l) opts.push({ id, when: l.when, text: l.text }) }   // 規則有原本那句的時候也放「超出範圍」的選項（「推薦我一部電影」不該推薦鳥）
   try {
-    const msg = [{ role: 'user', content: buildPrompt(q, opts) }]
+    while (opts.length > 8 && buildPrompt(q, opts, lang).length > 5200) opts.splice(Math.max(1, opts.length - (keep ? OFF : ALWAYS).length - 1), 1)   // 線上那邊一次最多收 6000 字（英文台詞長，量過最長 4005）：太長就從字面比對排最後的拿掉
+    const msg = [{ role: 'user', content: buildPrompt(q, opts, lang) }]
     const raw = await hedged(() => gen(msg, { max_tokens: 6, temperature: 0 }), 2500, timeout)
     const n = +(/\d+/.exec(String(raw))?.[0] ?? -1)
     if (n === 0) return null                         // Gemma 說都不適合 → 電話說「不太確定」
-    if (opts[n - 1]?.id === '__keep') return null    // 原本那句比較好
+    if (opts[n - 1]?.id === '__keep') return { kept: true, id: '__keep', text: '', by: 'llm' }   // 原本那句比較好（phone.js 看 kept：照舊講原本那句）
     if (n >= 1 && n <= opts.length) return done(opts[n - 1].id, 'llm')
   } catch {}
   return lex()                                       // AI 沒回、回了怪東西 → 退回字面比對
