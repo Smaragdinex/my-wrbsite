@@ -18,7 +18,7 @@ import { createCommissions } from './commissions.js'
 import { createProductView } from './product.js'
 import { buildStore, preloadStore } from './store.js'
 import { loadState, saveState, putPhoto, deletePhoto, allPhotos } from './save.js'
-import { judgePhoto, loadLLM, llm, rawGen, RARITY } from './judge.js'
+import { judgePhoto, loadLLM, useCloudLLM, llm, rawGen, RARITY } from './judge.js'
 import { createFlight, flyModels } from './flight.js'
 import { createPresence } from './presence.js'
 import { createPhone } from './phone.js'
@@ -296,8 +296,14 @@ window.gtag?.('event', 'world_loaded', { load_sec: Math.round((performance.now()
 const IPAD = /Macintosh|iPad|iPhone/.test(navigator.userAgent) && navigator.maxTouchPoints > 1   // 接鍵盤／觸控板的 iPad 不算觸控為主（TABLET 是 false），用這個補抓；真的 Mac 是 0
 const BIG_PC = (navigator.deviceMemory ?? 8) >= 8 && !LOWMEM && !TABLET && !IPAD
 const AI_Q = new URLSearchParams(location.search).get('ai')
-if (!PHONE && AI_Q !== '0' && (BIG_PC || AI_Q === '1')) loadLLM(() => hud.setStatus(llm.status === 'loading' ? tr('老闆的 AI 準備中… {p}%（第一次要下載約 1.5 GB）', { p: Math.round(llm.progress * 100) }) : ''))
-else if ((PHONE || TABLET || IPAD) && AI_Q !== '1' && globalThis.caches) caches.keys().then((ks) => { for (const k of ks) if (/^webllm\//.test(k)) caches.delete(k) }).catch(() => {})
+// 2026-12-15 跑不動本地模型的（平板、手機、記憶體小、沒有 WebGPU 或載入失敗）改問線上的老闆（judge.js useCloudLLM → 官網 Worker）。
+// 只在官網和本機開發時開（桌面版 App 不是這個網域，Worker 不收）；?ai=0 全關、?ai=1 強制本地、?ai=cloud 強制線上
+const CLOUD_OK = AI_Q !== '0' && AI_Q !== '1' && /^(xarts\.games|localhost|127\.0\.0\.1)$/.test(location.hostname)
+if (!PHONE && AI_Q !== '0' && AI_Q !== 'cloud' && (BIG_PC || AI_Q === '1')) loadLLM(() => hud.setStatus(llm.status === 'loading' ? tr('老闆的 AI 準備中… {p}%（第一次要下載約 1.5 GB）', { p: Math.round(llm.progress * 100) }) : '')).then(() => { if (llm.status === 'failed' && CLOUD_OK) useCloudLLM() })
+else {
+  if (CLOUD_OK) useCloudLLM()
+  if ((PHONE || TABLET || IPAD) && AI_Q !== '1' && globalThis.caches) caches.keys().then((ks) => { for (const k of ks) if (/^webllm\//.test(k)) caches.delete(k) }).catch(() => {})
+}
 
 // 首頁：開始遊戲／設定／操作說明。開始＝鎖定滑鼠（瀏覽器規定要使用者點擊才能鎖）；按 Esc 解鎖就回到這個選單（按鈕變「繼續」）
 const settings = createSettings({ world, player })

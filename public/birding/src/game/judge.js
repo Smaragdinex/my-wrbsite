@@ -102,7 +102,33 @@ export function loadLLM(onUpdate, base = LLM_BASE) {
   })().catch((e) => { console.warn('[judge] AI 老闆沒辦法啟動，改用寫好的評語：', e?.message ?? e); llm.status = 'failed'; engine = null; onUpdate?.() })
   return loading
 }
+// ---------- 線上的老闆（2026-12-15）----------
+// iPad／手機／記憶體小、沒有 WebGPU 的電腦跑不動上面那個本地模型（iPad 還因此整個分頁被系統砍掉）→ 改問官網的 Worker
+// （my-wrbsite/worker/src/index.js 的 /api/boss/chat，Cloudflare Workers AI 的 Gemma 4）。送出去的只有提示詞（照片量到的數據；電話閒聊是玩家講的那句話），不送照片。
+// Worker 那邊有每個 IP 每小時次數、全站每日用量上限（不超過免費額度）；被擋或連不上就停一陣子不問、用寫好的評語，不會卡住賣照片。
+// 本機開發可以用 ?bossapi=埠號 指到本機跑的 Worker（只收數字、只在 localhost 有效）
+const _bossPort = typeof location !== 'undefined' && /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? /[?&]bossapi=(\d{2,5})(?:&|$)/.exec(location.search)?.[1] : null
+const CLOUD_API = _bossPort ? `http://127.0.0.1:${_bossPort}/api/boss/chat` : typeof location !== 'undefined' && location.hostname === 'xarts.games' ? '/api/boss/chat' : 'https://xarts.games/api/boss/chat'
+let cloudT = 0
+const cloudPause = (ms) => { llm.status = 'failed'; clearTimeout(cloudT); cloudT = setTimeout(() => { if (llm.device === 'cloud') llm.status = 'ready' }, ms) }
+export function useCloudLLM(onUpdate) {
+  if (engine || llm.status === 'loading') return
+  llm.device = 'cloud'; llm.model = 'gemma-4 (cloud)'; llm.status = 'ready'; llm.progress = 1; onUpdate?.()   // 名字要 gemma 開頭：msgsFor 用它決定對話格式
+}
+const askCloud = async (messages, opts) => {
+  let r
+  try { r = await fetch(CLOUD_API, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ messages, ...opts }) }) }
+  catch (e) { cloudPause(120e3); throw new Error('線上的老闆連不上：' + (e?.message ?? e)) }
+  if (!r.ok) {
+    const err = (await r.json().catch(() => ({}))).error ?? ''
+    // daily＝今天全站額度用完（UTC 0 點重算）→ 停到那時候；rate＝這個網路問太多次 → 10 分鐘；其他（還沒部署、模型出錯）→ 5 分鐘
+    cloudPause(err === 'daily' ? 86400e3 - (Date.now() % 86400e3) + 60e3 : err === 'rate' ? 600e3 : 300e3)
+    throw new Error(`線上的老闆沒回（${r.status} ${err}）`)
+  }
+  return String((await r.json()).text ?? '')
+}
 const ask = async (messages, opts) => {
+  if (!engine) { if (llm.device === 'cloud') return askCloud(messages, opts); throw new Error('沒有模型') }
   const r = await engine.chat.completions.create({ messages, ...opts })
   return r.choices[0].message.content
 }
@@ -166,4 +192,4 @@ export async function judgePhoto(p) {
   }
 }
 // 除錯：直接丟訊息給模型
-export const rawGen = (msgs, opts = { max_tokens: 60, temperature: 0 }) => engine ? ask(msgs, opts) : Promise.resolve('(no model)')
+export const rawGen = (msgs, opts = { max_tokens: 60, temperature: 0 }) => engine || (llm.device === 'cloud' && llm.status === 'ready') ? ask(msgs, opts) : Promise.resolve('(no model)')
