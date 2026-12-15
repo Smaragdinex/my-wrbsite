@@ -101,12 +101,14 @@ async function bossChat(req, env, cors) {
   if (await bossAdd(env, `i:${ipHash}:${Math.floor(now / 3600)}`, 1, now) > BOSS_PER_IP_HOUR) return json({ error: 'rate' }, 429, cors);
 
   let r;
-  try { r = await env.AI.run(BOSS_MODEL, { messages, max_tokens, temperature, top_p }); }
+  // Gemma 4 預設會先「思考」(reasoning_content),70 個 token 全花在那裡、content 是空的 → 關掉。max_tokens 在這個模型已改名 max_completion_tokens
+  try { r = await env.AI.run(BOSS_MODEL, { messages, max_completion_tokens: max_tokens, temperature, top_p, chat_template_kwargs: { enable_thinking: false } }); }
   catch (e) { return json({ error: 'ai', detail: String(e?.message ?? e).slice(0, 200) }, 502, cors); }
   const text = String(r?.response ?? r?.choices?.[0]?.message?.content ?? '').trim();
-  // 記帳:模型有回報 token 數就照它的,沒有就用字數估(中文一個字大約一個 token,往多的估)
+  // 記帳:回應裡有 usage.neurons 就照它的;沒有就用 token 數算,再沒有用字數估(中文一個字大約一個 token,往多的估)
   const u = r?.usage ?? {}, tin = +u.prompt_tokens || chars, tout = +u.completion_tokens || Math.max(text.length, max_tokens / 2);
-  await bossAdd(env, 'd:' + day, Math.ceil((tin * BOSS_NEURON_IN + tout * BOSS_NEURON_OUT) * 100), now);
+  const neurons = +u.neurons > 0 ? +u.neurons : tin * BOSS_NEURON_IN + tout * BOSS_NEURON_OUT;
+  await bossAdd(env, 'd:' + day, Math.ceil(neurons * 100), now);
   if (Math.random() < 0.02) await env.DB.prepare('DELETE FROM boss_usage WHERE t < ?').bind(now - 3 * 86400).run();   // 偶爾清掉三天前的計數
   if (!text) return json({ error: 'empty' }, 502, cors);
   return json({ text }, 200, cors);
