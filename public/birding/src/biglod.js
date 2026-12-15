@@ -9,8 +9,10 @@ import * as THREE from 'three'
 
 const OFF = typeof location !== 'undefined' && /[?&]biglod=0/.test(location.search)
 let simp = null
-if (!OFF) import('https://cdn.jsdelivr.net/npm/meshoptimizer@0.22.0/meshopt_simplifier.module.js')
+// 主執行緒這份只當備援（背景執行緒開不起來時才用），等真的需要才載
+const loadSimp = () => import('https://cdn.jsdelivr.net/npm/meshoptimizer@0.22.0/meshopt_simplifier.module.js')
   .then(async (m) => { await m.MeshoptSimplifier.ready; simp = m.MeshoptSimplifier }).catch(() => {})
+let simpAsked = false
 
 const MIN_TRIS = 40000, PX_MAX = 0.75
 const seen = new WeakSet(), queue = [], items = []
@@ -32,30 +34,63 @@ function scan(scene) {
   })
 }
 
-function simplify(g, P, idx, ratio, lock) {
-  const [res, err] = simp.simplify(idx, P, 3, Math.floor(idx.length * ratio / 3) * 3, lock ? 0.01 : 0.05, lock ? ['LockBorder'] : [])
+// 2026-12-16 減面搬到背景執行緒：一隻鳥（4 萬面）減兩級要 90～270 ms，以前在主執行緒做——每走近一種新的鳥就頓一下
+// （tools/memwalk/walkhitch.js＋CPU 紀錄量到的最長單一頓挫）。演算法、參數都一樣，結果相同；背景開不起來就退回原本的做法。?biglodworker=0 對照。
+const SIMP_URL = 'https://cdn.jsdelivr.net/npm/meshoptimizer@0.22.0/meshopt_simplifier.module.js'
+const WSRC = `import { MeshoptSimplifier as S } from '${SIMP_URL}'
+const ready = S.ready
+onmessage = async (e) => { const { id, P, idx } = e.data; try { await ready
+  const scale = S.getScale(P, 3)
+  const [a, ea] = S.simplify(idx, P, 3, Math.floor(idx.length * 0.25 / 3) * 3, 0.01, ['LockBorder'])
+  const [b, eb] = S.simplify(idx, P, 3, Math.floor(idx.length * 0.06 / 3) * 3, 0.05, [])
+  postMessage({ id, scale, a, ea, b, eb }, [a.buffer, b.buffer]) } catch (err) { postMessage({ id, fail: String(err) }) } }`
+let worker = null, workerBad = typeof location !== 'undefined' && /[?&]biglodworker=0/.test(location.search), busy = false, jobId = 0
+const jobs = new Map()
+function getWorker() {
+  if (workerBad) return null
+  if (worker) return worker
+  try {
+    worker = new Worker(URL.createObjectURL(new Blob([WSRC], { type: 'text/javascript' })), { type: 'module' })
+    worker.onmessage = (e) => { const j = jobs.get(e.data.id); jobs.delete(e.data.id); busy = false; if (!j) return; if (e.data.fail) { workerBad = true; queue.unshift(j.o); return } finish(j.o, j.g, j.n, e.data.scale, e.data.a, e.data.ea, e.data.b, e.data.eb) }
+    worker.onerror = () => { workerBad = true; busy = false; for (const j of jobs.values()) queue.unshift(j.o); jobs.clear(); worker = null }
+  } catch { workerBad = true; worker = null }
+  return worker
+}
+function lowGeo(g, res) {
   const lo = new THREE.BufferGeometry()
   for (const [k, a] of Object.entries(g.attributes)) lo.setAttribute(k, a)
   lo.setIndex(new THREE.BufferAttribute(res, 1))
   lo.boundingSphere = g.boundingSphere.clone(); if (g.boundingBox) lo.boundingBox = g.boundingBox.clone()
-  return { geo: lo, err, n: res.length }
+  return lo
 }
 // 兩級：25%（鎖邊）、6%（不鎖邊，只在很遠、很小的時候）
+function finish(o, g, n, scale, a, ea, b, eb) {
+  if (cache.has(g)) { if (o.parent) addItem(o, g, cache.get(g)); return }
+  const lv = []
+  if (a.length < n * 0.7) lv.push({ geo: lowGeo(g, a), errW: ea * scale })
+  if (b.length < (lv.length ? a.length : n) * 0.6) lv.push({ geo: lowGeo(g, b), errW: Math.max(eb * scale, lv[0]?.errW ?? 0) })
+  cache.set(g, lv)
+  if (o.parent) addItem(o, g, lv)
+}
 function build(o) {
   const g = o.geometry
   if (cache.has(g)) { addItem(o, g, cache.get(g)); return }
   const pos = g.attributes.position
   const P = new Float32Array(pos.count * 3)
   for (let i = 0; i < pos.count; i++) { P[i * 3] = pos.getX(i); P[i * 3 + 1] = pos.getY(i); P[i * 3 + 2] = pos.getZ(i) }
-  const idx = g.index.array instanceof Uint32Array ? g.index.array : new Uint32Array(g.index.array)
   if (!g.boundingSphere) g.computeBoundingSphere()
-  const scale = simp.getScale(P, 3), lv = []
-  const a = simplify(g, P, idx, 0.25, true)
-  if (a.n < idx.length * 0.7) lv.push({ geo: a.geo, errW: a.err * scale })
-  const b = simplify(g, P, idx, 0.06, false)
-  if (b.n < (lv.length ? a.n : idx.length) * 0.6) lv.push({ geo: b.geo, errW: Math.max(b.err * scale, lv[0]?.errW ?? 0) })
-  cache.set(g, lv)
-  addItem(o, g, lv)
+  const w = getWorker()
+  if (w) {   // 背景做：頂點、索引各複製一份送過去（原本那份還要拿來畫）
+    const idx = new Uint32Array(g.index.array), id = ++jobId
+    jobs.set(id, { o, g, n: idx.length }); busy = true
+    w.postMessage({ id, P, idx }, [P.buffer, idx.buffer]); return
+  }
+  if (!simp) { queue.unshift(o); if (!simpAsked) { simpAsked = true; loadSimp() } return }
+  const idx = g.index.array instanceof Uint32Array ? g.index.array : new Uint32Array(g.index.array)
+  const scale = simp.getScale(P, 3)
+  const [a, ea] = simp.simplify(idx, P, 3, Math.floor(idx.length * 0.25 / 3) * 3, 0.01, ['LockBorder'])
+  const [b, eb] = simp.simplify(idx, P, 3, Math.floor(idx.length * 0.06 / 3) * 3, 0.05, [])
+  finish(o, g, idx.length, scale, a, ea, b, eb)
 }
 function addItem(o, g, lv) { if (lv.length) items.push({ o, hi: g, lv, tris: g.index.count / 3, cur: 0 }) }
 
@@ -63,7 +98,7 @@ function addItem(o, g, lv) { if (lv.length) items.push({ o, hi: g, lv, tris: g.i
 export function bigLodTick(scene, camera, dt, drawH) {
   if (OFF) return
   if ((scanT += dt) > 3) { scanT = 0; scan(scene) }
-  if (simp && queue.length && (workT += dt) > 0.15) {
+  if (!busy && queue.length && (workT += dt) > 0.15) {
     workT = 0
     const o = queue.shift()
     if (o.parent) build(o)

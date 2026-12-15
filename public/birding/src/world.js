@@ -622,6 +622,16 @@ export async function buildWorld(canvas, { onProgress, extraReserve = [], extraM
   const EVICT = LOWMEM && !/[?&]evict=0/.test(location.search)   // ?evict=0：關掉，對照用
   // 顯示記憶體預算（gpubudget.js）：走過越多地方、留在顯示卡裡的模型貼圖越多 → 超過預算就卸掉最久沒畫到的。?gpubudget=數字（MB）可以改、0＝關
   const gpuQ = new URLSearchParams(location.search).get('gpubudget'), gpuTrack = /[?&]gputrack=1/.test(location.search)   // gputrack=1：只記帳不卸（量用）
+  // 2026-12-16 一株都不畫的批次（InstancedMesh.count＝0：整批被距離／遮擋規則藏掉的樹、蕨、石頭、步道板）直接跳過。
+  // three 遇到這種物件還是會把著色器、整批 uniform、頂點設定全部換好，最後才發現 0 株、什麼都沒畫——
+  // 量到公園裡每格約 1,080 次「準備畫」裡有 450～490 次是這種空跑（tools/memwalk/callsby.js）。跳過不影響畫面（本來就沒畫）。?zeroskip=0 對照。
+  if (new URLSearchParams(location.search).get('zeroskip') !== '0') {
+    const rbd0 = renderer.renderBufferDirect
+    renderer.renderBufferDirect = function (camera, sc, geometry, material, object, group) {
+      if (object.isInstancedMesh === true && object.count === 0) return
+      return rbd0.call(this, camera, sc, geometry, material, object, group)
+    }
+  }
   const gpuMB = gpuTrack ? 1e9 : gpuQ != null ? +gpuQ : (EVICT ? GPU_BUDGET_MB : 0)
   const gpuBudget = gpuMB > 0 ? createGpuBudget(renderer, { budgetMB: gpuMB, onMissing: (t) => restoreTex(t), keepTex: (t) => TEXFREE && texStatic(t.image) }) : null   // onMissing：畫到一張已經卸掉的鳥貼圖（任何場景，包含圖鑑）→ 馬上去拿回來
   const EVICT_D = 125, EVICT_WAIT = 8, evictStat = { out: 0, back: 0 }
