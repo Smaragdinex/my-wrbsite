@@ -290,9 +290,14 @@ window.gtag?.('event', 'world_loaded', { load_sec: Math.round((performance.now()
 // 老闆的 AI（WebLLM）：桌機瀏覽器有 WebGPU 就在背景載入；手機、沒有 WebGPU、或網址加 ?ai=0 就用寫好的評語
 // 2026-11-09 學校電腦開不起來：AI 老闆（本機小型語言模型，現在是 Gemma 2 2B）第一次要下載約 1.5 GB、再吃約 1.5 GB 顯示記憶體，加上遊戲本身約 1.4 GB。
 // 記憶體不到 8 GB 的電腦（navigator.deviceMemory）不載，改用寫好的評語（價錢照樣算）；?ai=1 可以強制開
-const BIG_PC = (navigator.deviceMemory ?? 8) >= 8
+// 2026-12-15 使用者 iPad Air 5「一下就退出去……是因為進去下載 LLM 嗎」：是。iPad Safari 沒有 navigator.deviceMemory（上面當成 8 GB）、又不算 PHONE，
+// iPadOS 26 的 Safari 有 WebGPU → 一進場就在背景下載 1.5 GB、再佔 1.5 GB 顯示記憶體，分頁直接被系統砍掉。
+// 平板／手機（LOWMEM）一律不載，用寫好的評語；?ai=1 仍可強制開。之前下載到一半的模型檔也清掉（佔使用者的儲存空間）
+const IPAD = /Macintosh|iPad|iPhone/.test(navigator.userAgent) && navigator.maxTouchPoints > 1   // 接鍵盤／觸控板的 iPad 不算觸控為主（TABLET 是 false），用這個補抓；真的 Mac 是 0
+const BIG_PC = (navigator.deviceMemory ?? 8) >= 8 && !LOWMEM && !TABLET && !IPAD
 const AI_Q = new URLSearchParams(location.search).get('ai')
 if (!PHONE && AI_Q !== '0' && (BIG_PC || AI_Q === '1')) loadLLM(() => hud.setStatus(llm.status === 'loading' ? tr('老闆的 AI 準備中… {p}%（第一次要下載約 1.5 GB）', { p: Math.round(llm.progress * 100) }) : ''))
+else if ((PHONE || TABLET || IPAD) && AI_Q !== '1' && globalThis.caches) caches.keys().then((ks) => { for (const k of ks) if (/^webllm\//.test(k)) caches.delete(k) }).catch(() => {})
 
 // 首頁：開始遊戲／設定／操作說明。開始＝鎖定滑鼠（瀏覽器規定要使用者點擊才能鎖）；按 Esc 解鎖就回到這個選單（按鈕變「繼續」）
 const settings = createSettings({ world, player })
