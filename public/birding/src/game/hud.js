@@ -8,7 +8,7 @@ export function createHud(root) {
     root,
     setMoney(v) { money.hidden = false; money.textContent = `$ ${v.toLocaleString()}` },
     // 圖鑑有沒讀過的新紀錄：右上角一直亮著，讀完（翻到那一頁）才消失
-    setGuideNew(n) { guideNew.hidden = !n; if (n) guideNew.textContent = tr('圖鑑 {n} 筆新紀錄（E）', { n }) },
+    setGuideNew(n) { guideNew.hidden = !n; if (n) guideNew.textContent = document.body.classList.contains('touch') ? tr('圖鑑 {n} 筆新紀錄（E）', { n }).replace(/\s*[（(]E[）)]\s*$/, '') : tr('圖鑑 {n} 筆新紀錄（E）', { n }) }   /* 觸控沒有 E 鍵：不寫 */,
     setQuest(text) { quest.hidden = !text; if (text) quest.textContent = text },
     setStatus(text) { status.hidden = !text; if (text) status.textContent = text },
     // 時鐘：幾點幾分＋時段

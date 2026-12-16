@@ -7,7 +7,7 @@
 import * as THREE from 'three'
 import { ICON } from './controls-help.js'
 
-export function createTouch({ player, camera, cam, panelOpen, closeTop, ownClose, isMenu, phoneOn, tr }) {
+export function createTouch({ player, camera, cam, panelOpen, closeTop, ownClose, isMenu, phoneOn, openGuide, canUse, tr }) {
   const controls = player.controls
   // 1. 假的鎖滑鼠
   controls.lock = () => { if (controls.isLocked) return; controls.isLocked = true; document.body.classList.add('locked'); controls.dispatchEvent({ type: 'lock' }) }
@@ -30,7 +30,7 @@ export function createTouch({ player, camera, cam, panelOpen, closeTop, ownClose
     </div>
     <div class="t-zoom" hidden><b>＋</b><i></i><b>－</b></div>
     <div class="t-pad">
-      <button class="t-e" data-k="KeyE"><span>E</span></button>
+      <button class="t-e" data-k="KeyE" hidden><span>E</span></button>
       <button class="t-lens" data-k="KeyQ" aria-label="${tr('換鏡頭')}" hidden>${ICON.lens}</button>
       <button class="t-jump" data-a="jump" aria-label="${tr('跳')}">${ICON.jump}</button>
       <button class="t-cam" data-a="cam" aria-label="${tr('相機')}">${ICON.cam}</button>
@@ -52,7 +52,7 @@ export function createTouch({ player, camera, cam, panelOpen, closeTop, ownClose
   }
   const ACT = {
     menu: () => controls.unlock(),
-    guide: () => { if (cam.state.raised) mouse(2); key('KeyE') },   // 圖鑑＝附近沒東西時的 E；舉著相機時 E 是相機設定，先放下
+    guide: () => { if (cam.state.raised) mouse(2); openGuide() },   // 2026-12-16 直接開圖鑑（以前是送 E：站在長椅、櫃台旁會變成休息、買賣）；舉著相機先放下
     sneak: () => { tv.sneak = !tv.sneak; sneakBtn.classList.toggle('on', tv.sneak) },
     jump: () => key('Space', ' '),
     cam: () => mouse(2),
@@ -129,6 +129,8 @@ export function createTouch({ player, camera, cam, panelOpen, closeTop, ownClose
       camBtn.innerHTML = raised ? ICON.camDown : ICON.cam; camBtn.classList.toggle('small', raised)
       eBtn.innerHTML = raised ? ICON.gear : '<span>E</span>'
     }
+    // 2026-12-16 使用者：E 不拿掉，沒舉相機就不顯示（平常按它只是開圖鑑，跟上面的圖鑑鈕重複）。旁邊有櫃台、器材、長椅時還是要出現，不然沒辦法買賣、休息
+    eBtn.hidden = !raised && !canUse()
     // 面板關了卻沒人把「鎖定」接回來（電話講完、打字框收起來…）：電腦上要玩家再點一下畫面，這裡直接接回去
     if (!controls.isLocked && !panelOpen() && !isMenu()) { if ((idle += 1) > 20) { idle = 0; controls.lock() } } else idle = 0
     const ph = !!phoneOn?.()

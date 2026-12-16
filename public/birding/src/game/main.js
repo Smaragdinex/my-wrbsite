@@ -345,7 +345,8 @@ const closeTop = () => {   // 面板右上的關閉鈕：照各面板原本的�
   if (guide.isOpen || cam.panelOpen || appraisal.watching || product.isOpen || shop.isOpen) return tkey('KeyE')
   if (window.__phoneObj?.on) return window.__phoneObj.hang()
 }
-const touch = TOUCH_UI ? createTouch({ player, camera, cam, panelOpen, closeTop, ownClose: () => mapView.isOpen || guide.isOpen, isMenu: () => !startEl.hidden, phoneOn: () => window.__phoneObj?.on, tr }) : null
+let usable = false   // 旁邊有按 E 能用的東西（櫃台、器材、長椅）：觸控的 E 鈕只在這時候和舉著相機時出現
+const touch = TOUCH_UI ? createTouch({ player, camera, cam, panelOpen, closeTop, ownClose: () => mapView.isOpen || guide.isOpen, isMenu: () => !startEl.hidden, phoneOn: () => window.__phoneObj?.on, openGuide: () => { guide.open(); player.controls.unlock() }, canUse: () => usable, tr }) : null
 goEl.onclick = () => player.controls.lock()
 // 2026-11-12 使用者：「不用 Enter park，載完直接進入」——從標題畫面按「開始遊戲」進來的，載完直接就在公園裡（不出選單、不用再按鈕）。
 // 鎖滑鼠瀏覽器規定要玩家「剛剛點過」才給：載入通常超過幾秒，自動鎖多半會被拒絕 → 那就先進場，玩家第一次點畫面（或按任何鍵）時再鎖，下面有一行小字提示
@@ -424,6 +425,7 @@ function tick(dt, t) {
   appraisal.tick()
   flight.tick(t, dt, { sneak: player.state.sneak })
   const sf = !panelOpen() && player.controls.isLocked && !cam.state.raised ? store.focus(camera) : null
+  usable = !!sf || !!nearBench()
   hud.setHint(!panelOpen() && player.controls.isLocked ? (sf?.type === 'item' ? `${sf.item.name}　${state.owned.includes(sf.item.id) ? tr('已擁有') : '$' + sf.item.price.toLocaleString()}　${tr('按 E 查看')}` : sf?.type === 'counter' ? tr('按 E 跟老闆說話（賣照片、買器材）') : nearBench() ? tr(nearBench().kind === 'bed' ? '按 E 睡一下（跳到下一個時段）' : '按 E 坐下休息（跳到下一個時段）') : '') : '')
   hud.update(dt)
   settings.tick(dt, player.controls.isLocked)
