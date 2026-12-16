@@ -185,7 +185,8 @@ addEventListener('keydown', (e) => {
 })
 // 手電筒：掛在鏡頭上的聚光燈（照向準星），暖白色、邊緣柔、照 35 公尺；不投影子（效能）
 // 2026-11-10 使用者：從左邊出來（以前在右下，光被手上的相機擋住）、不要那麼亮、柔和 → 亮度 90→32、邊緣全柔（penumbra 0.95）、角度放寬、偏暖
-let guideHi = false
+let guideHi = false, guideBg = null
+const GUIDE_FREEZE = !/[?&]guidebg=0/.test(location.search)
 const torch = new THREE.SpotLight(0xffe6c4, 32, 30, 0.55, 0.95, 1.5)
 torch.position.set(-0.32, -0.08, -0.3); torch.target.position.set(0.4, -0.7, -10)
 // 2026-11-10 使用者：第一次按手電筒都會卡 → 以前開關是 visible，燈的數量一變，所有材質的 shader 都要重新編譯（卡 1～2 秒）。
@@ -429,10 +430,18 @@ function tick(dt, t) {
   hud.setHint(!panelOpen() && player.controls.isLocked ? (sf?.type === 'item' ? `${sf.item.name}　${state.owned.includes(sf.item.id) ? tr('已擁有') : '$' + sf.item.price.toLocaleString()}　${tr('按 E 查看')}` : sf?.type === 'counter' ? tr('按 E 跟老闆說話（賣照片、買器材）') : nearBench() ? tr(nearBench().kind === 'bed' ? '按 E 睡一下（跳到下一個時段）' : '按 E 坐下休息（跳到下一個時段）') : '') : '')
   hud.update(dt)
   settings.tick(dt, player.controls.isLocked)
-  world.render()
-  if (startEl.hidden && !appraisal.watching && !appraisal.framing) vm.render(renderer, scene)   // 手和相機另外畫（固定視角，不跟著變焦放大）；首頁選單上不畫，背景乾淨
+  // 2026-12-16 使用者「打開圖鑑會卡」：書一打開畫布變成螢幕原生解析度（iPad 是平常的 7 倍像素），以前後面整個公園也跟著每格重畫 →
+  // 打開那一格先照平常的解析度畫一次、拷成定格圖當書的背景，之後公園不畫；開始闔上就恢復照常畫。視窗大小變了（轉螢幕）重拍。?guidebg=0 舊行為（對照用）
+  const book = guide.isOpen && GUIDE_FREEZE
+  if (guideBg && (!book || guideBg.w !== innerWidth || guideBg.h !== innerHeight)) { guide.setBackdrop(null); guideBg.tex.dispose(); guideBg = null; if (guideHi) { guideHi = false; settings.apply() } }
+  if (!guideBg) world.render()
+  if (!guideBg && startEl.hidden && !appraisal.watching && !appraisal.framing) vm.render(renderer, scene)   // 手和相機另外畫（固定視角，不跟著變焦放大）；首頁選單上不畫，背景乾淨
   // 2026-11-11 圖鑑太糊：自動畫質會把解析度降到 0.65 倍，書也跟著糊 → 書打開時用螢幕原生解析度（書的場景很輕），闔上再交回自動畫質
-  if (guide.visible) { const hi = Math.min(devicePixelRatio || 1, 2); if (Math.abs(renderer.getPixelRatio() - hi) > 1e-3) { renderer.setPixelRatio(hi); guideHi = true } }
+  if (book && !guideBg) {
+    const z = renderer.getDrawingBufferSize(new THREE.Vector2()), tex = new THREE.FramebufferTexture(z.x, z.y)
+    renderer.copyFramebufferToTexture(tex); guideBg = { tex, w: innerWidth, h: innerHeight }; guide.setBackdrop(tex)
+  }
+  if (GUIDE_FREEZE ? guideBg : guide.visible) { const hi = Math.min(devicePixelRatio || 1, 2); if (Math.abs(renderer.getPixelRatio() - hi) > 1e-3) { renderer.setPixelRatio(hi); guideHi = true } }
   else if (guideHi) { guideHi = false; settings.apply() }
   guide.render(dt)   // 圖鑑（書）疊在最上面
 }

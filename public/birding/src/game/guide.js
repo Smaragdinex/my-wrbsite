@@ -847,6 +847,14 @@ export function createGuide({ renderer, getRecords, onClose, onRead = () => {}, 
   const dim = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshBasicMaterial({ color: 0x0c120e, transparent: true, opacity: 0, depthWrite: false }))
   dim.position.z = -20; dim.renderOrder = -1; cam.add(dim)
 
+  // 2026-12-16 使用者「打開圖鑑會卡」：書開著時後面的公園改用定格圖（main.js 打開那一格拍的），不再每格用 2 倍解析度重畫整個公園
+  const bgU = { map: { value: null } }
+  const bg = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: bgU, depthTest: false, depthWrite: false,
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    fragmentShader: 'uniform sampler2D map; varying vec2 vUv; void main(){ gl_FragColor = vec4(texture2D(map, vUv).rgb, 1.0); }' }))   // 圖是從畫布拷來的，已經是最後的顏色：不再轉換
+  bg.frustumCulled = false; bg.renderOrder = -2; bg.visible = false; scene.add(bg)
+  const setBackdrop = (tex) => { bgU.map.value = tex; bg.visible = !!tex }
+
   const book = new THREE.Group(); scene.add(book)
   const board = new THREE.MeshStandardMaterial({ color: 0xffffff, map: leather(false), roughness: 0.75 })
   const front = new THREE.MeshStandardMaterial({ color: 0xffffff, map: leather(true), roughness: 0.6, metalness: 0.05 })
@@ -1256,6 +1264,6 @@ export function createGuide({ renderer, getRecords, onClose, onRead = () => {}, 
     renderer.render(scene, cam)
     renderer.autoClear = ac
   }
-  return { open, close, render, turn, jump, step, zm, get isOpen() { return st.open }, get visible() { return st.t > 0 }, st, dbg: { scene, cam, leftPage, rightPage, mats, dim, dioramas } }
+  return { setBackdrop, open, close, render, turn, jump, step, zm, get isOpen() { return st.open }, get visible() { return st.t > 0 }, st, dbg: { scene, cam, leftPage, rightPage, mats, dim, dioramas } }
 }
 export { makeDiorama as _makeDiorama }   // 測試腳本用（離線拍圖鑑插圖）
