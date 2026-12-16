@@ -414,7 +414,7 @@ export const UI = {
  "減光鏡": "ND filter",
  "準備畫面…": "Preparing scene…",
  "開始下雨了": "It's starting to rain",
- "◀ ▶ 上一張／下一張　Q 縮小（多張）　E 放大　I 資訊　Delete 刪除　Tab 關閉": "◀ ▶ Prev / Next　Q Zoom out (index)　E Zoom in　I Info　Delete Delete　Tab Close",
+ "◀ ▶ 上一張／下一張　Q 多張　E 放大　Enter 湊近看　I 資訊　Delete 刪除　Tab 關閉": "◀ ▶ Prev / Next　Q Index　E Zoom in　Enter Closer look　I Info　Delete Delete　Tab Close",
  "沒有影像": "No image",
  "刪除": "Delete",
  "取消": "Cancel",

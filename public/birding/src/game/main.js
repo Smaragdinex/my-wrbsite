@@ -118,7 +118,7 @@ const cam = createCamera({ world, camera, controls: player.controls, hud, gear, 
 // 面板（相簿、相機行）開著的時候放開滑鼠；關掉再鎖回去
 const relock = () => player.controls.lock()
 // Tab：相機背面螢幕的回放（playback.js，2026-11-08 取代網頁式的相簿）
-const album = createPlayback({ photos, onDelete: (p) => { const i = photos.indexOf(p); if (i >= 0) photos.splice(i, 1); deletePhoto(p.time) }, onClose: relock })
+const album = createPlayback({ photos, onDelete: (p) => { const i = photos.indexOf(p); if (i >= 0) photos.splice(i, 1); deletePhoto(p.time) }, onClose: relock, getBody: () => state.bodyId, getDim: () => 1 - 0.5 * torchK })
 const store = await buildStore(scene, state, world.plantLib, { getSound: () => settings.state.sound })   // 自動門音效跟著設定的「音效」開關（只在玩的時候才會叫到，那時 settings 已經建好）   // 相機行：溫室門口外面那棟店，遊戲從店裡開始
 // 12-14 相機行 FPS：人在店裡時，窗外的公園換成全景貼圖（shopproxy.js）；world.render 包一層，量測工具直接叫 world.render 也算
 const shopProxy = createShopProxy(renderer, scene, store.group, { sync: world.lodSync, size: PHONE || TABLET ? 512 : 768 })   // 平板顯示記憶體少：全景 512（768 的一半不到）
@@ -185,7 +185,7 @@ addEventListener('keydown', (e) => {
 })
 // 手電筒：掛在鏡頭上的聚光燈（照向準星），暖白色、邊緣柔、照 35 公尺；不投影子（效能）
 // 2026-11-10 使用者：從左邊出來（以前在右下，光被手上的相機擋住）、不要那麼亮、柔和 → 亮度 90→32、邊緣全柔（penumbra 0.95）、角度放寬、偏暖
-let guideHi = false, guideBg = null
+let guideHi = false, guideBg = null, albKey = ''
 const GUIDE_FREEZE = !/[?&]guidebg=0/.test(location.search)
 const torch = new THREE.SpotLight(0xffe6c4, 32, 30, 0.55, 0.95, 1.5)
 torch.position.set(-0.32, -0.08, -0.3); torch.target.position.set(0.4, -0.7, -10)
@@ -434,8 +434,11 @@ function tick(dt, t) {
   // 打開那一格先照平常的解析度畫一次、拷成定格圖當書的背景，之後公園不畫；開始闔上就恢復照常畫。視窗大小變了（轉螢幕）重拍。?guidebg=0 舊行為（對照用）
   const book = guide.isOpen && GUIDE_FREEZE
   if (guideBg && (!book || guideBg.w !== innerWidth || guideBg.h !== innerHeight)) { guide.setBackdrop(null); guideBg.tex.dispose(); guideBg = null; if (guideHi) { guideHi = false; settings.apply() } }
-  if (!guideBg) world.render()
-  if (!guideBg && startEl.hidden && !appraisal.watching && !appraisal.framing) vm.render(renderer, scene)   // 手和相機另外畫（固定視角，不跟著變焦放大）；首頁選單上不畫，背景乾淨
+  // 看照片（Tab）：後面的公園停在打開那一刻（不畫手上的相機——它現在就在眼前），畫一次就不再重畫；視窗大小、解析度變了畫布會清掉，再畫一次
+  const albNow = album.isOpen ? `${innerWidth}x${innerHeight}x${renderer.domElement.width}` : '', albSkip = albNow && albNow === albKey
+  if (!guideBg && !albSkip) world.render()
+  albKey = albNow
+  if (!guideBg && !albNow && startEl.hidden && !appraisal.watching && !appraisal.framing) vm.render(renderer, scene)   // 手和相機另外畫（固定視角，不跟著變焦放大）；首頁選單上不畫，背景乾淨
   // 2026-11-11 圖鑑太糊：自動畫質會把解析度降到 0.65 倍，書也跟著糊 → 書打開時用螢幕原生解析度（書的場景很輕），闔上再交回自動畫質
   if (book && !guideBg) {
     const z = renderer.getDrawingBufferSize(new THREE.Vector2()), tex = new THREE.FramebufferTexture(z.x, z.y)
