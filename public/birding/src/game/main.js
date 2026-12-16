@@ -409,6 +409,9 @@ function tick(dt, t) {
     phoneWas = on }
   vm.update(dt, { raise: cam.state.raised ? 1 : 0, view: 0, speed: flight.speed, t, phone: phone.on ? 1 : 0, phoneRect: phone.target() })
   phone.place(vm.phoneQuad(), vm.phoneReady)   // 通話畫面貼到 3D 手機的螢幕上
+  // 2026-12-16 使用者：拍照、打電話時右上的錢、時間、天氣、任務不要蓋在相機和手機上面。手和相機畫在 3D 畫布裡，網頁文字一定在它上面 →
+  // 從舉起／拿出來，到整個放下、收好為止都藏起來（game.css）；提示和拍完的訊息照樣出現
+  document.body.classList.toggle('cam-raised', !!(cam.state.raised || vm.st.raise > 0.04 || phone.on || vm.phoneQuad()))
   if (phone.on) phone.setMask(vm.fingerMask(renderer, scene))   // 指尖蓋到畫面的地方從介面上挖掉（露出底下 3D 的手指）
   cam.state.vfReady = vm.st.raise > 0.85
   world.tick(t, dt)

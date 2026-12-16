@@ -244,16 +244,42 @@ export function createPhone({ world, camera, hud, state, presence, getHour, play
   // 報鳥位置、圖鑑知識是現場算的，還是系統女聲。檔案載不到或播放失敗就退回系統語音
   const CLIP = new Set(['hello', 'bye', 'huh', 'none', 'lens', 'migrate', 'owl', 'tips', 'greet', 'money', 'focus'])
   const AUDIO_V = '?v=1216b'   // 錄音檔改過就換這個（2026-12-15 剪掉三段「按 F 開手電筒」）：瀏覽器才不會播快取裡的舊檔
-  let clipEl = null
-  function playClip(key) {
-    return new Promise((res) => {
-      const au = new Audio(`audio/irene/zh_${key}.mp3${AUDIO_V}`); clipEl = au; let done = false
-      const fin = (ok) => { if (!done) { done = true; res(ok) } }
-      au.onended = () => fin(true); au.onerror = () => fin(false)
-      au.play().catch(() => fin(false))
-      setTimeout(() => fin(!au.paused || au.ended), 25000)
-    })
+  // 2026-12-16 使用者「iPad 打電話沒語音，只有掛斷會說話」：Safari 只准「手指剛按下去」的那個 Audio 出聲，接通的問候、回答都是隔幾秒才播，每次又是新的 Audio → 被擋掉。
+  // 改成整通電話共用一個 voice：玩家碰螢幕的那一下先放一小段無聲把它解鎖，之後換 src 播都可以；真的還是被擋就走 WebAudio（也在同一下解鎖）
+  const voice = new Audio(); voice.preload = 'auto'; voice.setAttribute('playsinline', '')
+  const SILENT = (() => { const n = 400, b = new Uint8Array(44 + n), d = new DataView(b.buffer), w = (o, t) => { for (let i = 0; i < t.length; i++) b[o + i] = t.charCodeAt(i) }
+    w(0, 'RIFF'); d.setUint32(4, 36 + n, true); w(8, 'WAVEfmt '); d.setUint32(16, 16, true); d.setUint16(20, 1, true); d.setUint16(22, 1, true); d.setUint32(24, 8000, true); d.setUint32(28, 8000, true); d.setUint16(32, 1, true); d.setUint16(34, 8, true); w(36, 'data'); d.setUint32(40, n, true); b.fill(128, 44)
+    return URL.createObjectURL(new Blob([b], { type: 'audio/wav' })) })()
+  let voiceGen = 0, curFin = null, unlocked = false, acSrc = null
+  function unlock() {
+    try { ac ??= new AudioContext(); if (ac.state !== 'running') ac.resume().catch(() => {}) } catch {}
+    if (unlocked || curFin) return
+    unlocked = true; voice.src = SILENT
+    voice.play().catch((e) => { if (e.name === 'NotAllowedError') unlocked = false })   // 這一下不算數：下一次碰螢幕再試
+    if (TOUCH_UI && window.speechSynthesis) { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u) }   // 系統聲音（鳥的知識）也要先解鎖
   }
+  for (const ev of ['touchend', 'click', 'keydown']) addEventListener(ev, unlock, { capture: true, passive: true })
+  const stopVoice = () => { voiceGen++; voice.pause(); try { acSrc?.stop() } catch {} ; acSrc = null; curFin?.(true) }
+  const blobs = new Map()   // 先整段抓下來，換句子才不會卡一下
+  const grab = (url) => { if (!blobs.has(url)) { if (blobs.size > 60) { const [k, v] = blobs.entries().next().value; blobs.delete(k); v.then((b) => b && URL.revokeObjectURL(b.url)) }
+    blobs.set(url, fetch(url).then((r) => { if (!r.ok) throw 0; return r.blob() }).then((b) => ({ b, url: URL.createObjectURL(b) })).catch(() => { blobs.delete(url); return null })) } return blobs.get(url) }
+  async function playUrl(url, gen) {
+    const f = await grab(url); if (gen !== voiceGen) return true
+    if (!f) return false
+    const ok = await new Promise((res) => {
+      let done = false; const fin = (v) => { if (!done) { done = true; clearTimeout(to); if (curFin === fin) curFin = null; res(v) } }
+      const to = setTimeout(() => fin(!voice.paused || voice.ended), 25000); curFin = fin
+      voice.onended = () => fin(true); voice.onerror = () => fin(false)
+      voice.src = f.url; voice.play().catch(() => fin(false))
+    })
+    if (ok || gen !== voiceGen) return true
+    if (ac?.state !== 'running') return false
+    try {
+      const buf = await ac.decodeAudioData(await f.b.arrayBuffer()); if (gen !== voiceGen) return true
+      return await new Promise((res) => { const s = acSrc = ac.createBufferSource(); s.buffer = buf; s.connect(ac.destination); s.onended = () => res(true); s.start() })
+    } catch { return false }
+  }
+  function playClip(key) { stopVoice(); return playUrl(`audio/irene/zh_${key}.mp3${AUDIO_V}`, voiceGen) }
   // 2026-11-29 使用者：「都錄製 你想得到能回答的都錄製」→ 會變的回答（鳥＋地點、方向、距離、時間、店在哪、圖鑑每一句）也用 Lucy 分段錄好
   // （audio/irene/seg/：index.json 是「畫面上的字 → 檔號」，tools/irene-phrases.py 列句子、irene-split.py 切段＋whisper 核對）。
   // 播的時候把整句話用錄好的段落拼起來（tile）；拼不完整（例如鳥跑到別區、地點沒錄到）就整句改用系統聲音，不混兩種聲音
@@ -284,15 +310,14 @@ export function createPhone({ world, camera, hud, state, presence, getHour, play
     return best[n]
   }
   async function playSegs(ids) {
-    const els = ids.map((k) => { const a = new Audio(`${SEG_DIR}/${String(k).padStart(4, '0')}.mp3${AUDIO_V}`); a.preload = 'auto'; return a })
-    for (const au of els) {
+    stopVoice(); const gen = voiceGen, urls = ids.map((k) => `${SEG_DIR}/${String(k).padStart(4, '0')}.mp3${AUDIO_V}`)
+    urls.forEach(grab)
+    for (const u of urls) {
       if (!on) return true
       // 英文每段都是完整的一句（錄音頭尾的空白都剪掉了），句子之間留一點停頓才不會黏在一起
-      if (LANG === 'en' && au !== els[0]) await new Promise((r) => setTimeout(r, 150))
-      clipEl = au
-      const ok = await new Promise((res) => { let done = false; const fin = (v) => { if (!done) { done = true; res(v) } }
-        au.onended = () => fin(true); au.onerror = () => fin(false); au.play().catch(() => fin(false)); setTimeout(() => fin(!au.paused || au.ended), 20000) })
-      if (!ok) return false
+      if (LANG === 'en' && u !== urls[0]) await new Promise((r) => setTimeout(r, 150))
+      if (gen !== voiceGen) return true   // 被下一句（或掛斷）打斷
+      if (!(await playUrl(u, gen))) return false
     }
     return true
   }
@@ -695,7 +720,7 @@ export function createPhone({ world, camera, hud, state, presence, getHour, play
     window.gtag?.('event', 'phone_call', { sr: !!SR, ai: llm.status === 'ready' })
   }
   function hang(delay = 0) {
-    setTimeout(() => { on = false; listening = false; busy = false; try { rec?.abort() } catch {} ; clearTimeout(ringing); try { ringGain?.disconnect() } catch {} ; ringGain = null; speechSynthesis?.cancel(); clipEl?.pause(); input.hidden = true; input.blur()
+    setTimeout(() => { on = false; listening = false; busy = false; try { rec?.abort() } catch {} ; clearTimeout(ringing); try { ringGain?.disconnect() } catch {} ; ringGain = null; speechSynthesis?.cancel(); stopVoice(); input.hidden = true; input.blur()
       // 手機往下收（同時相機拿回來）。有 3D 的手時畫面跟著手下去，手出畫面才藏（place(null)）；1.2 秒是保險（畫面暫停、沒有人叫 place）
       if (!use3d) el.classList.add('ph-out'); clearTimeout(outT); outT = setTimeout(() => { if (on) return; el.hidden = true; el.classList.remove('ph-out'); lift() }, use3d ? 1200 : 240) }, delay * 1000)
   }
