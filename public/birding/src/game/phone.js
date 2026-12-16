@@ -621,9 +621,11 @@ export function createPhone({ world, camera, hud, state, presence, getHour, play
   function typeMode(msg) { if (msg) status(msg); input.hidden = false; if (!TOUCH_UI) player?.controls.unlock(); input.value = ''; input.focus() }   // 觸控版沒有滑鼠要放開：不 unlock，右上角就不會多一顆關閉鈕
   function micHelp(kind) {
     typeMode(kind === 'system' ? tr('電腦沒讓瀏覽器用麥克風：系統設定 → 隱私權與安全性 → 麥克風，打開這個瀏覽器。現在先打字')
-      : kind === 'service' ? tr('Safari 要先打開聽寫：系統設定 → 鍵盤 → 聽寫。現在先打字')
+      : kind === 'service' ? (TOUCH_UI ? tr('要先打開聽寫：設定 → 一般 → 鍵盤 → 啟用聽寫，再重新整理。現在先打字') : tr('Safari 要先打開聽寫：系統設定 → 鍵盤 → 聽寫。現在先打字'))
+      : kind === 'browser' ? tr('這個瀏覽器不能用說的，請改用 Safari。現在先打字')
       : kind === 'nomic' ? tr('找不到麥克風，先打字')
       : kind === 'net' ? tr('語音辨識連不上網路，先打字')
+      : TOUCH_UI && isSafari ? tr('麥克風沒開：點網址列旁的選單 → 網站設定 → 麥克風 → 允許，再重新整理。現在先打字')
       : tr('麥克風被封鎖了：點網址列左邊的圖示 → 麥克風 → 允許，再重新整理。現在先打字'))
   }
   async function ensureMic() {
@@ -641,14 +643,32 @@ export function createPhone({ world, camera, hud, state, presence, getHour, play
     if (!micOK && !(await ensureMic())) return
     if (!on || listening || busy) return
     rec = new SR(); rec.lang = VLANG; rec.interimResults = true; rec.maxAlternatives = 5   // 2026-11-29 多拿幾個候選：第一個聽不懂就試下一個
-    let heard = '', alts = [], interim = null
-    rec.onresult = (e) => { let s = ''; for (const r of e.results) s += r[0].transcript; heard = s
+    // 2026-12-16 使用者「iPad 有聲音了，但我說話他收不到」：iPad Safari 常常只給「還沒確定」的字，不會說「聽完了」（onend／isFinal 不來），以前等 onend 才問 → 一直卡在「請說…」。
+    // 現在自己判斷：講話停 1.6 秒（確定的字 0.5 秒）就送出；9 秒都沒有半個字就停下來、請玩家再按一次「說話」
+    const me = rec; let heard = '', alts = [], interim = null, over = false, quiet = 0, err = ''
+    const finish = () => {
+      if (over) return
+      over = true; clearTimeout(quiet); if (rec === me) { listening = false; rec = null; endListen = null }
+      try { me.abort() } catch {}
+      interim?.remove()
+      if (!on || busy) return
+      if (heard.trim()) ask(heard.trim(), alts)
+      else if (!err && input.hidden) status(tr('沒聽到聲音，按「說話」再說一次'))
+    }
+    const wait = (ms) => { clearTimeout(quiet); quiet = setTimeout(finish, ms) }
+    endListen = finish
+    me.onspeechstart = () => { if (!over && !heard) status('🎤 ' + tr('聽到了，繼續說…')) }
+    me.onresult = (e) => { if (over) return
+      let s = ''; for (const r of e.results) s += r[0].transcript; heard = s
       const last = e.results[e.results.length - 1]; if (last?.isFinal && e.results.length === 1) alts = [...last].map((x) => x.transcript.trim()).filter(Boolean)
-      if (!interim) { interim = document.createElement('div'); interim.className = 'ph-me ph-interim'; log.appendChild(interim) } interim.textContent = s }
-    rec.onerror = (e) => { const k = { 'not-allowed': 'denied', 'service-not-allowed': isSafari ? 'service' : 'denied', 'audio-capture': 'nomic', network: 'net' }[e.error]; if (k) { micOK = false; micHelp(k) } }
-    rec.onend = () => { listening = false; interim?.remove(); if (heard.trim()) ask(heard.trim(), alts); else if (on && !busy && input.hidden) status('') }
-    try { rec.start(); listening = true; status('🎤 ' + tr('請說…')) } catch { listening = false }
+      if (!interim) { interim = document.createElement('div'); interim.className = 'ph-me ph-interim'; log.appendChild(interim) } interim.textContent = s
+      wait(last?.isFinal ? 500 : 1600) }
+    me.onerror = (e) => { if (over) return
+      const k = { 'not-allowed': 'denied', 'service-not-allowed': isSafari ? 'service' : TOUCH_UI ? 'browser' : 'denied', 'audio-capture': 'nomic', network: 'net' }[e.error]; if (k) { err = k; micOK = false; micHelp(k) } }
+    me.onend = finish
+    try { me.start(); listening = true; status('🎤 ' + tr('請說…')); wait(9000) } catch { over = true; listening = false; endListen = null; status(tr('沒聽到聲音，按「說話」再說一次')) }
   }
+  let endListen = null
   // 2026-11-29 使用者：問「鴿子在哪」說收訊不好 → 語音辨識常把字聽成同音字（「歌子在哪」「哥子在哪」）。
   // 聽不懂時：先試語音辨識的其他候選；再把問題轉成拼音（不分聲調），找鳥名／類別詞的拼音整段出現就換回正確的字（pinyin-pro，要用才從 CDN 載）
   let PY = null
@@ -740,7 +760,7 @@ export function createPhone({ world, camera, hud, state, presence, getHour, play
   }
   let ending = false, connected = false, outT = 0, use3d = false, kbPx = 0, lastT = ''
   endBtn.addEventListener('click', bye)
-  micBtn.addEventListener('click', () => { if (!on || busy) return; input.hidden = true; input.blur(); listen() })
+  micBtn.addEventListener('click', () => { if (!on || busy) return; input.hidden = true; input.blur(); if (listening && endListen) { const l = log.querySelector('.ph-interim'); endListen(); if (l) return } listen() })   // 聽的時候再按：已經有字＝講完了、送出；沒有字＝重新聽
   kbBtn.addEventListener('click', () => { if (!on || busy) return; if (!input.hidden) { input.hidden = true; input.blur(); status(''); return } try { rec?.abort() } catch {} ; typeMode('') })
   // iPad／手機打字：螢幕鍵盤會蓋住畫面下半（position: fixed 的東西不會自己讓開）→ 跟著可視範圍把手機往上推
   const vv = window.visualViewport
