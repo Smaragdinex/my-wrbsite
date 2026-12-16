@@ -69,7 +69,7 @@ export class Room {
 const BOSS_MODEL = '@cf/google/gemma-4-26b-a4b-it';
 const BOSS_NEURON_IN = 9091 / 1e6, BOSS_NEURON_OUT = 27273 / 1e6;   // 每個 token 算幾個 neuron(Workers AI 定價頁,2026-12-15 查的;換模型要一起改)
 const BOSS_DAILY = 9000;           // 全站一天最多用幾個 neuron(留 10% 給估算誤差)
-const BOSS_PER_IP_HOUR = 60;       // 同一個 IP 一小時最多問幾次(賣一張照片問一次)
+const BOSS_PER_IP_HOUR = 300;      // 同一個 IP 一小時最多問幾次(賣照片、打電話問 Irene 都算;2026-12-16 使用者同意 60 → 300,學校／展場共用一個 IP;每日總量 BOSS_DAILY 不變)
 const BOSS_MAX_CHARS = 6000, BOSS_MAX_MSGS = 8, BOSS_MAX_OUT = 120;
 const BOSS_ROLES = new Set(['system', 'user', 'assistant']);
 const bossOrigin = (req) => { const o = req.headers.get('origin') || ''; return o === 'https://xarts.games' || /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(o); };
