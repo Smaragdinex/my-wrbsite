@@ -104,7 +104,7 @@ const ASK_TIME = /幾點|時間|現在.*(早上|晚上|白天)|what time|몇 시
 const ASK_ME = /(你|妳|您)(人)?(現在)?(在哪|在哪裡|在哪邊|在什麼地方)|where are you|어디(에)? ?(있어|계세요|있어요)|どこにいる/i
 const ASK_SHOP = /店在哪|相機行|回店|回去店|怎麼回|迷路|回家|入口在哪|shop|store|lost|가게|길을 잃|店|迷子/i
 const ASK_MONEY = /賺錢|錢|賣|價錢|多少錢|值錢|money|sell|price|earn|돈|팔|お金|売/i
-const ASK_WEATHER = /天氣|下雨|會不會下|雨停|颳風|晴天|出太陽|weather|rain|sunny|날씨|비 와|天気|雨/i   // 2026-11-29 使用者：「天氣如何 可以知道遊戲當下天氣嗎」
+const ASK_WEATHER = /天氣|下雨|會不會下|雨停|颳風|晴天|出太陽|weather|\brain|sunny|날씨|비 와|天気|雨/i   // 2026-11-29 使用者：「天氣如何 可以知道遊戲當下天氣嗎」
 const ASK_FOCUS = /對焦|快門|光圈|ISO|曝光|模糊|糊掉|focus|shutter|exposure|blur|초점|셔터|ピント|シャッター/i
 
 // ---------- 鳥的知識（2026-11-27 使用者：「測試老闆 Irene 懂不懂鳥的知識」→ 測 12 題全答成「牠在哪」）----------
@@ -128,6 +128,11 @@ export function guideNo(text) {
   if (!m) { m = NO_EN.exec(text) ?? ONLY_EN.exec(text); if (m) n = /\d/.test(m[1]) ? +m[1] : wordNum(m[1].toLowerCase().split(/[\s-]+/)) }
   return m && Number.isFinite(n) && n > 0 ? { n, rest: text.slice(0, m.index) + ' {} ' + text.slice(m.index + m[0].length) } : null
 }
+// (1b) 2026-12-16 使用者「我說 duck 他認為是 dog」：口音讓語音辨識聽成別的字。園裡沒有狗、也沒有碼頭 → 規則聽不懂時，把這些字換回最像的鳥再試一次
+const HEARD = [[/\b(dogs?|docks?|docs?|ducts?|ducked|dux|tucks?|ducky|duke|dug|dak|dawg|doug)\b/gi, 'duck'], [/\b(howls?|aul|oul|owe|awl|hours?|our|all|ow|al)\b/gi, 'owl'], [/\b(egos?|equals?|eagles|legal|igloo|eager|evil|beagles?|ego'?s)\b/gi, 'eagle'],
+  [/\b(heroes|hero|heroin|herring|hair ?on|her on|hearing|harem)\b/gi, 'heron'], [/\b(regrets?|egress|eagerly|e ?grade|a great|aggregate|secret)\b/gi, 'egret'], [/\b(hogs?|hocks?|hook|hulk|hack|hoax)\b/gi, 'hawk'],
+  [/\b(cranes|crayons?|train|crain|cream|crime|brain)\b/gi, 'crane'], [/\b(pidgins?|pigeons|pigment|pigin|region|pitching)\b/gi, 'pigeon'], [/\b(dubs?|doves|dove's|dough|duv|tough)\b/gi, 'dove'], [/\b(sallow|swallows|hollow|shallow)\b/gi, 'swallow'],
+  [/\b(falcons|fulcrum|volcano|falco)\b/gi, 'falcon'], [/\b(kites|cite|kai|tight)\b/gi, 'kite'], [/\b(king ?fishers?|kim fisher|king fissure|keen fisher)\b/gi, 'kingfisher'], [/\b(sparrows?|spare oh|arrow)\b/gi, 'sparrow'], [/\b(spoon ?(bill|beer|bells?)s?)\b/gi, 'spoonbill']]
 // (2) 講到一類鳥（鴨子、貓頭鷹），又是「想看／找／有沒有」，或整句除了客套話沒別的 → 報最近的那一隻
 const SEEK = /想看|要看|想拍|要拍|想找|帶我|給我看|看看|在嗎|有.*嗎|want|look(ing)? for|look for|show me|see (a|an|the|some|any)|shoot|photograph|take (a )?(picture|photo)|\bany\b|is there|are there|get me|보고 싶|있어|見たい|撮りたい|いる/i
 const FACTY = /為什麼|怎麼|吃|睡|叫|飛|會|幾歲|活多久|游|\b(why|how|what|do|does|did|can|eat|sleep|fly|swim|live|lay|sound|sing)\b|왜|なぜ|どう/i
@@ -430,7 +435,7 @@ export function createPhone({ world, camera, hud, state, presence, getHour, play
   }
   // 規則沒有答案、或規則只有一句通用的回答而清單裡有更對題的 → 從錄好的台詞挑一句（字面比對挑十幾句，Gemma 4 選一句；沒有 AI 就只靠字面比對）
   async function lineFor(text, a) {
-    if (!LINES_LANG) return null
+    if (!LINES_LANG || a.heard) return null
     await loadLines(); await segReady
     // 台詞清單載不到（斷線）：聽不懂的還是講防呆那句（錄音檔在語音庫裡，字要跟 x_scope 一模一樣）
     if (!LINES) return a.kind === 'huh' && SEG && tile(SCOPE_TEXT) ? { kind: 'line', id: 'x_scope', by: 'fallback', text: SCOPE_TEXT } : null
@@ -553,6 +558,14 @@ export function createPhone({ world, camera, hud, state, presence, getHour, play
     return ask && !(ASK_WHERE.test(left) || /\b(what|which|who)('s| is)?\b\s*$/i.test(left.trim())) ? g.rest.replace('{}', nm).replace(/\s+/g, EN ? ' ' : '') : EN ? `where is the ${nm}` : `${nm}在哪`
   }
   function answer(text) {
+    const a = answerHeard(text); if (a.kind !== 'huh' || !EN || OFF_SCOPE.test(text)) return a
+    for (const [re, w] of HEARD) {
+      const t = text.replace(re, w); if (t === text) continue
+      const b = answerHeard(t); if (['here', 'later', 'away', 'fact'].includes(b.kind)) return { ...b, heard: w }
+    }
+    return a
+  }
+  function answerHeard(text) {
     text = byNumber(text) ?? text
     const birds = world.birds.filter((b) => b.def?.id)
     const b = findBird(text, birds)
@@ -640,7 +653,7 @@ export function createPhone({ world, camera, hud, state, presence, getHour, play
     if (!LINES_LANG || llm.status !== 'ready' || performance.now() < aiOffUntil || OFF_SCOPE.test(text) || RUDE.test(text) || norm(text).length < 3) return null
     NAMES ??= [...new Map(world.birds.filter((b) => b.def?.id).map((b) => [b.def.id, b])).values()]
     const list = NAMES.map((b, i) => `${i + 1}.${nameOf(b)}`).join(EN ? '; ' : '；')
-    const msg = EN ? `A customer phones a birding park. The words come from speech recognition, so they may be misheard.\nBirds in the park: ${list}\n\nCustomer: "${text.slice(0, 160)}"\n\nIs the customer talking about one particular bird from the list, by a misheard or partial name, or by describing how it looks? If yes, reply with its number, then W if they want to find or see it, or F if they ask a fact about it. Example: 7W\nIf they ask about birds in general, or about anything else, reply 0. Output nothing else.`
+    const msg = EN ? `A customer phones a birding park. The words come from speech recognition of a non-native English speaker, so a bird name may have turned into another word that sounds similar.\nBirds in the park: ${list}\n\nCustomer: "${text.slice(0, 160)}"\n\nIs the customer talking about one particular bird from the list, by a misheard or partial name, or by describing how it looks? If yes, reply with its number, then W if they want to find or see it, or F if they ask a fact about it. Example: 7W\nIf they ask about birds in general, or about anything else, reply 0. Output nothing else.`
       : `客人打電話到賞鳥公園。這句話是語音辨識來的，可能有聽錯的同音字。\n園裡的鳥：${list}\n\n客人說：「${text.slice(0, 80)}」\n\n客人是不是在講清單裡的某一隻鳥（名字聽錯、只講一部分、或用長相形容）？是的話回它的編號，後面接 W（想找牠、想看牠）或 F（問牠的知識）。例如：7W\n如果是問一般的鳥類問題、或別的事，回 0。只輸出這個，不要別的字。`
     const raw = await Promise.race([rawGen([{ role: 'user', content: msg }], { max_tokens: 6, temperature: 0 }), new Promise((r) => setTimeout(() => r(''), 5000))]).catch(() => '')
     const m = /(\d{1,3})\s*([WF])?/i.exec(String(raw)), b = m && NAMES[+m[1] - 1]; if (!b) return null
