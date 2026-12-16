@@ -285,6 +285,7 @@ export function createCamera({ world, camera, controls, hud, gear, onShot, onPan
     // 相機舉到眼前（viewmodel 的 raise 到 85%）才出現觀景窗；舉著的時候沒有畫面中間的準星點
     vf.classList.toggle('on', st.raised && !panelOn && (st.vfReady ?? true))
     hud.root.querySelector('.crosshair')?.classList.toggle('off', st.raised)
+    document.body.classList.toggle('cam-raised', !!st.raised)   // 2026-12-16 使用者：拍照時右上的錢、時間、天氣、任務也藏起來（game.css）；提示和拍完的訊息照樣出現
     st.cool -= dt
     trackBirds(dt)
     idleScreen()
