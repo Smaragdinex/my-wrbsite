@@ -1029,13 +1029,13 @@ export function createGuide({ renderer, getRecords, onClose, onRead = () => {}, 
   function open() {
     if (st.open) return
     refresh()
-    st.open = true; st.target = 1; hud.hidden = false
+    st.open = true; st.target = 1; hud.hidden = false; document.body.classList.add('guide-open')   // 看圖鑑時右上的錢、時間、氣溫、委託和準心都藏起來（game.css）
     prune(st.spread); warmAround(st.spread); markRead(st.spread)
   }
   function close(why) { hideMap();
     if (!st.open || CATALOG) return
     setHover(null)
-    st.open = false; st.target = 0; hud.hidden = true; st.flip = null
+    st.open = false; st.target = 0; hud.hidden = true; st.flip = null; document.body.classList.remove('guide-open')
     onClose?.(why)
   }
   function turn(dirn) {
