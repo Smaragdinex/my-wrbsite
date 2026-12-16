@@ -129,7 +129,7 @@ export function guideNo(text) {
   return m && Number.isFinite(n) && n > 0 ? { n, rest: text.slice(0, m.index) + ' {} ' + text.slice(m.index + m[0].length) } : null
 }
 // (1b) 2026-12-16 使用者「我說 duck 他認為是 dog」：口音讓語音辨識聽成別的字。園裡沒有狗、也沒有碼頭 → 規則聽不懂時，把這些字換回最像的鳥再試一次
-const HEARD = [[/\b(dogs?|docks?|docs?|ducts?|ducked|dux|tucks?|ducky|duke|dug|dak|dawg|doug)\b/gi, 'duck'], [/\b(howls?|aul|oul|owe|awl|hours?|our|all|ow|al)\b/gi, 'owl'], [/\b(egos?|equals?|eagles|legal|igloo|eager|evil|beagles?|ego'?s)\b/gi, 'eagle'],
+const HEARD = [[/\b(dogs?|docks?|docs?|ducts?|ducked|dux|tucks?|ducky|duke|dug|dak|dawg|doug)\b/gi, 'duck'], [/\b(howls?|aul|oul|awl)\b/gi, 'owl'], [/\b(the|an|a) (all|our|hour|owe)\b/gi, '$1 owl'], [/\b(egos?|equals?|eagles|legal|igloo|eager|evil|beagles?|ego'?s)\b/gi, 'eagle'],
   [/\b(heroes|hero|heroin|herring|hair ?on|her on|hearing|harem)\b/gi, 'heron'], [/\b(regrets?|egress|eagerly|e ?grade|a great|aggregate|secret)\b/gi, 'egret'], [/\b(hogs?|hocks?|hook|hulk|hack|hoax)\b/gi, 'hawk'],
   [/\b(cranes|crayons?|train|crain|cream|crime|brain)\b/gi, 'crane'], [/\b(pidgins?|pigeons|pigment|pigin|region|pitching)\b/gi, 'pigeon'], [/\b(dubs?|doves|dove's|dough|duv|tough)\b/gi, 'dove'], [/\b(sallow|swallows|hollow|shallow)\b/gi, 'swallow'],
   [/\b(falcons|fulcrum|volcano|falco)\b/gi, 'falcon'], [/\b(kites|cite|kai|tight)\b/gi, 'kite'], [/\b(king ?fishers?|kim fisher|king fissure|keen fisher)\b/gi, 'kingfisher'], [/\b(sparrows?|spare oh|arrow)\b/gi, 'sparrow'], [/\b(spoon ?(bill|beer|bells?)s?)\b/gi, 'spoonbill']]
@@ -559,9 +559,11 @@ export function createPhone({ world, camera, hud, state, presence, getHour, play
   }
   function answer(text) {
     const a = answerHeard(text); if (a.kind !== 'huh' || !EN || OFF_SCOPE.test(text)) return a
+    if (/\b(birds|a bird|ice cream)\b|tell me (a|your) secret/i.test(text)) return a   // 12-16 UE 版測到：where are all the birds、tell me a secret 這種正常句子不能換字
     for (const [re, w] of HEARD) {
       const t = text.replace(re, w); if (t === text) continue
-      const b = answerHeard(t); if (['here', 'later', 'away', 'fact'].includes(b.kind)) return { ...b, heard: w }
+      const b = answerHeard(t); if (b.kind === 'fact' && (!/\b(what|how|why|about)\b/i.test(text) || /photo|picture|camera|shoot/i.test(text))) continue
+      if (['here', 'later', 'away', 'fact'].includes(b.kind)) return { ...b, heard: w }
     }
     return a
   }
