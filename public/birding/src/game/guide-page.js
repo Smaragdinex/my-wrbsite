@@ -36,7 +36,7 @@ function book() {
   for (const b of BIRDS) all[b.id] = { n: 0, best: 0, unread: false }
   const guide = createGuide({ renderer, catalog: true, getRecords: () => all })
   const hint = document.querySelector('.guide-hint')
-  if (hint) hint.textContent = matchMedia('(pointer: coarse)').matches ? tr('點左右兩邊翻頁・雙指放大') : tr('← → 翻頁　Home 回目錄')
+  if (hint) hint.textContent = matchMedia('(pointer: coarse)').matches ? tr('左右滑動翻頁・雙指放大') : tr('← → 翻頁　Home 回目錄')
   guide.open()
   window.__guide = guide   // 測試腳本用
 

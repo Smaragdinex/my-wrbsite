@@ -24,6 +24,7 @@ const INK = '#2d2a24', MUTED = '#7b7262', ACCENT = '#5b6e3c'
 const ease = (t) => t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2
 const clamp01 = (v) => Math.min(1, Math.max(0, v))
 
+const COARSE = matchMedia('(pointer: coarse)').matches || /[?&]touch=1/.test(location.search)   // 觸控：提示寫滑動，不寫鍵盤
 // 頁面材質：紙（canvas）上面疊插圖（小場景的貼圖，鳥和影子已經乘過 alpha），shade 是翻頁時的明暗，flip 給紙的背面用
 const PAGE_VS = `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`
 const PAGE_FS = `
@@ -579,7 +580,7 @@ function prefacePage(nRec, nNew) {
     spaced(ctx, tr('使用方法'), X, y, 18, ACCENT, 'left', 0.25); y += 22
     rule(ctx, X, X + W, y, 0.25, 1); y += 56
     ctx.font = `26px ${SANS}`
-    for (const t of [tr('拍到一種鳥，就會記進這本圖鑑。'), tr('← →、A D 或點書頁翻頁'), tr('點目錄裡的鳥，直接翻到那一頁'), tr('E 或 Esc 闔上')]) {
+    for (const t of [tr('拍到一種鳥，就會記進這本圖鑑。'), COARSE ? tr('左右滑動，或點書頁翻頁') : tr('← →、A D 或點書頁翻頁'), tr('點目錄裡的鳥，直接翻到那一頁'), COARSE ? tr('點左上角的 ✕ 闔上') : tr('E 或 Esc 闔上')]) {
       ctx.fillStyle = ACCENT; ctx.beginPath(); ctx.arc(X + 6, y - 9, 4, 0, 7); ctx.fill()
       ctx.fillStyle = INK; ctx.fillText(t, X + 26, y, W - 26); y += 50
     }
@@ -1021,7 +1022,7 @@ export function createGuide({ renderer, getRecords, onClose, onRead = () => {}, 
   const hud = document.createElement('div')
   hud.className = 'guide-ui'; hud.hidden = true
   hud.innerHTML = `<button class="x" aria-label="${tr('關閉')}"><svg width="18" height="18" viewBox="0 0 18 18"><path d="M3 3l12 12M15 3L3 15" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
-    <div class="guide-hint">${tr('← → 翻頁　Home 回目錄　E 闔上')}</div>`
+    <div class="guide-hint">${COARSE ? tr('左右滑動翻頁') : tr('← → 翻頁　Home 回目錄　E 闔上')}</div>`
   document.body.appendChild(hud)
   hud.querySelector('.x').onclick = () => close()
 
@@ -1075,6 +1076,34 @@ export function createGuide({ renderer, getRecords, onClose, onRead = () => {}, 
     } else if (p.length === 1 && s.p.length > 1) zm.t0 = { p, z: zm.z, x: zm.x, y: zm.y }   // 從兩指放開一指：接著單指拖
   }, { passive: false })
   el.addEventListener('touchend', (e) => { if (e.touches.length === 0) zm.t0 = null; else zm.t0 = { p: tpts(e), z: zm.z, x: zm.x, y: zm.y } })
+  // 2026-12-16 使用者「iPad 看圖鑑可以用手左滑右滑嗎」：一根手指橫著滑，書頁跟著手指翻；滑超過一段或輕輕一撥＝翻過去，不夠就翻回來。
+  // flip.e＝手指控制的翻頁進度（0～1），flip.goal＝放開後要去哪（1 翻過去、0 翻回來）；直拿的圖鑑網頁一次看一頁，放開才換頁
+  let sw = null, swipedAt = -1e9
+  const swEnd = (cancel) => {
+    const s = sw; sw = null
+    if (!s || !s.dir) return
+    swipedAt = performance.now()
+    const d = -s.dx * s.dir, go = !cancel && (d > innerWidth * 0.2 || (d > 24 && Math.max(s.v * -s.dir, d / Math.max(1, s.lt - s.t0)) > 0.3))   // 輕撥：放開前的速度、或整段的平均速度（像素／毫秒）夠快
+    if (s.f) { if (st.flip === s.f) s.f.goal = go ? 1 : 0 } else if (go) step(s.dir)
+  }
+  el.addEventListener('touchstart', (e) => {
+    if (e.touches.length > 1) return swEnd(true)
+    if (!st.open || st.t < 0.98 || (portrait() && zm.z > 1.02)) return
+    const t = e.touches[0]; sw = { x: t.clientX, y: t.clientY, dx: 0, dir: 0, f: null, v: 0, lx: t.clientX, lt: e.timeStamp, t0: e.timeStamp }
+  }, { passive: true })
+  el.addEventListener('touchmove', (e) => {
+    if (!sw || e.touches.length !== 1) return
+    const t = e.touches[0], now = e.timeStamp, dx = t.clientX - sw.x, dy = t.clientY - sw.y
+    sw.v = sw.v * 0.5 + (t.clientX - sw.lx) / Math.max(1, now - sw.lt) * 0.5; sw.lx = t.clientX; sw.lt = now; sw.dx = dx
+    if (!sw.dir) {
+      if (Math.hypot(dx, dy) < 12) return
+      if (Math.abs(dx) < Math.abs(dy)) { sw = null; return }   // 直的滑不算
+      sw.dir = dx < 0 ? 1 : -1; hideMap()
+      if (!portrait() && !st.flip) { jump(st.spread + sw.dir); if (st.flip) { sw.f = st.flip; sw.f.e = 0 } }
+    }
+    if (sw.f) sw.f.e = clamp01((-dx * sw.dir - 12) / (innerWidth * 0.62))
+  }, { passive: true })
+  el.addEventListener('touchend', () => swEnd(false)); el.addEventListener('touchcancel', () => swEnd(true))
   // 直接翻到第 to 個跨頁（目錄點鳥名、回到目錄）：一張紙翻過去，紙的正面是現在的右頁、背面是目標的左頁
   function jump(to) { hideMap();
     if (!st.open || st.t < 0.98 || st.flip || to === st.spread || to < 0 || to >= NS) return
@@ -1169,7 +1198,7 @@ export function createGuide({ renderer, getRecords, onClose, onRead = () => {}, 
     else if (e.code === 'Escape') close('esc')
   })
   renderer.domElement.addEventListener('click', (e) => {
-    if (!st.open) return
+    if (!st.open || performance.now() - swipedAt < 400) return   // 剛剛是滑動翻頁，不算點
     if (mapPinned) { hideMap(); return }   // 點開的大地圖：再點一下關掉
     { const mi = mapPick(e); if (mi != null) { showMap(mi, matchMedia('(hover: hover)').matches ? e.clientX : null, matchMedia('(hover: hover)').matches ? e.clientY : null); mapPinned = !matchMedia('(hover: hover)').matches; return } }
     const pk = pagePick(e)
@@ -1222,7 +1251,8 @@ export function createGuide({ renderer, getRecords, onClose, onRead = () => {}, 
     // 頁面
     const f = st.flip
     if (f) {
-      f.p = Math.min(1, f.p + dt / 0.75)
+      if (f.e == null) f.p = Math.min(1, f.p + dt / 0.75)
+      else if (f.goal != null) { f.e = clamp01(f.e + (f.goal ? dt : -dt) / 0.42); if (f.goal && f.e >= 1) f.p = 1; else if (!f.goal && f.e <= 0) { const q = f.queue; st.flip = null; prune(st.spread); if (q) turn(q) } }   // 手指放開後：接著翻完，或翻回來
       if (f.p >= 1) {
         st.spread = f.to; markRead(f.to); prune(f.to)
         const q = f.queue; st.flip = null
@@ -1237,7 +1267,7 @@ export function createGuide({ renderer, getRecords, onClose, onRead = () => {}, 
     if (F) {
       leafF.material = mat('R', A); leafB.material = mat('B', B)
       leafB.material.side = THREE.BackSide; leafF.material.side = THREE.FrontSide
-      const e = ease(F.p), th = F.dirn > 0 ? Math.PI * e : Math.PI * (1 - e)
+      const e = F.e ?? ease(F.p), th = F.dirn > 0 ? Math.PI * e : Math.PI * (1 - e)
       bendLeaf(th, F.dirn)
       const sh = 0.78 + 0.22 * Math.abs(Math.cos(th))
       leafF.material.uniforms.shade.value = sh; leafB.material.uniforms.shade.value = sh
