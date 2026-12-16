@@ -307,7 +307,9 @@ svg.controls image { mix-blend-mode: multiply; }
 .cp-msg { position: absolute; left: 50%; bottom: 18%; transform: translateX(-50%); background: rgba(0, 0, 0, 0.75); padding: 0.4em 1em; border-radius: 0.3em; font-family: system-ui, sans-serif; }
 .cp-hint { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); white-space: nowrap; padding: 6px 14px; border-radius: 99px; background: rgba(8, 10, 11, 0.62); color: #dfe4e7; font: 13px system-ui, sans-serif; letter-spacing: 0.02em; pointer-events: none; animation: cp-hint 7s forwards; }
 @keyframes cp-hint { 85% { opacity: 1; } to { opacity: 0; } }   /* 打開後幾秒淡掉，不一直蓋著相機 */
-body.touch .cp-hint, .cam-play.near .cp-hint { display: none; }
+body.touch .cp-hint, .cam-play.near .cp-hint, body.touch .cp-close { display: none; }
+.cp-close { all: unset; box-sizing: border-box; position: absolute; right: 14px; top: 12px; width: 46px; height: 46px; display: grid; place-items: center; border-radius: 50%; color: #fff; background: rgba(16, 24, 20, 0.72); border: 1.5px solid rgba(255, 255, 255, 0.38); cursor: pointer; }
+.cp-close:hover { background: rgba(70, 82, 76, 0.85); } .cp-close svg { width: 22px; height: 22px; }
 /* 相機行：一鍵全部賣出 */
 .sell-all { margin: 10px 0 14px; }
 .sell-all .btn { width: 100%; box-sizing: border-box; padding: 12px 16px; font-size: 16px; }

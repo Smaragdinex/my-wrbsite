@@ -11,6 +11,7 @@
 //   （tools/camera/render-back.py → models/camera/back/<機身>.webp），照片放在圖上的螢幕裡，圖上印的按鈕就是真的按鈕；後面是停住、失焦的公園。
 // 照片照時間排：最舊的在第一張（跟相機的檔案編號一樣）。
 import { t as tr, birdName } from '../i18n.js'
+import { ICON } from './controls-help.js'
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
 const GRIDS = [1, 4, 9, 36], ZOOMS = [1, 2, 4, 8]
@@ -34,10 +35,11 @@ export function createPlayback({ photos, onDelete, onClose, getBody = () => 'b1'
   el.innerHTML = `<div class="cp-cam">
       <img class="cp-back" alt="" draggable="false">
       <div class="cp-lcd"><div class="cp-view"></div><div class="cp-osd"></div></div>
-      ${hot('menu', 'Tab')}${hot('info', 'I')}${hot('out', 'Q')}${hot('play', 'P')}${hot('in', 'E')}${hot('del', 'Delete')}
+      ${hot('menu')}${hot('info', 'I')}${hot('out', 'Q')}${hot('play', 'P')}${hot('in', 'E')}${hot('del', 'Delete')}
       <div class="cp-dial">${['up', 'left', 'right', 'down'].map((k) => `<button data-k="${k}" aria-label="${k}"></button>`).join('')}</div>${hot('set', 'Enter')}
     </div>
-    <div class="cp-hint"></div>`
+    <div class="cp-hint"></div>
+    <button class="cp-close" aria-label="${tr('關閉')}" title="Tab / Esc">${ICON.close}</button>`
   document.body.appendChild(el)
   const view = el.querySelector('.cp-view'), osd = el.querySelector('.cp-osd'), hint = el.querySelector('.cp-hint')
   const camEl = el.querySelector('.cp-cam'), back = el.querySelector('.cp-back'), lcd = el.querySelector('.cp-lcd'), dial = el.querySelector('.cp-dial')
@@ -130,9 +132,9 @@ export function createPlayback({ photos, onDelete, onClose, getBody = () => 'b1'
     b.classList.add('down'); setTimeout(() => b.classList.remove('down'), 130)
   }
   function press(k) {
-    if (k === 'play' && !st.confirm && !st.grid && !st.zoom) return   // 2026-12-16 使用者：已經是單張，按 ▶ 不要有反應（原本會關閉）；離開用 MENU、Tab、右上 ✕
+    if (k === 'play' && !st.confirm && !st.grid && !st.zoom) return   // 2026-12-16 使用者：已經是單張，按 ▶ 不要有反應（原本會關閉）；離開用右上 ✕、Tab、Esc
+    if (k === 'menu') return   // 使用者：MENU 也不要關閉
     push(k)
-    if (k === 'menu') return close()
     const n = st.list.length, G = GRIDS[st.grid], z = ZOOMS[st.zoom]
     if (st.confirm) {
       if (k === 'left' || k === 'right' || k === 'up' || k === 'down') st.confirm.yes = !st.confirm.yes
@@ -179,6 +181,7 @@ export function createPlayback({ photos, onDelete, onClose, getBody = () => 'b1'
   }
   // 圖上的按鈕：點下去就有反應（touchend 才觸發 click 會慢半拍）
   el.addEventListener('pointerdown', (e) => { const b = e.target.closest('button[data-k]'); if (b && e.button === 0) { e.preventDefault(); press(b.dataset.k) } })
+  el.querySelector('.cp-close').addEventListener('click', () => close())   // 電腦版的 ✕（觸控版用 touch.js 那顆，這顆藏起來）
   // 螢幕：點一下＝湊近／退回、選索引裡的照片；左右滑＝換張；放大時拖曳＝移動
   let drag = null
   lcd.addEventListener('pointerdown', (e) => { if (e.button !== 0 || drag) return; drag = { id: e.pointerId, x: e.clientX, y: e.clientY, px: st.px, py: st.py, moved: false, t: e.target }; try { lcd.setPointerCapture(e.pointerId) } catch { /* 合成事件 */ } })
