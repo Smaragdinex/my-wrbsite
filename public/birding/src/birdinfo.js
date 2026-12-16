@@ -1228,6 +1228,7 @@ const ORDER = ['sparrow', 'dove', 'heron', 'whiteeye', 'oriole', 'babbler', 'bar
   'finchbill', 'mandarin', 'spotbill', 'partridge', 'minivet', 'nuthatch', 'pitta', 'grassowl',
   'liocichla', 'whitebrow', 'bullfinch', 'barwing', 'islandthrush', 'tit', 'rustylt', 'whitethroat', 'hwamei', 'styan', 'scimitar', 'fulvetta', 'bamboo', 'flowing', 'bushwarbler', 'cupwing', 'shortwing', 'scopsowl', 'mtscops', 'jacana', 'psnipe', 'woodcock', 'shelduck', 'pheron', 'stilt', 'harrier', 'rnpheasant', 'skylark', 'cisticola', 'wbwood', 'nutcracker',
   'shoebill', 'flamingo', 'ajacana', 'gallinule', 'rspoonbill', 'sarus', 'skimmer', 'redcrowned', 'ruff', 'grebe', 'peregrine', 'blackswift', 'greatgreyowl', 'lapwing', 'dipper', 'forktail', 'redstart', 'harlequin', 'avocet', 'pratincole', 'bwkite', 'shrike', 'burrowowl', 'smew', 'fduck', 'cegret', 'pelican', 'cormorant', 'secretarybird', 'sbstork', 'bccrane', 'ahoopoe', 'yhornbill']
+for (const b of ALL) b.zhName = b.name   // 中文名留一份：電話分類（鴨、鷹、貓頭鷹）靠中文名判斷，英日韓版的 name 會被換掉
 for (const b of ALL) Object.assign(b, birdText(b))   // 換成玩家選的語言（名字、棲地、介紹、小知識）
 // 2026-12-14 網頁 Demo：關閉區（西海岸、大草原、非洲）的鳥不放、模型不載（layout.js demoClosed；mikado 圖鑑扉頁要用，留著）
 export const BIRDS = ORDER.map((id) => ALL.find((b) => b.id === id)).filter((b) => b.id === 'mikado' || !demoClosed(b.spot[0], b.spot[1]))

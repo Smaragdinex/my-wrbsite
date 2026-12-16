@@ -11,6 +11,7 @@ import { forestK } from '../giants.js'
 import { RARITY, llm, rawGen, toTrad } from './judge.js'
 import { TOUCH_UI } from './controls-help.js'
 import { buildIndex, pickLine, pickJoke } from './irenelines.js'
+import { GUIDE_NO } from './guide.js'
 
 const L = (o) => o[LANG] ?? o.en
 // ---------- 分區（老闆講地名用；北＝+z、東＝+x，但玩家沒有指南針，方向一律照玩家面對的方向講）----------
@@ -84,7 +85,7 @@ function findBird(text, birds) {
   return bs >= 0.66 ? best : null
 }
 const WANT_RARE = /稀有|罕見|珍貴|rare|희귀|珍しい|レア/i
-const WANT_ANY = /鳥在哪|鳥最多|哪裡有鳥|哪邊有鳥|找鳥|幫我|推薦|(?<!為)什麼鳥|哪些鳥|有什麼|好拍|附近|拍什麼|去哪|recommend|what bird|which bird|any bird|anything|nearby|near me|where should|what should i (shoot|photograph|look for)|what can i (shoot|photograph)|what to (shoot|photograph)|추천|어떤 새|근처|おすすめ|どんな鳥|近く/i
+const WANT_ANY = /鳥在哪|鳥最多|哪裡有鳥|哪邊有鳥|找鳥|幫我|推薦|(?<!為)什麼鳥|哪些鳥|有什麼|好拍|附近|拍什麼|去哪|recommend|what bird|which bird|any bird|anything|nearby|near me|where should|what should i (shoot|photograph|look for|do)|what (do i do|now)\b|can you help|help me|what can i do|(要|該|可以)(幹嘛|幹什麼|做什麼|做啥)|what can i (shoot|photograph)|what to (shoot|photograph)|추천|어떤 새|근처|おすすめ|どんな鳥|近く/i
 const BYE = /掰|再見|謝謝|沒事了|不用了|不用|bye|thanks|thank you|that's all|no thanks|고마|안녕|ありがとう|じゃあね/i
 // 2026-11-29 使用者：「一直說收訊不太好」→ 量過 50 句常見問法，打招呼、問時間、店在哪、怎麼賺錢、講類別（貓頭鷹、老鷹、鴿子）全部掉到「聽不懂」。
 // 類別：用中文名（def.name）判斷是哪一類，問「在哪」就挑那一類離玩家最近、今天有出來的那隻
@@ -108,6 +109,29 @@ const ASK_FOCUS = /對焦|快門|光圈|ISO|曝光|模糊|糊掉|focus|shutter|e
 
 // ---------- 鳥的知識（2026-11-27 使用者：「測試老闆 Irene 懂不懂鳥的知識」→ 測 12 題全答成「牠在哪」）----------
 // 答案只從圖鑑資料來（birdinfo 的 intro＋facts，各語言版本）：照問題的主題（吃、巢、公母、叫聲、長相…）挑最對的一句
+// 2026-12-16 使用者「我說 No. 13 duck，她說 didn't catch that，不夠智能」
+// (1) 圖鑑編號：No. 13、number thirteen、13 號、第十三號 → 查表換成那隻鳥的名字，再照平常的規則回答（不靠 AI 記號碼）
+const EN_NUM = { zero: 0, oh: 0, one: 1, two: 2, three: 3, four: 4, for: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19,
+  twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 }
+function wordNum(ws) {   // ['one','hundred','and','five']、['twenty','five']、['zero','one','three'] → 數字
+  if (ws.length > 1 && ws.every((w) => EN_NUM[w] < 10)) return +ws.map((w) => EN_NUM[w]).join('')
+  let n = 0; for (const w of ws) { if (w === 'and') continue; if (w === 'hundred') n = (n || 1) * 100; else if (w in EN_NUM) n += EN_NUM[w]; else return null } return n }
+function zhNum(s) { if (/^\d+$/.test(s)) return +s; const D = { 零: 0, 〇: 0, 一: 1, 二: 2, 兩: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 }
+  if (!/[十百]/.test(s)) return +[...s].map((c) => D[c]).join(''); let n = 0, d = 0; for (const c of s) { if (c === '百') { n += (d || 1) * 100; d = 0 } else if (c === '十') { n += (d || 1) * 10; d = 0 } else d = D[c] } return n + d }
+const NW = '(?:' + Object.keys(EN_NUM).concat('hundred').join('|') + ')', NUM_EN = `(\\d{1,3}|${NW}(?:[\\s-]+(?:and\\s+)?${NW}){0,4})`
+const NO_EN = new RegExp(`(?:\\b(?:the\\s+)?(?:bird\\s+)?(?:number|numbers|no\\.?|num|nr)\\s*|#\\s*|\\bbird\\s+)${NUM_EN}\\b(?!\\s*(?:mm|millimet|met|minute|hour|second|dollar|degree|percent|o'?clock|birds))`, 'i'), ONLY_EN = new RegExp(`^\\W*${NUM_EN}\\W*$`, 'i')
+const NO_ZH = /(?:圖鑑)?(?:第|編號|號碼|no\.?|number)\s*([\d零〇一二兩三四五六七八九十百]{1,5})\s*(?:號|種|隻)?(?:鳥)?|([\d零〇一二兩三四五六七八九十百]{1,5})\s*(?:號|番|번)(?:鳥)?/i, ONLY_ZH = /^[\s.,。，]*([\d零〇一二兩三四五六七八九十百]{1,5})[\s.,。，]*$/
+// 回傳 null（沒講編號）或 { n, rest }；rest＝拿掉編號以後的句子，{} 的位置放鳥名
+export function guideNo(text) {
+  if (/\bno one\b/i.test(text)) return null
+  let m = NO_ZH.exec(text) ?? ONLY_ZH.exec(text), n = m ? zhNum(m[1] ?? m[2]) : null
+  if (!m) { m = NO_EN.exec(text) ?? ONLY_EN.exec(text); if (m) n = /\d/.test(m[1]) ? +m[1] : wordNum(m[1].toLowerCase().split(/[\s-]+/)) }
+  return m && Number.isFinite(n) && n > 0 ? { n, rest: text.slice(0, m.index) + ' {} ' + text.slice(m.index + m[0].length) } : null
+}
+// (2) 講到一類鳥（鴨子、貓頭鷹），又是「想看／找／有沒有」，或整句除了客套話沒別的 → 報最近的那一隻
+const SEEK = /想看|要看|想拍|要拍|想找|帶我|給我看|看看|在嗎|有.*嗎|want|look(ing)? for|look for|show me|see (a|an|the|some|any)|shoot|photograph|take (a )?(picture|photo)|\bany\b|is there|are there|get me|보고 싶|있어|見たい|撮りたい|いる/i
+const FACTY = /為什麼|怎麼|吃|睡|叫|飛|會|幾歲|活多久|游|\b(why|how|what|do|does|did|can|eat|sleep|fly|swim|live|lay|sound|sing)\b|왜|なぜ|どう/i
+const POLITE = /\b(a|an|the|please|bird|birds|one|some|i|me|my|about|tell|and|uh|um|hey|hi|irene|okay|ok|so|it|is|that|this|to|go)\b|請|鳥|我|你|那|隻|的|啊|呢|嗯|喔|好|一|哪|個/gi
 const ASK_WHERE = /在哪|哪裡|住哪|住在|哪邊|去哪|找|看到|有沒有|where|find|어디|찾|どこ|探/i
 const TOPICS = [
   [/吃|食|抓|獵|捕|魚|蟲|eat|food|feed|hunt|prey|catch|fish|insect|먹|사냥|食べ|狩り|餌/i, /吃|食|抓|獵|捕|啄|吞|踢|踩|夾|魚|蟲|蹴|踏|걷어차|차서|발로|kick|stomp|eat|feed|hunt|prey|catch|fish|insect|먹|사냥|잡|食べ|狩|捕|魚|虫/i],
@@ -410,7 +434,7 @@ export function createPhone({ world, camera, hud, state, presence, getHour, play
     await loadLines(); await segReady
     // 台詞清單載不到（斷線）：聽不懂的還是講防呆那句（錄音檔在語音庫裡，字要跟 x_scope 一模一樣）
     if (!LINES) return a.kind === 'huh' && SEG && tile(SCOPE_TEXT) ? { kind: 'line', id: 'x_scope', by: 'fallback', text: SCOPE_TEXT } : null
-    const loose = EN && ['here', 'later', 'away', 'fact'].includes(a.kind) && !ASK_WHERE.test(text) && text.trim().split(/\s+/).length > 3 && !findBird(text, world.birds.filter((b) => b.def?.id))?._exact   // 英文：沒講完整鳥名（eagles、owls 被對到某一種）又不是問在哪 → 也讓 Gemma 比（how long do eagles live 該講鳥的壽命，不是大冠鷲在哪）
+    const loose = EN && ['here', 'later', 'away', 'fact'].includes(a.kind) && !ASK_WHERE.test(text) && !SEEK.test(text) && !guideNo(text) && text.trim().split(/\s+/).length > 3 && !findBird(text, world.birds.filter((b) => b.def?.id))?._exact   // 英文：沒講完整鳥名（eagles、owls 被對到某一種）又不是問在哪 → 也讓 Gemma 比（how long do eagles live 該講鳥的壽命，不是大冠鷲在哪）
     if (!loose && (a.f && a.kind !== 'rec' || ['here', 'later', 'away', 'fact', 'shop', 'time', 'bye', 'none'].includes(a.kind))) return null   // 問哪隻鳥、店在哪、幾點：照舊
     const nb = nowLine(text); if (nb && tile(nb.text)) return nb
     if (ASK_JOKE.test(text)) { const j = pickJoke(LINES, told); if (j) { told.push(j.id); return { kind: 'line', id: j.id, by: 'rule', text: j.text } } }
@@ -432,6 +456,8 @@ export function createPhone({ world, camera, hud, state, presence, getHour, play
       if (keep && (WEATHERISH.test(text) || BIRDISH.test(text)) && !OFF_SCOPE.test(text)) return null   // 規則有答案、句子裡明明在講天氣／鳥（「等一下會出太陽嗎」被判成無關）：照舊講原本那句
       return scopeLine(text) ?? (keep ? null : lineOf(p.id, p.by))
     }   // Gemma 判斷超出範圍：講哪一句由程式輪（x_scope 先講）
+    // 語音辨識明明有字（兩個字以上），AI 卻挑「我沒聽清楚」→ 玩家會以為收音壞了；改講「可以問我什麼」
+    if (p?.id === 're_repeat' && norm(text).length >= (EN ? 6 : 3)) return scopeLine(text) ?? lineOf(p.id, p.by)
     if (!p || !tile(p.text)) {   // 沒挑到（或那句剛好沒錄音）
       if (!keep) return scopeLine(text)
       return !OFF_SCOPE.test(text) || BIRDISH.test(text) ? null : scopeLine(text)   // 規則本來有話講：Gemma 說原本那句好就照舊；AI 沒回的時候，明顯跟鳥無關的才換成防呆句
@@ -518,7 +544,16 @@ export function createPhone({ world, camera, hud, state, presence, getHour, play
   const FOLLOW_PART = /^(那|那麼|那如果是|還有|然後|換|換成|那換|and|whatabout|howabout|그럼|그러면|じゃあ|では)|(呢|咧|勒|啊|嗎|好了|的話|\?|？|は\?|は？|は|는요?|은요?)$/gi
   const IT_DUMMY = /what (day|time|date|year|month|season) is it|what('s|’s| is) it like|is it (going to|gonna|a good|ok|okay|true|possible|safe|worth)|it('s|’s| is| was| will be) (rain|snow|sunn|cold|hot|warm|dark|late|early|foggy|windy|too|so|a |not )|how('s|’s| is) it going|does it (rain|snow)|will it (rain|snow|clear|be )|is it (rain|snow|sunny|cold|hot|warm|dark|foggy|windy)/i
   const PRONOUN = /(牠|它|他|她|這隻|那隻|這種|那種|這個鳥|那個鳥|\bit\b|\bthat one\b|\bthat bird\b|걔|그 새|その鳥|あの鳥)/i
+  // 圖鑑編號換成鳥名：「No. 13 duck」＝「<鳥名>在哪」、「13 號吃什麼」＝「<鳥名>吃什麼」；園區沒有這個編號回 null（照原句走）
+  function byNumber(text) {
+    const g = guideNo(text); if (!g) return null
+    const id = GUIDE_NO.get(g.n), b = id && world.birds.find((x) => x.def?.id === id); if (!b) return null
+    const nm = birdText(b.def).name, left = CATS.reduce((s, [q]) => s.replace(new RegExp(q.source, 'gi'), ' '), g.rest.replace('{}', ' ')).replace(POLITE, ' ')
+    const ask = FACTY.test(left) || INTRO_ASK.test(g.rest) || TOPICS.some(([q]) => q.test(left))
+    return ask && !(ASK_WHERE.test(left) || /\b(what|which|who)('s| is)?\b\s*$/i.test(left.trim())) ? g.rest.replace('{}', nm).replace(/\s+/g, EN ? ' ' : '') : EN ? `where is the ${nm}` : `${nm}在哪`
+  }
   function answer(text) {
+    text = byNumber(text) ?? text
     const birds = world.birds.filter((b) => b.def?.id)
     const b = findBird(text, birds)
     if (b && lastQ && lastQ.bird && b.def.id !== lastQ.bird.def.id) {
@@ -544,8 +579,10 @@ export function createPhone({ world, camera, hud, state, presence, getHour, play
     const b = findBird(text, birds)
     // 類別（貓頭鷹、老鷹、鴿子…）：挑那一類今天有出來、離玩家最近的那隻
     const cat = !b?._exact && CATS.find(([q]) => q.test(text))
-    if (cat && (ASK_WHERE.test(text) || (/[a-z]{3}/i.test(text) ? text.trim().split(/\s+/).length <= 2 : norm(text).length <= 4))) {
-      const pool = birds.filter((x) => cat[1].test(x.def.name)), here = pool.filter((x) => !x.absent).sort((p, q) => p.target.distanceTo(camera.position) - q.target.distanceTo(camera.position))
+    const bare = cat && !norm(text.replace(cat[0], '').replace(/^s\b/, '').replace(POLITE, '')).replace(/^s$/, '')   // 只講了鳥的類別
+    if (cat && (bare || ((ASK_WHERE.test(text) || SEEK.test(text)) && !(FACTY.test(text) && !ASK_WHERE.test(text))))) {
+      const word = (cat[0].exec(text)?.[0] ?? '').toLowerCase(), all = birds.filter((x) => cat[1].test(x.def.zhName ?? x.def.name)), same = all.filter((x) => word && nameOf(x).toLowerCase().includes(word))
+      const pool = same.length ? same : all, here = pool.filter((x) => !x.absent).sort((p, q) => p.target.distanceTo(camera.position) - q.target.distanceTo(camera.position))
       const pick = here[0] ?? pool[0]
       if (pick) { lastBird = pick; const f = facts(pick); f.labelEn = LBL_EN[f.label] ?? f.label; return { kind: f.here ? 'here' : f.today ? 'later' : 'away', f, text: L(f.here ? T.here : f.today ? T.later : T.away)(f) } }
     }
@@ -594,6 +631,21 @@ export function createPhone({ world, camera, hud, state, presence, getHour, play
       if (out && out.length < a.text.length * 2 && must.every((m) => out.includes(m))) return out
     } catch {}
     return a.text
+  }
+
+  // 2026-12-16 規則聽不懂時，先請線上的 Gemma 想「客人是不是在講園裡某一隻鳥」：聽錯的字（mandarin dock、king fisher）、用長相形容的（粉紅色那隻、腳很長的）、口語的說法。
+  // 它只能回「編號＋要問什麼」，鳥在哪、吃什麼照樣由遊戲資料回答，所以不會亂講
+  let NAMES = null
+  async function understand(text) {
+    if (!LINES_LANG || llm.status !== 'ready' || performance.now() < aiOffUntil || OFF_SCOPE.test(text) || RUDE.test(text) || norm(text).length < 3) return null
+    NAMES ??= [...new Map(world.birds.filter((b) => b.def?.id).map((b) => [b.def.id, b])).values()]
+    const list = NAMES.map((b, i) => `${i + 1}.${nameOf(b)}`).join(EN ? '; ' : '；')
+    const msg = EN ? `A customer phones a birding park. The words come from speech recognition, so they may be misheard.\nBirds in the park: ${list}\n\nCustomer: "${text.slice(0, 160)}"\n\nIs the customer talking about one particular bird from the list, by a misheard or partial name, or by describing how it looks? If yes, reply with its number, then W if they want to find or see it, or F if they ask a fact about it. Example: 7W\nIf they ask about birds in general, or about anything else, reply 0. Output nothing else.`
+      : `客人打電話到賞鳥公園。這句話是語音辨識來的，可能有聽錯的同音字。\n園裡的鳥：${list}\n\n客人說：「${text.slice(0, 80)}」\n\n客人是不是在講清單裡的某一隻鳥（名字聽錯、只講一部分、或用長相形容）？是的話回它的編號，後面接 W（想找牠、想看牠）或 F（問牠的知識）。例如：7W\n如果是問一般的鳥類問題、或別的事，回 0。只輸出這個，不要別的字。`
+    const raw = await Promise.race([rawGen([{ role: 'user', content: msg }], { max_tokens: 6, temperature: 0 }), new Promise((r) => setTimeout(() => r(''), 5000))]).catch(() => '')
+    const m = /(\d{1,3})\s*([WF])?/i.exec(String(raw)), b = m && NAMES[+m[1] - 1]; if (!b) return null
+    const nm = nameOf(b), q = /f/i.test(m[2] ?? '') ? (EN ? `${nm}: ${text}` : `${nm}，${text}`) : EN ? `where is the ${nm}` : `${nm}在哪`
+    const a = answer1(q); return a.kind === 'huh' ? null : { a, q }
   }
 
   // 規則聽不懂的（閒聊、遊戲以外的問題）：有載入本地 AI（WebLLM Gemma 2 2B）就讓它用 Irene 的口氣回一兩句；
@@ -698,7 +750,9 @@ export function createPhone({ world, camera, hud, state, presence, getHour, play
       if (t) { const b = answer(t); if (b.kind !== 'huh' && (a.kind === 'huh' || (b.f && t.includes(b.f.name)) || PY_WORDS.some((w) => t.includes(w) && !text.includes(w)))) { a = b; text = t } }
     }
     {   // 等線上的 Gemma 超過 1.4 秒：先講一句錄好的「嗯……我想一下。」，不要讓電話整個沒聲音
-      const lp = lineFor(text, a).catch(() => null); let ln = await Promise.race([lp, new Promise((r) => setTimeout(() => r('slow'), 1400))])
+      // 聽不懂的：同時問「是不是在講哪隻鳥」和「有沒有合適的台詞」，有對到鳥就用鳥的
+      const vague = a.kind === 'huh' || (a.kind === 'fact' && !EN && /色|大鳥|小鳥/.test(text) && !world.birds.some((b) => b.def?.id && text.includes(nameOf(b))))   // 「那隻藍色的大鳥」：不是在講鳥名，是在形容
+      const lp = (vague ? Promise.all([understand(text).catch(() => null), lineFor(text, a).catch(() => null)]).then(([u, l]) => u?.a ?? l) : lineFor(text, a).catch(() => null)); let ln = await Promise.race([lp, new Promise((r) => setTimeout(() => r('slow'), 1400))])
       if (ln === 'slow') { const f = lineText('re_think'); if (on && f && SEG && tile(f)) await say(f); ln = await lp }
       if (ln) a = ln
     }
@@ -821,6 +875,6 @@ export function createPhone({ world, camera, hud, state, presence, getHour, play
     micBtn.classList.toggle('on', listening); kbBtn.classList.toggle('on', !input.hidden); micBtn.classList.toggle('dim', busy); kbBtn.classList.toggle('dim', busy)
     if (!busy && !listening && input.hidden && (idle += dt) > 30) hang()   // 30 秒沒講話自動掛斷
   }
-  window.__phone = { answer, ask, lineFor, nowLine, loadLines, scopeLine, get T() { return T }, T_FACT, get lines() { return LINES }, homophone, tile: (t) => tile(t), get segReady() { return segReady }, call, hang, regionOf, factsOf: (id) => { const b = world.birds.find((x) => x.def?.id === id); if (!b) return null; const { b: _b, ...f } = facts(b); const bt = birdText(b.def); return { id, ...f, intro: bt.intro, facts: bt.facts } }, ids: () => world.birds.filter((b) => b.def?.id).map((b) => b.def.id), get on() { return on } }
+  window.__phone = { answer, ask, understand, lineFor, nowLine, loadLines, scopeLine, get T() { return T }, T_FACT, get lines() { return LINES }, homophone, tile: (t) => tile(t), get segReady() { return segReady }, call, hang, regionOf, factsOf: (id) => { const b = world.birds.find((x) => x.def?.id === id); if (!b) return null; const { b: _b, ...f } = facts(b); const bt = birdText(b.def); return { id, ...f, intro: bt.intro, facts: bt.facts } }, ids: () => world.birds.filter((b) => b.def?.id).map((b) => b.def.id), get on() { return on } }
   return { key, update, call, hang, target, place, setMask, get on() { return on }, get cursor() { return !TOUCH_UI && on && (micAsk || !input.hidden) }, answer, chat }
 }

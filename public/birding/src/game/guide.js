@@ -144,6 +144,7 @@ const ENTRIES = (() => {
   return PARK_ONLY ? out.filter((e) => e.park) : out
 })()
 const N_ALL = ENTRIES.length
+export const GUIDE_NO = new Map(ENTRIES.filter((e) => e.park).map((e) => [+e.no, e.park.id]))   // 圖鑑編號 → 鳥（電話問「13 號在哪」用）
 const noStr = (e) => String(e.no).padStart(3, '0')
 const TOC_PER = 25   // 2026-11-13 使用者：一頁 30 種（35 → 30）；2026-11-15 使用者「一排 30 太擠、很難點下一頁」→ 25
 const TOC_PAGES = Math.max(2, Math.ceil(Math.ceil(N_ALL / TOC_PER) / 2) * 2)
