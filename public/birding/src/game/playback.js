@@ -34,7 +34,7 @@ export function createPlayback({ photos, onDelete, onClose, getBody = () => 'b1'
   el.innerHTML = `<div class="cp-cam">
       <img class="cp-back" alt="" draggable="false">
       <div class="cp-lcd"><div class="cp-view"></div><div class="cp-osd"></div></div>
-      ${hot('menu', 'Tab')}${hot('info', 'I')}${hot('out', 'Q')}${hot('play', 'Tab')}${hot('in', 'E')}${hot('del', 'Delete')}
+      ${hot('menu', 'Tab')}${hot('info', 'I')}${hot('out', 'Q')}${hot('play', 'P')}${hot('in', 'E')}${hot('del', 'Delete')}
       <div class="cp-dial">${['up', 'left', 'right', 'down'].map((k) => `<button data-k="${k}" aria-label="${k}"></button>`).join('')}</div>${hot('set', 'Enter')}
     </div>
     <div class="cp-hint"></div>`
@@ -130,6 +130,7 @@ export function createPlayback({ photos, onDelete, onClose, getBody = () => 'b1'
     b.classList.add('down'); setTimeout(() => b.classList.remove('down'), 130)
   }
   function press(k) {
+    if (k === 'play' && !st.confirm && !st.grid && !st.zoom) return   // 2026-12-16 使用者：已經是單張，按 ▶ 不要有反應（原本會關閉）；離開用 MENU、Tab、右上 ✕
     push(k)
     if (k === 'menu') return close()
     const n = st.list.length, G = GRIDS[st.grid], z = ZOOMS[st.zoom]
@@ -142,7 +143,6 @@ export function createPlayback({ photos, onDelete, onClose, getBody = () => 'b1'
       return render()
     }
     if (k === 'info') st.info = (st.info + 1) % 3   // 只有照片／拍攝資料／小圖＋亮度分布（2026-11-08 使用者：不顯示估價，跟真的相機一樣只看設定值）
-    else if (k === 'play' && (!n || (!st.grid && !st.zoom))) return close()   // 跟真的相機一樣：看照片時再按一次 ▶ 就離開
     else if (!n) return render()
     else if (k === 'play') { st.grid = 0; st.zoom = 0 }
     else if (k === 'del') { if (cur().sold) flash(tr('已售出的照片不能刪除')); else st.confirm = { yes: false } }
