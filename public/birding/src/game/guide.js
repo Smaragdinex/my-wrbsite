@@ -209,7 +209,7 @@ function birdLeft(b, i, rec, unread) {
     ctx.fillStyle = MUTED; ctx.font = `26px ${SERIF}`; ctx.fillText(`No. ${noStr(ENTRIES[i])}`, X, y)
     if (unread) newTag(ctx, X + ctx.measureText(`No. ${noStr(ENTRIES[i])}`).width + 16, y, 24)
     y += 84
-    ctx.fillStyle = INK; ctx.font = `bold 72px ${SERIF}`; ctx.fillText(b.name, X, y, W)   // 2026-12-17 全部解鎖：沒拍到也看得到名字、介紹、插圖，拍到才蓋章（右頁）
+    ctx.fillStyle = INK; ctx.font = `bold 72px ${SERIF}`; ctx.fillText(b.name, X, y, W)   // 2026-12-17 全部解鎖：沒拍到也看得到名字、介紹；右頁插圖是黑影，拍到才上色、蓋章
     if (b.nick && ctx.measureText(b.name).width < W * 0.6) { const w = ctx.measureText(b.name).width; ctx.font = `34px ${SERIF}`; ctx.fillStyle = MUTED; ctx.fillText(`（${b.nick}）`, X + w + 8, y - 6) }
     y += 50
     ctx.font = `italic 32px Georgia, ${SERIF}`; ctx.fillStyle = MUTED; ctx.fillText(b.sci, X, y)
@@ -983,6 +983,7 @@ export function createGuide({ renderer, getRecords, onClose, onRead = () => {}, 
     infos = ENTRIES.map((e) => (e.park && (r[e.park.id] ?? (CATALOG ? { n: 0, best: 0 } : null))) || null); recs = infos.map(Boolean); unread = infos.map((o) => !!o?.unread)
     for (const m of mats.values()) m.uniforms.map.value.dispose()
     mats.clear()
+    for (const [id, d] of dioramas) d.setSilhouette(!CATALOG && !r[id])
   }
   function texFor(side, s) {
     if (s === 0) return side === 'L' ? titlePage() : prefacePage(recs.filter(Boolean).length, unread.filter(Boolean).length)
@@ -1044,6 +1045,7 @@ export function createGuide({ renderer, getRecords, onClose, onRead = () => {}, 
         return BLANK_D
       }
       dioramas.set(b.id, d)
+      d.setSilhouette(!CATALOG && !recs[s - FRONT])   // 2026-12-18 使用者定案：左頁全部看得到，右頁沒拍到的先給黑影，拍到才上色＋蓋章（圖鑑網頁、園區沒有的鳥維持彩色）
       d.update(0, 0.016)
       // 先在背景編好著色器（鳥的材質在這個小場景裡的燈光組合不一樣），好了才開始畫
       renderer.compileAsync(d.scene, d.cam).then(() => { d.ready = true })
