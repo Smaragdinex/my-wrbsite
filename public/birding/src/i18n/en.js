@@ -60,6 +60,8 @@ export const UI = {
  "左右滑動，或點書頁翻頁": "Swipe, or tap a page to turn",
  "點左上角的 ✕ 闔上": "Tap ✕ at the top left to close",
  "左右滑動翻頁・雙指放大": "Swipe to turn pages · pinch to zoom",
+ "這本圖鑑收錄臺灣有紀錄的 {t} 種鳥（依《2026 臺灣鳥類名錄》），以及園區裡來自世界各地的 {w} 種鳥。其中 {m} 種可以在《Birdwatching》園區遇見，有會動的插圖、棲地、出沒時間和介紹。": "This guide covers the {t} bird species recorded in Taiwan (following the 2026 Checklist of the Birds of Taiwan), plus {w} species from around the world that live in the park. You can meet {m} of them in the Birdwatching park, each with a living illustration, its habitat, when it is active and a description.",
+ "這本圖鑑收錄臺灣有紀錄的 {t} 種鳥，以及園區裡來自世界各地的 {w} 種鳥。園區裡可以遇見其中 {m} 種：每拍到一種，就會在這裡留下紀錄。": "This guide covers the {t} bird species recorded in Taiwan, plus {w} species from around the world that live in the park. You can meet {m} of them in the park, and each one you photograph is recorded here.",
  "這本圖鑑收錄《Birdwatching》園區裡可以遇見的 {m} 種野鳥：每一種都有會動的插圖、在園區的棲地、出沒時間，還有介紹和小知識。": "This field guide covers all {m} wild birds you can meet in the Birdwatching park. Each one has a living illustration, its habitat in the park, when it is active, a description and fun facts.",
  "← →、A D、滾輪或點書頁翻頁": "← →, A D, mouse wheel or click the page to turn",
  "Home 或 T 回目錄": "Home or T for contents",
