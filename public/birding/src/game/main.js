@@ -90,8 +90,9 @@ const photos = await allPhotos()
 for (const p of photos) if (!p.sold && p.score <= 0 && (p.subject || p.price)) { p.subject = null; p.price = 0; p.notes = [tr('沒拍到鳥（太小、太糊或看不清楚）')]; putPhoto(p) }
 // 收購價改成分數分級（60 分以下不收）：沒賣掉的舊照片照新規則重算估價
 for (const p of photos) if (!p.sold && p.subject) { const np = priceFor(p.subject.id, p.score); if (np !== p.price) { p.price = np; putPhoto(p) } }
+const idsOf = (p) => p.subject ? p.ids ?? [p.subject.id] : []   // 2026-12-17 一張照片裡的每一種鳥都收進圖鑑（舊照片只有主角）
 // 圖鑑記錄：拍到過的鳥種（舊存檔從相簿補）
-state.seen = [...new Set([...(state.seen ?? []), ...photos.filter((p) => p.subject).map((p) => p.subject.id)])]
+state.seen = [...new Set([...(state.seen ?? []), ...photos.flatMap((p) => idsOf(p))])]
 // 圖鑑讀過的頁：拍到新鳥種＝未讀，翻到那一頁才算讀過（舊存檔沒有這欄：已經記錄的都當讀過，不會一打開滿滿的 NEW）
 state.read ??= [...state.seen]
 const unreadN = () => state.seen.filter((id) => !state.read.includes(id)).length
@@ -108,11 +109,11 @@ const cam = createCamera({ world, camera, controls: player.controls, hud, gear, 
   p.hour = hour; p.rain = world.weather.rain; p.weather = world.weather.name
   photos.push(p); putPhoto(p)
   // 圖鑑：拍到過就算記錄（照片賣掉、刪掉也還在）；新的鳥種先記成未讀，右上角亮「圖鑑 N 筆新紀錄」
-  const isNew = p.subject && !state.seen.includes(p.subject.id)
-  if (isNew) { state.seen.push(p.subject.id); save(); hud.setGuideNew(unreadN()) }
+  const fresh = idsOf(p).filter((id) => !state.seen.includes(id)), isNew = fresh.length > 0
+  if (isNew) { state.seen.push(...fresh); save(); hud.setGuideNew(unreadN()) }
   // 拍的當下不顯示分數、評語、價錢（使用者要求）：要到相簿或相機行老闆那裡才知道拍得怎樣——新鳥種只說「圖鑑多了一筆」
   const hit = comm.matchFor(p)
-  hud.toast((isNew ? tr('已存入相簿\n圖鑑新增一筆紀錄！') : tr('已存入相簿')) + (hit ? '\n' + tr('這張符合老闆的委託！拿去相機行') : ''), isNew || hit ? 3.2 : 2.2)
+  hud.toast((fresh.length > 1 ? tr('已存入相簿\n圖鑑新增 {n} 筆紀錄！', { n: fresh.length }) : isNew ? tr('已存入相簿\n圖鑑新增一筆紀錄！') : tr('已存入相簿')) + (hit ? '\n' + tr('這張符合老闆的委託！拿去相機行') : ''), isNew || hit ? 3.2 : 2.2)
 } })
 
 // 面板（相簿、相機行）開著的時候放開滑鼠；關掉再鎖回去
@@ -135,7 +136,7 @@ const guide = createGuide({ renderer, sfx: (k) => uiFx?.play(k), onClose: (why) 
   // 每種鳥：拍過幾張、最高幾分（沒有照片但記錄過的也算記錄）
   const r = {}
   for (const id of state.seen) r[id] = { n: 0, best: 0 }
-  for (const p of photos) if (p.subject) { const o = r[p.subject.id] ??= { n: 0, best: 0 }; o.n++; o.best = Math.max(o.best, p.score) }
+  for (const p of photos) for (const id of idsOf(p)) { const o = r[id] ??= { n: 0, best: 0 }; o.n++; if (id === p.subject.id) o.best = Math.max(o.best, p.score) }
   for (const id in r) r[id].unread = !state.read.includes(id)
   return r
 }, onRead: (id) => { if (!state.read.includes(id)) { state.read.push(id); save(); hud.setGuideNew(unreadN()) } } })

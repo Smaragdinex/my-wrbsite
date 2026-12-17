@@ -354,7 +354,7 @@ export function createCamera({ world, camera, controls, hud, gear, onShot, onPan
     const shake = s.t > 1 / st.focal ? Math.min(40, (s.t * st.focal - 1) * 4) : 0
     const shakeDir = Math.random() * Math.PI * 2
     const camDir = sc.getWorldDirection(new THREE.Vector3())
-    for (const f of found) {
+    for (const f of [...found, ...found.later]) {
       f.focusSharp = f.sharp
       const v = vel.get(f.obj)?.v ?? new THREE.Vector3()
       const across = v.clone().addScaledVector(camDir, -v.dot(camDir))
@@ -369,7 +369,7 @@ export function createCamera({ world, camera, controls, hud, gear, onShot, onPan
       if (f.eyeErr != null) f.eyeSharp = (1 - THREE.MathUtils.smoothstep(f.eyeErr, f.dofTol, f.dofTol * 3)) * bk   // 2026-12-12 眼睛清不清楚（不是整隻鳥）
     }
     const noise = 2.5 * Math.sqrt(s.iso / 100) * (NOISE[body().id] ?? 1) * (1 + Math.max(0, -s.over) * 0.4)
-    for (const f of found) f.over = s.over   // 2026-12-12 白鳥過曝／黑鳥欠曝要用
+    for (const f of [...found, ...found.later]) f.over = s.over   // 2026-12-12 白鳥過曝／黑鳥欠曝要用
     const result = scorePhoto(found, { over: s.over, noise, shake })
     // 畫照片：曝光乘到色調映射前
     const r = world.renderer
@@ -430,6 +430,9 @@ export function createCamera({ world, camera, controls, hud, gear, onShot, onPan
     }
     await nextFrame()
     const url = canvas.toDataURL('image/jpeg', 0.85)
+    // 2026-12-17 很遠、很小的鳥也要收進圖鑑：這時才查牠們有沒有被擋住（分批，不卡畫面），有新看到的就重算一次「拍到誰」
+    const small = await found.checkTiny(nextFrame)
+    if (small.length) { found.push(...small); result = scorePhoto(found, { over: s.over, noise, shake }) }
     onShot?.({ url, ...result, found: found.map(({ obj, ...f }) => f), focal: Math.round(st.focal), lens: lens().name, body: body().name, time: Date.now(),
       exif: { mode: cam.mode, N: s.N, t: s.t, iso: s.iso, over: Math.round(s.over * 10) / 10, ev: Math.round(meter.ev * 10) / 10 } })
   }

@@ -433,6 +433,7 @@ export const UI = {
  "回到目錄": "Back to contents",
  "點目錄裡的鳥，直接翻到那一頁": "Click a bird in the contents to jump to its page",
  "圖鑑 {n} 筆新紀錄（E）": "Field guide: {n} new (E)",
+ "已存入相簿\n圖鑑新增 {n} 筆紀錄！": "Saved to album\n{n} new entries in your field guide!",
  "已存入相簿\n圖鑑新增一筆紀錄！": "Saved to album\nNew entry in your field guide!",
  "{n} 筆新紀錄還沒看（目錄裡標 NEW）": "{n} new entries unread (marked NEW below)",
  "← → 翻頁　Home 回目錄　E 闔上": "← → Turn page　Home Contents　E Close",

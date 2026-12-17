@@ -303,11 +303,11 @@ export function measurePhoto(world, cam, { focusDist, dofTol }) {
     ray.set(from, _v2.set(ux, uy, uz)); ray.far = L - 0.05
     return ray.intersectObjects(_cand, false).some(solidHit)
   }
-  const found = []
+  const found = [], later = []
   for (const b of world.birds) {
     if (b.absent || b.pending) continue   // pending：模型還在串流載入，畫面上沒有牠
     const d0 = b.target.distanceTo(cam.position)
-    if (d0 > 160) continue
+    if (d0 > 600) continue   // 2026-12-17 原本 160：鳥不管多遠都有畫出來，長鏡頭拍得到就要算
     for (const m of members(b)) {
       // 遊戲裡鳥會飛走：飛行中量飛行模型、飛遠躲起來的不算（world.shotOf 由 flight.js 提供）
       const sh = world.shotOf ? world.shotOf(m) : { obj: m.obj, act: m.acts?.name ?? '' }
@@ -328,17 +328,21 @@ export function measurePhoto(world, cam, { focusDist, dofTol }) {
       // 被擋住：從鏡頭打 9 條射線到鳥身上（中心＋往內縮的 8 個角）
       let seen = 0
       const dist = cam.position.distanceTo(_c)
-      // 小到算不了分的（畫面 0.2% 以下，評分的大小分數是 0）不用打射線：當成被擋一半（不算進「同一張好幾隻」）
-      const tiny = area < COLLECT.area   // 2026-12-17 原本 0.002；收集門檻放寬後，遠的鳥也要知道有沒有被擋住
-      const few = area < 0.002   // 很小的鳥：只打 3 條射線（中心＋兩個角），夠判斷有沒有被擋住，快門才不會變慢
-      if (!tiny) for (let i = 0; i < 9; i++) {
-        if (few && i !== 0 && i !== 7 && i !== 8) continue
-        if (i === 8) _v.copy(_c)
-        else _v.set(i & 1 ? 0.3 : -0.3, i & 2 ? 0.3 : -0.3, i & 4 ? 0.3 : -0.3).multiply(_s).add(_c)
-        if (!blocked(cam.position, _v)) seen += grassPass(grass, cam.position, _v)
+      // 2026-12-17 使用者「只要相片有這隻鳥就算入圖鑑，不管多小」：再小也打射線看有沒有被擋住
+      const tiny = area < TINY, few = area < 0.002   // 很小的鳥：只打 3 條射線（中心＋兩個角），都被擋住再多試 2 條，快門才不會變慢
+      const pt = (i) => (i === 8 ? _v.copy(_c) : _v.set(i & 1 ? 0.3 : -0.3, i & 2 ? 0.3 : -0.3, i & 4 ? 0.3 : -0.3).multiply(_s).add(_c))
+      let visible = 0, pts = null
+      if (tiny) { if (inside < COLLECT.inside || Math.max((x1 - x0) * cam.aspect, y1 - y0) / 2 < COLLECT.tall) continue; pts = [8, 0, 7].map((i) => pt(i).clone()) }   // 極小的：先記下位置，快門按完再慢慢查（checkTiny）
+      else {
+        let shots = 0
+        for (const i of few ? [8, 0, 7, 2, 5] : [0, 1, 2, 3, 4, 5, 6, 7, 8]) {
+          if (few && shots >= 3 && seen > 0) break
+          shots++; pt(i)
+          if (!blocked(cam.position, _v)) seen += grassPass(grass, cam.position, _v)
+        }
+        visible = seen / shots
+        if (visible === 0) continue
       }
-      const visible = tiny ? 0.5 : seen / (few ? 3 : 9)
-      if (visible === 0) continue
       const focusErr = Math.abs(dist - focusDist)
       const sharp = 1 - THREE.MathUtils.smoothstep(focusErr, dofTol, dofTol * 3)
       let act = sh.act === 'worm' && b.def.id === 'ahoopoe' ? 'grub' : sh.act   // 戴勝用 worm 那一套動作，抓的是幼蟲
@@ -356,9 +360,26 @@ export function measurePhoto(world, cam, { focusDist, dofTol }) {
       if (!tiny && m.obj?.userData?.alert) f.alert = 1
       f.cloud = world.weather?.cloud ?? 0   // 0 晴 ～ 1 暴雨（陰天柔光）
       Object.defineProperty(f, 'obj', { value: sh.obj, enumerable: false })   // 相機算動態模糊用；不可列舉，存檔時不會被存進去
-      found.push(f)
+      if (pts) later.push({ f, pts }); else found.push(f)
     }
   }
+  // 極小的鳥有沒有被擋住：公園裡可能一次幾十隻，全部當場查會卡快門（量過最慢 2 秒）→ 沖洗照片時分批查，每批約 5 毫秒。
+  // 樹、地形不會動，鳥的位置按快門時就記下來了，晚一點查結果一樣。每種鳥查到一隻看得到就好
+  const eye = cam.position.clone()
+  const checkTiny = async (pause) => {
+    const known = new Set(found.filter((f) => f.visible >= COLLECT.visible && f.inside >= COLLECT.inside).map((f) => f.id)), out = []
+    let t0 = performance.now()
+    for (const { f, pts } of later.sort((a, b) => b.f.area - a.f.area)) {
+      if (known.has(f.id)) continue
+      for (const p of pts) {
+        if (performance.now() - t0 > 5) { await pause(); t0 = performance.now() }
+        const v = blocked(eye, p) ? 0 : grassPass(grass, eye, p)
+        if (v >= COLLECT.visible) { f.visible = v; known.add(f.id); out.push(f); break }
+      }
+    }
+    return out
+  }
+  Object.defineProperty(found, 'later', { value: later.map((x) => x.f), enumerable: false }); Object.defineProperty(found, 'checkTiny', { value: checkTiny, enumerable: false })
   return found
 }
 
@@ -456,10 +477,12 @@ export function tasteAdjust(p, taste) {
   return { score, price, hit }
 }
 
-// 2026-12-17 使用者：「照片判定收集鳥的判定做低，不然太難了」→ 收進圖鑑跟分數分開：
-// 認得出是什麼鳥就算拍到（佔畫面約 2.5%×2.5%、沒有幾乎全被擋住、大半在畫面裡、不是全黑全白）。分數、價錢、委託的標準不變
-export const COLLECT = { area: 0.0006, visible: 0.2, inside: 0.4, over: 3 }
-const canCollect = (f, over) => f.area >= COLLECT.area && f.visible >= COLLECT.visible && f.inside >= COLLECT.inside && Math.abs(over) <= COLLECT.over
+// 2026-12-17 使用者：「只要相片有這隻鳥就算入圖鑑，不管多小」→ 收進圖鑑跟分數分開：
+// 大小、遠近、清不清楚都不看；只要鳥有露出來（不是整隻被擋住、不是只有框的邊角碰到畫面、照片不是全黑全白）。
+// 一張照片裡有幾種鳥就記幾種（result.ids）。分數、價錢、委託的標準不變
+export const COLLECT = { visible: 0.05, inside: 0.2, over: 5, tall: 0.0035 }   // tall：至少佔照片高的 0.35%（約 3 個像素）；再小照片上根本沒有牠
+const TINY = 0.0006   // 這麼小的不算進「同一張拍到好幾隻」（價錢照舊）
+const canCollect = (f, over) => f.visible >= COLLECT.visible && f.inside >= COLLECT.inside && Math.abs(over) <= COLLECT.over
 // 評分：挑畫面裡最好的那隻當主角，0～100 分 + 價錢
 // ex：曝光的結果 { over 過曝幾格（負＝欠曝）, noise 雜訊強度, shake 手震像素 }（camera.js 算的）
 export function scorePhoto(found, ex = {}) {
@@ -490,7 +513,7 @@ export function scorePhoto(found, ex = {}) {
   if (score <= 0 && canCollect(s, over)) score = 1   // 認得出來：算拍到、收進圖鑑（相機行還是不收）
   // 0 分＝等於沒拍到鳥（太小、太糊、被擋住、太暗…）：不算主角、0 元，相機行不收
   if (score <= 0) return { score: 0, price: 0, subject: null, notes: [tr('沒拍到鳥（太小、太糊或看不清楚）')] }
-  const same = found.filter((f) => f.id === s.id && f.visible > 0.5 && f.sharp > 0.5).length
+  const same = found.filter((f) => f.id === s.id && f.area >= TINY && f.visible > 0.5 && f.sharp > 0.5).length
   const price = priceFor(s.id, score, same)
   const notes = []
   if (score < MIN_SCORE) notes.push(tr('未滿 {n} 分，相機行不收', { n: MIN_SCORE }))
@@ -508,7 +531,8 @@ export function scorePhoto(found, ex = {}) {
   for (const n of ruleNotes(s)) notes.push(n)
   if (actNote) notes.push(actNote)
   if (same > 1) notes.push(tr('同一張拍到 {n} 隻', { n: same }))
-  return { score, price, subject: s, notes, same }
+  const ids = [...new Set([s.id, ...found.filter((f) => canCollect(f, over)).map((f) => f.id)])]   // 這張照片裡的每一種鳥（收進圖鑑用）
+  return { score, price, subject: s, notes, same, ids }
 }
 // 構圖規則的短評（照片下面的小字、老闆評語都用）
 export function ruleNotes(s) {
