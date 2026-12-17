@@ -329,13 +329,15 @@ export function measurePhoto(world, cam, { focusDist, dofTol }) {
       let seen = 0
       const dist = cam.position.distanceTo(_c)
       // 小到算不了分的（畫面 0.2% 以下，評分的大小分數是 0）不用打射線：當成被擋一半（不算進「同一張好幾隻」）
-      const tiny = area < 0.002
+      const tiny = area < COLLECT.area   // 2026-12-17 原本 0.002；收集門檻放寬後，遠的鳥也要知道有沒有被擋住
+      const few = area < 0.002   // 很小的鳥：只打 3 條射線（中心＋兩個角），夠判斷有沒有被擋住，快門才不會變慢
       if (!tiny) for (let i = 0; i < 9; i++) {
+        if (few && i !== 0 && i !== 7 && i !== 8) continue
         if (i === 8) _v.copy(_c)
         else _v.set(i & 1 ? 0.3 : -0.3, i & 2 ? 0.3 : -0.3, i & 4 ? 0.3 : -0.3).multiply(_s).add(_c)
         if (!blocked(cam.position, _v)) seen += grassPass(grass, cam.position, _v)
       }
-      const visible = tiny ? 0.5 : seen / 9
+      const visible = tiny ? 0.5 : seen / (few ? 3 : 9)
       if (visible === 0) continue
       const focusErr = Math.abs(dist - focusDist)
       const sharp = 1 - THREE.MathUtils.smoothstep(focusErr, dofTol, dofTol * 3)
@@ -350,7 +352,7 @@ export function measurePhoto(world, cam, { focusDist, dofTol }) {
       if (b.def.id === 'spotbill' && sh.obj?.userData.upendTag) act = 'upend'   // 2026-11-20 花嘴鴨倒立覓食
       if (b.def.id === 'rnpheasant' && act === 'show') act = sh.obj?.userData.pheasTag ?? 'look'   // 2026-11-18 環頸雉：鳴叫／振翅／昂首   // 斑鳩求偶：正在鞠躬的雄鳥才算；雌鳥只是在看
       const f = { id: b.def.id, name: b.def.name, dist, area, inside, visible, sharp, act, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, box: [x0, y0, x1, y1] }
-      if (!tiny) Object.assign(f, artMeasure(sh.obj, cam, _c, _s, { dist, focusDist, dofTol, x0, x1, y0, y1, blocked, occluders, sun: world.sun, scene: world.scene }))
+      if (area >= 0.004) Object.assign(f, artMeasure(sh.obj, cam, _c, _s, { dist, focusDist, dofTol, x0, x1, y0, y1, blocked, occluders, sun: world.sun, scene: world.scene }))
       if (!tiny && m.obj?.userData?.alert) f.alert = 1
       f.cloud = world.weather?.cloud ?? 0   // 0 晴 ～ 1 暴雨（陰天柔光）
       Object.defineProperty(f, 'obj', { value: sh.obj, enumerable: false })   // 相機算動態模糊用；不可列舉，存檔時不會被存進去
@@ -447,13 +449,17 @@ export function tasteAdjust(p, taste) {
   const s = p?.subject; if (!s || !taste) return { score: p?.score ?? 0, price: p?.price ?? 0, hit: 0 }
   const F = features(s), hit = taste.key === 'eye' ? F.eye * (F.face > 0.4 ? 1 : 0.5) : F[taste.key] ?? 0
   let score = p.score
-  if (taste.lowOk && hit > 0.35) score = Math.max(score, Math.round(55 + 40 * hit))   // 糊的那天：糊照片也收
+  if (taste.lowOk && hit > 0.35 && s.area > 0.006) score = Math.max(score, Math.round(55 + 40 * hit))   // 糊的那天：糊照片也收
   score = Math.round(score * (1 + taste.k * hit * 0.4))
   const same = p.same ?? 1
   const price = score >= MIN_SCORE ? Math.max(p.price, priceFor(s.id, score, same)) : 0
   return { score, price, hit }
 }
 
+// 2026-12-17 使用者：「照片判定收集鳥的判定做低，不然太難了」→ 收進圖鑑跟分數分開：
+// 認得出是什麼鳥就算拍到（佔畫面約 2.5%×2.5%、沒有幾乎全被擋住、大半在畫面裡、不是全黑全白）。分數、價錢、委託的標準不變
+export const COLLECT = { area: 0.0006, visible: 0.2, inside: 0.4, over: 3 }
+const canCollect = (f, over) => f.area >= COLLECT.area && f.visible >= COLLECT.visible && f.inside >= COLLECT.inside && Math.abs(over) <= COLLECT.over
 // 評分：挑畫面裡最好的那隻當主角，0～100 分 + 價錢
 // ex：曝光的結果 { over 過曝幾格（負＝欠曝）, noise 雜訊強度, shake 手震像素 }（camera.js 算的）
 export function scorePhoto(found, ex = {}) {
@@ -473,13 +479,15 @@ export function scorePhoto(found, ex = {}) {
     const art = (0.6 + 0.5 * artScore(F)) * (0.75 + 0.25 * ss(f.face ?? 1, -0.7, -0.2)) * (0.9 + 0.1 * ss(F.lead, 0.1, 0.4))
     return size * (0.35 + 0.65 * sharp) * (0.3 + 0.7 * f.visible) * (0.4 + 0.6 * f.inside) * art
   }
-  found.sort((a, b) => rate(b) - rate(a))
+  const ok = (f) => (canCollect(f, over) ? 1 : 0) * f.area * f.visible
+  found.sort((a, b) => rate(b) - rate(a) || ok(b) - ok(a))   // 都太小（0 分）時：挑認得出來、最大的那隻
   const s = found[0], q = rate(s) * expo * grain * (s.alert ? 0.85 : 1)
   // 把鳥嚇跑（警戒中）拍到的：逃跑不加分、整張打八五折（拍鳥的倫理：不打擾）
   const [mult0, actNote0] = ACTION[s.act] ?? [1, '']
   const mult = s.alert && s.act === 'run' ? 1 : mult0, actNote = s.alert && s.act === 'run' ? '' : actNote0
   // 一般的好照片最多 85 分；要拍到特別的瞬間（入水、捕食、起飛…）才會到 100 以上（最高 110）
-  const score = Math.round(Math.min(110, q * 85 * Math.min(1.3, mult)))
+  let score = Math.round(Math.min(110, q * 85 * Math.min(1.3, mult)))
+  if (score <= 0 && canCollect(s, over)) score = 1   // 認得出來：算拍到、收進圖鑑（相機行還是不收）
   // 0 分＝等於沒拍到鳥（太小、太糊、被擋住、太暗…）：不算主角、0 元，相機行不收
   if (score <= 0) return { score: 0, price: 0, subject: null, notes: [tr('沒拍到鳥（太小、太糊或看不清楚）')] }
   const same = found.filter((f) => f.id === s.id && f.visible > 0.5 && f.sharp > 0.5).length
