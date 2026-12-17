@@ -616,7 +616,7 @@ function tocPage(p, recs, unread) {
       const y = TOC_Y0 + (i - a) * step, rec = recs[i]
       const e = ENTRIES[i], show = rec || !e.park || CATALOG
       ctx.font = `22px ${SERIF}`; ctx.fillStyle = MUTED; ctx.fillText(noStr(e), TOC_X0, y)
-      const name = !show ? tr('尚未發現') : (e.park ? e.park.name : LANG === "zh" || !e.en ? e.zh : e.en) + (e.region ? `（${e.region}）` : ""), maxW = CHK - 40 - NX - 60
+      const name = !show ? tr('尚未發現') : e.park ? e.park.name : LANG === "zh" || !e.en ? e.zh : e.en, maxW = CHK - 40 - NX - 60
       ctx.font = show ? `28px ${SANS}` : `italic 25px ${SANS}`; ctx.fillStyle = rec || (e.park && CATALOG) ? INK : show ? 'rgba(45,42,36,0.62)' : 'rgba(45,42,36,0.36)'
       ctx.fillText(name, NX, y, maxW)
       let w = Math.min(maxW, ctx.measureText(name).width)
