@@ -31,7 +31,7 @@ const REGION = {
   midforest: { zh: '山區的森林', en: 'the mountain forest', ko: '산림 지대', ja: '山の森' },
 }
 // 棲地說明（birdinfo 的 where）本身就寫了地名（「翡翠沼澤的紙莎草角落」）→ 不再加分區名稱，免得講兩次、或兩個地名對不上
-const PLACE_WORD = /海岸|沙洲|潟湖|沼澤|草原|三角洲|峽谷|瀑布|花園|荷花|紅杉|高山|山頂|溪|lagoon|marsh|savanna|delta|gorge|waterfall|garden|lotus|redwood|alpine|summit|stream|석호|습지|사바나|삼각주|협곡|폭포|정원|ラグーン|湿地|サバンナ|デルタ|峡谷|滝|庭園/i
+const PLACE_WORD = /入口廣場|入口草地|海岸|沙洲|潟湖|沼澤|草原|三角洲|峽谷|瀑布|花園|荷花|紅杉|高山|山頂|溪|lagoon|marsh|savanna|delta|gorge|waterfall|garden|lotus|redwood|alpine|summit|stream|석호|습지|사바나|삼각주|협곡|폭포|정원|ラグーン|湿地|サバンナ|デルタ|峡谷|滝|庭園/i
 export function regionOf(x, y, z) {
   if (x < -88 && z > -268 && z < 268 && !(z < -80 && x > -150)) return 'westcoast'   // 2026-12-01 西海岸（南邊靠夕陽潟湖那段還算潟湖）
   if (savK(x, z) > 0.3) return deltaK(x, z) > 0.3 ? 'delta' : 'savanna'
@@ -205,7 +205,7 @@ const T_FACT = {
   ja: (n, t) => `${n}ね。${t}今どこにいるか教えようか？`,
 }
 
-export function createPhone({ world, camera, hud, state, presence, getHour, player }) {
+export function createPhone({ world, camera, hud, state, presence, getHour, player, onSpot }) {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition
   // 2026-12-15 使用者「掛斷電話在右下電話介面，然後讓手機介面有 iPhone 樣子，跟我們另一個遊戲一樣概念」（另一個遊戲＝《夜不肯散》的手機道具：全螢幕、圓角、狀態列）
   // → 右下角一支手機：動態島、狀態列（時間是遊戲裡的時間）、通話畫面（名字、通話秒數、對話泡泡）、底下三顆圓鈕（說話／紅色掛斷／打字）。
@@ -272,7 +272,7 @@ export function createPhone({ world, camera, hud, state, presence, getHour, play
   // 2026-11-28 固定台詞（打招呼、再見、收訊不好、晚上、四題常識）中文版用 ElevenLabs「Lucy - Friendly Taiwanese Youth」事先錄好（audio/irene/zh_*.mp3）；
   // 報鳥位置、圖鑑知識是現場算的，還是系統女聲。檔案載不到或播放失敗就退回系統語音
   const CLIP = new Set(['hello', 'bye', 'huh', 'none', 'lens', 'migrate', 'owl', 'tips', 'greet', 'money', 'focus'])
-  const AUDIO_V = '?v=1216b'   // 錄音檔改過就換這個（2026-12-15 剪掉三段「按 F 開手電筒」）：瀏覽器才不會播快取裡的舊檔
+  const AUDIO_V = '?v=1218a'   // 錄音檔改過就換這個（2026-12-15 剪掉三段「按 F 開手電筒」）：瀏覽器才不會播快取裡的舊檔
   // 2026-12-16 使用者「iPad 打電話沒語音，只有掛斷會說話」：Safari 只准「手指剛按下去」的那個 Audio 出聲，接通的問候、回答都是隔幾秒才播，每次又是新的 Audio → 被擋掉。
   // 改成整通電話共用一個 voice：玩家碰螢幕的那一下先放一小段無聲把它解鎖，之後換 src 播都可以；真的還是被擋就走 WebAudio（也在同一下解鎖）
   const voice = new Audio(); voice.preload = 'auto'; voice.setAttribute('playsinline', '')
@@ -500,31 +500,38 @@ export function createPhone({ world, camera, hud, state, presence, getHour, play
   function facts(b) {
     const p = b.target, d = Math.hypot(p.x - camera.position.x, p.z - camera.position.z)
     const where = birdText(b.def).where, region = L(REGION[regionOf(p.x, p.y, p.z)])
-    return { name: nameOf(b), where, region, loc: PLACE_WORD.test(where) ? where : L({ zh: `${region}的${where}`, en: `${where.toLowerCase()} in ${region}`, ko: `${region} ${where}`, ja: `${region}の${where}` }), dir: relDir(camera, p.x, p.z), dist: roundDist(d), rare: isRare(b.def.id), seen: (state.seen ?? []).includes(b.def.id), ...presence.status(b.def.id, getHour()), here: !b.absent, b }
+    return { name: nameOf(b), where, region, loc: PLACE_WORD.test(where) ? where : L({ zh: `${region}的${where}`, en: `${where.toLowerCase()} in ${region}`, ko: `${region} ${where}`, ja: `${region}の${where}` }), dir: relDir(camera, p.x, p.z), dist: roundDist(d), near: d < 45, rare: isRare(b.def.id), seen: (state.seen ?? []).includes(b.def.id), ...presence.status(b.def.id, getHour()), here: !b.absent, b }
   }
+  // 2026-12-18 使用者：「之前都說在哪 20 公尺，還是聽不懂」→ 報鳥的位置不再講方向和公尺，改成在地圖上圈出大概範圍（ask() 裡叫 onSpot → mapview.js mark）。
+  //   已經走到附近（45 公尺內）就說「你已經在附近了」。zh、en 這幾句是 Lucy 錄好的，改字要重錄
+  const MAP_LINES = { zh: ['我在地圖上幫你圈起來了，打開地圖看看。', '大概的位置我圈在地圖上了，去那附近找找看。'], en: ['I circled the area on your map. Open it and take a look.', 'I marked the rough area on your map. Have a look around there.'],
+    ko: ['지도에 동그라미 쳐 뒀어요. 지도를 열어 보세요.', '대략적인 위치를 지도에 표시했어요. 그 근처를 찾아보세요.'], ja: ['地図に丸をつけておいたよ。開いて見てみて。', 'だいたいの場所を地図に丸しておいたから、そのあたりを探してみて。'] }
+  const NEAR_LINE = { zh: '你已經在附近了，慢慢找找看。', en: "You're already close. Take your time and look around.", ko: '이미 근처에 있어요. 천천히 찾아보세요.', ja: 'もう近くにいるよ。ゆっくり探してみて。' }
+  let mapN = 0
+  const mapLine = (f) => f.near ? L(NEAR_LINE) : L(MAP_LINES)[mapN++ % 2]
   // f.loc：地點（棲地說明已經有地名就只講它；沒有就「分區＋棲地」）
   const T = {
     // zh 的句子要跟 Lucy 錄好的段落一字不差（tools/irene-phrases.py），改字要重錄
-    here: { zh: (f) => `${f.name}現在在${f.loc}那一帶。從你那邊看在${f.dir}，大概 ${f.dist} 公尺。${f.rare ? '牠不常出現，動作放輕一點。' : ''}`,
-      en: (f) => `Okay, the ${f.name}. It's out right now.${enLook(f)}${enWay(f)}${f.rare ? " It's a rare one, so move quietly." : ''}`,
-      ko: (f) => `${f.name} 말이죠? 지금 ${f.loc} 근처에 있어요. 지금 서 있는 곳에서 ${f.dir}, 약 ${f.dist}미터예요.${f.rare ? ' 흔하지 않은 새니까 조용히 다가가세요.' : ''}`,
-      ja: (f) => `${f.name}ね。今は${f.loc}のあたりにいるよ。君のところから${f.dir}、だいたい${f.dist}メートル。${f.rare ? '珍しい鳥だから、静かに近づいてね。' : ''}` },
-    later: { zh: (f) => `${f.name}今天有來，不過牠${f.label}才比較活躍，現在不好找。到時候去${f.loc}找找看。`,
-      en: (f) => `Okay, the ${f.name}. It's around today, but hard to find right now. It's mostly active ${f.labelEn}.${enLook(f)}`,
-      ko: (f) => `${f.name}는 오늘 왔어요. 그런데 ${f.labelEn} 시간대에 주로 활동해서 지금은 찾기 어려워요. 그때 ${f.loc} 쪽을 찾아보세요.`,
-      ja: (f) => `${f.name}は今日来てるよ。でも${f.labelEn}によく動く鳥だから、今は見つけにくいね。その時間に${f.loc}あたりを探してみて。` },
+    here: { zh: (f) => `${f.name}現在在${f.loc}那一帶。${mapLine(f)}${f.rare ? '牠不常出現，動作放輕一點。' : ''}`,
+      en: (f) => `Okay, the ${f.name}. It's out right now.${enLook(f)} ${mapLine(f)}${f.rare ? " It's a rare one, so move quietly." : ''}`,
+      ko: (f) => `${f.name} 말이죠? 지금 ${f.loc} 근처에 있어요. ${mapLine(f)}${f.rare ? ' 흔하지 않은 새니까 조용히 다가가세요.' : ''}`,
+      ja: (f) => `${f.name}ね。今は${f.loc}のあたりにいるよ。${mapLine(f)}${f.rare ? '珍しい鳥だから、静かに近づいてね。' : ''}` },
+    later: { zh: (f) => `${f.name}今天有來，不過牠${f.label}才比較活躍，現在不好找。到時候去${f.loc}找找看。${mapLine({})}`,
+      en: (f) => `Okay, the ${f.name}. It's around today, but hard to find right now. It's mostly active ${f.labelEn}.${enLook(f)} ${mapLine({})}`,
+      ko: (f) => `${f.name}는 오늘 왔어요. 그런데 ${f.labelEn} 시간대에 주로 활동해서 지금은 찾기 어려워요. 그때 ${f.loc} 쪽을 찾아보세요. ${mapLine({})}`,
+      ja: (f) => `${f.name}は今日来てるよ。でも${f.labelEn}によく動く鳥だから、今は見つけにくいね。その時間に${f.loc}あたりを探してみて。${mapLine({})}` },
     away: { zh: (f) => `${f.name}喔……今天好像沒人看到牠。${f.rare ? '牠本來就少見，' : ''}改天再來碰碰運氣，平常是在${f.loc}。`,
       en: (f) => `Okay, the ${f.name}. Nobody's seen it today.${f.rare ? " It's rare to begin with." : ''} Try another day.${enLook(f)}`,
       ko: (f) => `${f.name}요… 오늘은 본 사람이 없네요.${f.rare ? ' 원래 보기 힘든 새예요.' : ''} 다른 날 다시 와 보세요. 보통은 ${f.loc}에 있어요.`,
       ja: (f) => `${f.name}か…今日は誰も見てないみたい。${f.rare ? 'もともと珍しい鳥だしね。' : ''}別の日にまた来てみて。いつもは${f.loc}にいるよ。` },
-    rec: { zh: (f) => `你還沒拍過這隻吧？${f.name}現在在${f.loc}那一帶。從你那邊看在${f.dir}，大概 ${f.dist} 公尺。`,
-      en: (f) => `How about the ${f.name}?${f.seen ? '' : " You haven't got that one yet."}${enLook(f)}${enWay(f)}`,
-      ko: (f) => `${f.name}는 아직 못 찍었죠? 지금 ${f.loc}에 있어요. ${f.dir}, 약 ${f.dist}미터예요.`,
-      ja: (f) => `${f.name}はまだ撮ってないでしょ？今${f.loc}にいるよ。${f.dir}、だいたい${f.dist}メートル。` },
-    recRare: { zh: (f) => `今天運氣不錯，這種很少見，值得跑一趟。${f.name}現在在${f.loc}那一帶。從你那邊看在${f.dir}，大概 ${f.dist} 公尺。`,
-      en: (f) => `How about the ${f.name}? You're in luck, that one's rare, and it's out today.${enLook(f)}${enWay(f)} It's worth the walk.`,
-      ko: (f) => `오늘 운이 좋네요. ${f.name}가 나왔어요. ${f.loc}, ${f.dir} 약 ${f.dist}미터예요. 보기 힘든 새라 가 볼 만해요.`,
-      ja: (f) => `今日はついてるね、${f.name}が出てるよ。${f.loc}、${f.dir}だいたい${f.dist}メートル。珍しいから行く価値あるよ。` },
+    rec: { zh: (f) => `你還沒拍過這隻吧？${f.name}現在在${f.loc}那一帶。${mapLine(f)}`,
+      en: (f) => `How about the ${f.name}?${f.seen ? '' : " You haven't got that one yet."}${enLook(f)} ${mapLine(f)}`,
+      ko: (f) => `${f.name}는 아직 못 찍었죠? 지금 ${f.loc}에 있어요. ${mapLine(f)}`,
+      ja: (f) => `${f.name}はまだ撮ってないでしょ？今${f.loc}にいるよ。${mapLine(f)}` },
+    recRare: { zh: (f) => `今天運氣不錯，這種很少見，值得跑一趟。${f.name}現在在${f.loc}那一帶。${mapLine(f)}`,
+      en: (f) => `How about the ${f.name}? You're in luck, that one's rare, and it's out today.${enLook(f)} ${mapLine(f)} It's worth the walk.`,
+      ko: (f) => `오늘 운이 좋네요. ${f.name}가 나왔어요. ${f.loc}에 있어요. ${mapLine(f)} 보기 힘든 새라 가 볼 만해요.`,
+      ja: (f) => `今日はついてるね、${f.name}が出てるよ。${f.loc}にいるよ。${mapLine(f)}珍しいから行く価値あるよ。` },
     none: { zh: () => '這個時間鳥都休息了，等天亮再出來吧。', en: () => "The birds are all resting at this hour. Come back after sunrise.", ko: () => '이 시간엔 새들이 다 쉬고 있어요. 해 뜨고 다시 오세요.', ja: () => 'この時間は鳥もみんな休んでるよ。夜が明けてからまたおいで。' },
     huh: { zh: () => '嗯……這個我不太確定耶。你可以問我某種鳥在哪、叫我推薦附近好拍的，或問我拍鳥的技巧。', en: () => "Hmm, I'm not sure about that one. You can ask me where a bird is, ask for a recommendation nearby, or ask for photo tips.", ko: () => '음… 그건 잘 모르겠어요. 어떤 새가 어디 있는지, 근처에 찍기 좋은 새, 아니면 사진 팁을 물어보세요.', ja: () => 'うーん、それはちょっとわからないな。鳥の居場所や、近くのおすすめ、撮り方のコツなら聞いてね。' },
     greet: { zh: () => '嗨！我是 Irene，公園旁邊相機行的老闆。想找哪種鳥、或要我推薦附近好拍的，都可以問我。', en: () => "Hi! I'm Irene, I run the camera shop by the park. Ask me where any bird is, or I can suggest something nearby.", ko: () => '안녕하세요! 공원 옆 카메라 가게 주인 아이린이에요. 어떤 새가 어디 있는지, 근처 추천도 물어보세요.', ja: () => 'こんにちは！公園の横のカメラ屋のアイリーンだよ。鳥の居場所やおすすめ、何でも聞いてね。' },
@@ -782,6 +789,7 @@ export function createPhone({ world, camera, hud, state, presence, getHour, play
     if (['here', 'later', 'away', 'rec', 'shop'].includes(a.kind) && Math.random() < 0.6) { const f = pick(FL[0]); if (voiced(f)) await say(f) }
     if (a.kind === 'fact' && Math.random() < 0.5) { const f = pick(FL[1]); if (voiced(f)) await say(f) }
     if (!on) return
+    if (a.f?.b && ['here', 'later', 'rec'].includes(a.kind)) onSpot?.({ id: a.f.b.def.id, name: a.f.name, bird: a.f.b, rare: a.f.rare, when: a.kind === 'later' ? (LANG === 'zh' ? a.f.label : LANG === 'en' ? a.f.labelEn : tr('晚點')) : '' })   // 講的同時在地圖上圈起來
     await say(out, out === a.text ? a.clip : null)
     if (on && ['here', 'rec', 'shop'].includes(a.kind) && out === a.text && Math.random() < 0.35) { const f = pick(FL[2]); if (voiced(f)) await say(f) }
     busy = false; idle = 0

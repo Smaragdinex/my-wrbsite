@@ -109,6 +109,7 @@ const cam = createCamera({ world, camera, controls: player.controls, hud, gear, 
   p.hour = hour; p.rain = world.weather.rain; p.weather = world.weather.name
   photos.push(p); putPhoto(p)
   // 圖鑑：拍到過就算記錄（照片賣掉、刪掉也還在）；新的鳥種先記成未讀，右上角亮「圖鑑 N 筆新紀錄」
+  mapView.found(idsOf(p))   // 拍到了：地圖上的圈收掉
   const fresh = idsOf(p).filter((id) => !state.seen.includes(id)), isNew = fresh.length > 0
   if (isNew) { state.seen.push(...fresh); save(); hud.setGuideNew(unreadN()) }
   // 拍的當下不顯示分數、評語、價錢（使用者要求）：要到相簿或相機行老闆那裡才知道拍得怎樣——新鳥種只說「圖鑑多了一筆」
@@ -142,8 +143,17 @@ const guide = createGuide({ renderer, sfx: (k) => uiFx?.play(k), onClose: (why) 
 }, onRead: (id) => { if (!state.read.includes(id)) { state.read.push(id); save(); hud.setGuideNew(unreadN()) } } })
 const product = createProductView({ state, getModel: (id) => store.gearModel[id], onChange: () => { save(); store.refresh(); shop.render() }, onClose: () => { if (!shop.isOpen) relock() } })   // 從櫃台的器材清單打開的：關掉回到清單
 // 2026-12-03 M：全園地圖（mapview.js）；Esc 關掉跟圖鑑一樣回到選單
-const mapView = createMapView({ camera, onClose: (why) => why === 'esc' ? player.controls.dispatchEvent({ type: 'unlock' }) : relock() })
-const panelOpen = () => !!window.__phoneObj?.cursor || mapView.isOpen || album.isOpen || shop.isOpen || product.isOpen || cam.panelOpen || guide.isOpen || appraisal.watching
+// 2026-12-18 Irene 在地圖上圈好了 → 畫面下方提示「M 打開地圖」，一直到打開地圖、拍到那種鳥、或 40 秒後才收掉；觸控可以直接點
+const mapTip = document.createElement('button'); mapTip.type = 'button'; mapTip.id = 'maptip'; mapTip.hidden = true; document.body.append(mapTip)
+let mapTipT = 0
+mapTip.onclick = () => { if (!otherPanel()) openPanel(mapView) }   // 打字框開著也可以點
+for (const ev of ['touchstart', 'touchmove', 'touchend', 'pointerdown', 'mousedown', 'mouseup']) mapTip.addEventListener(ev, (e) => e.stopPropagation(), { passive: true })
+const mapView = createMapView({ camera, onMarks: (m) => {
+  mapTip.hidden = !m; mapTipT = m ? 40 : 0; if (!m) return
+  mapTip.innerHTML = (TOUCH_UI ? '' : '<kbd>M</kbd>') + '<span></span>'; mapTip.lastChild.textContent = tr(TOUCH_UI ? '點這裡看地圖：{b}的大概位置圈好了' : '打開地圖：{b}的大概位置圈好了', { b: m.name })
+}, onClose: (why) => why === 'esc' ? player.controls.dispatchEvent({ type: 'unlock' }) : relock() })
+const panelOpen = () => !!window.__phoneObj?.cursor || otherPanel()
+const otherPanel = () => mapView.isOpen || album.isOpen || shop.isOpen || product.isOpen || cam.panelOpen || guide.isOpen || appraisal.watching
 const openPanel = (pnl) => { pnl.open(); player.controls.unlock() }
 
 // 2026-11-13 回報問題用：按 ` 在左上角顯示目前位置／面向／時間（截圖給我們就知道在哪裡、往哪看），再按一次關掉
@@ -160,7 +170,7 @@ addEventListener('keydown', (e) => {
   if (mapView.key(e)) return   // 地圖開著：M、Esc 關掉，其他鍵不給遊戲
   if (!guide.isOpen && !album.isOpen && !shop.isOpen && !product.isOpen && window.__phoneObj?.key(e)) return
   if (guide.isOpen) { if (e.code === 'KeyE') guide.close(); if (e.code === 'Tab') e.preventDefault(); return }   // 圖鑑開著：翻頁、Esc 在 guide.js 處理
-  if (e.code === 'KeyM' && player.controls.isLocked && !panelOpen()) { openPanel(mapView); return }   /* 放開滑鼠時相機自己會放下（camera.js） */   // 2026-12-03 M：打開地圖
+  if (e.code === 'KeyM' && (player.controls.isLocked || phone.on) && !panelOpen()) { openPanel(mapView); return }   /* 放開滑鼠時相機自己會放下（camera.js） */   // 2026-12-03 M：打開地圖
   if (album.key(e)) return   // 回放開著：方向鍵、Q/E、刪除…都給它（Tab、Esc 關掉）
   if (e.code === 'Tab') { e.preventDefault(); if (album.isOpen) album.close(); else if (!shop.isOpen && !product.isOpen) openPanel(album) }
   // E：舉著相機 → 相機設定；靠近相機行 → 進店；靠近長椅 → 休息
@@ -377,7 +387,7 @@ function frame() {
 // 鳥什麼時候在：每日排程＋活動時段＋飛來飛走（presence.js；PARK_PLAN.md）
 const presence = createPresence({ world, camera, flight, hud, state, save, rec: REC })
 let phoneWas = false
-const phone = createPhone({ world, camera, hud, state, presence, getHour: () => hour, player }); window.__phoneObj = phone   // 2026-11-27 P：打電話問老闆鳥在哪
+const phone = createPhone({ world, camera, hud, state, presence, getHour: () => hour, player, onSpot: (o) => mapView.mark(o) }); window.__phoneObj = phone   // 2026-11-27 P：打電話問老闆鳥在哪
 // 串流載入：還沒有模型的鳥在背景由近到遠補上；補上一隻就接上驚飛和出沒時段
 // 2026-11-12 使用者：稀有的鳥讀完再讓牠飛入——稀有、非常稀有的排到最後才載（進場時先把常見的載完，畫面比較快齊）；
 // 載好的時候玩家在附近（6～130 m）就從遠處飛進來降落，不是憑空出現
@@ -390,6 +400,7 @@ world.streamBirds({ late: isRare, onReady: (b) => {
 } })
 function tick(dt, t) {
   presence.update(hour, dt); phone.update(dt)
+  if (mapTipT > 0 && !phone.on && (mapTipT -= dt) <= 0) mapTip.hidden = true
   touch?.update()
   if (!panelOpen() && !menuCam) player.update(dt)
   cam.update(dt)

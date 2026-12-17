@@ -560,6 +560,14 @@ body.touch .cp-hint, .cam-play.near .cp-hint, body.touch .cp-close { display: no
 #mapview .mv-top .btn { background: rgba(20, 30, 24, 0.78); color: #fbf6e9; border-color: rgba(255, 255, 255, 0.35); }
 #mapview .mv-north { position: absolute; right: 22px; bottom: 22px; width: 44px; height: 44px; border-radius: 50%; background: rgba(20, 30, 24, 0.75); color: #fbf6e9; display: grid; place-items: center; font: 700 15px system-ui, sans-serif; line-height: 1; pointer-events: none; }
 #mapview .mv-north span { position: absolute; top: -9px; font-size: 12px; color: #ff5a3c; }
+/* 12-18 Irene 圈好地圖的提示；地圖開著時手機先藏起來（聲音照講） */
+#maptip { position: fixed; left: 50%; bottom: calc(66px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 6; display: flex; align-items: center; gap: 10px; padding: 9px 18px 9px 12px; border: 0; border-radius: 99px; background: rgba(255, 248, 232, 0.95); color: #3a2c22; font: 600 16px system-ui, "Noto Sans TC", "PingFang TC", sans-serif; box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35); max-width: 86vw; }
+#maptip[hidden], body.in-menu #maptip, body:has(#mapview:not([hidden])) #maptip { display: none; }
+body:has(.phone:not([hidden])) #maptip { left: 33%; max-width: 56vw; }
+body:has(#clicktip) #maptip { bottom: 150px; }
+#maptip kbd { min-width: 28px; padding: 3px 7px; border-radius: 7px; background: #d63a28; color: #fff; font: 700 15px system-ui, sans-serif; text-align: center; }
+body:has(#mapview:not([hidden])) .phone { visibility: hidden; }
+body.touch #maptip { bottom: auto; top: calc(74px + env(safe-area-inset-top)); padding: 11px 20px; }
 #mapview .mv-load { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); color: #fbf6e9; font-size: 16px; }
 /* 2026-12-12 老闆今天的口味 */
 .shop-note .taste-of-day { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; margin: 4px 0 10px; padding: 8px 12px; background: #fff4e0; border: 1px dashed #c99a4a; border-radius: 6px; }

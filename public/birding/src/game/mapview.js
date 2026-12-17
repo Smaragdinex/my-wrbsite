@@ -58,7 +58,14 @@ function computeLabels() {
   return Object.entries(best).filter(([, b]) => b.d >= 2).map(([k, b]) => ({ k, x: b.x, z: b.z }))
 }
 
-export function createMapView({ camera, onClose }) {
+// 2026-12-18 使用者：「Irene 說在哪裡 20 公尺還是聽不懂，可以在地圖上畫一個大約的圈，玩家就知道去那附近找」
+// → phone.js 回答鳥在哪的時候 mark() 一下；鳥在圈裡，但故意不在正中央（留一點自己找的感覺）。拍到那種鳥（found）圈就消失，最多同時留 3 個
+const MARK_R = 30, MARK_N = 3
+function place(m) {   // 圈的中心：離鳥最多 0.6 個半徑，隨機方向
+  const a = Math.random() * Math.PI * 2, d = m.r * (0.2 + 0.4 * Math.random())
+  m.x = m.bird.target.x + Math.cos(a) * d; m.z = m.bird.target.z + Math.sin(a) * d
+}
+export function createMapView({ camera, onClose, onMarks }) {
   const el = document.createElement('div')
   el.id = 'mapview'; el.hidden = true
   el.innerHTML = `<canvas></canvas>
@@ -72,6 +79,35 @@ export function createMapView({ camera, onClose }) {
   // 視圖：世界座標的中心＋每公尺幾個 CSS 像素
   const view = { cx: 0, cz: 0, s: 1 }
   let raf = 0, t0 = performance.now()
+  let marks = [], fresh = null   // fresh＝剛圈好、玩家還沒打開地圖看過的那個
+  function mark({ id, name, bird, when = '', rare = false }) {
+    let m = marks.find((x) => x.id === id)
+    if (m) { marks.splice(marks.indexOf(m), 1); m.bird = bird } else { m = { id, bird, r: MARK_R * (rare ? 1.3 : 1), seed: Math.random() * 6.28 }; place(m) }
+    if (Math.hypot(m.x - bird.target.x, m.z - bird.target.z) > m.r * 0.85) place(m)
+    m.name = name; m.when = when; m.t = 0; marks.push(m); if (marks.length > MARK_N) marks.shift()
+    fresh = m; onMarks?.(fresh)
+  }
+  function found(ids) { const n = marks.length; marks = marks.filter((m) => !ids.includes(m.id)); if (fresh && !marks.includes(fresh)) fresh = null; if (marks.length !== n) onMarks?.(fresh) }
+  // 紅色鉛筆手畫的圈：兩圈不太重合的線，剛打開時慢慢畫出來
+  function drawMark(m) {
+    const X = sx(m.x), Y = sy(m.z), rr = Math.max(m.r * view.s, 22), k = Math.min(1, Math.max(0, performance.now() - m.t) / 900), e = 1 - (1 - k) ** 2
+    ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round'
+    ctx.beginPath(); ctx.arc(X, Y, rr, 0, Math.PI * 2); ctx.fillStyle = `rgba(214,58,40,${0.16 * e})`; ctx.fill()
+    if (m.when) ctx.setLineDash([9, 8])   // 現在還沒出來的：虛線
+    for (const [lw, col] of [[7, 'rgba(255,248,232,.85)'], [3.4, '#d63a28']]) {
+      ctx.lineWidth = lw; ctx.strokeStyle = col; ctx.beginPath()
+      const N = 120, end = Math.PI * 4.15 * e
+      for (let i = 0; i <= N; i++) { const a = end * i / N, q = rr * (1 + 0.03 * Math.sin(a * 1.5 + m.seed) + 0.018 * Math.sin(a * 2.5 + m.seed * 2)), b = a + m.seed; ctx[i ? 'lineTo' : 'moveTo'](X + Math.cos(b) * q, Y + Math.sin(b) * q) }
+      ctx.stroke()
+    }
+    ctx.restore()
+    const s = m.when ? `${m.name}・${m.when}` : m.name
+    ctx.font = `700 15px "Noto Sans TC", "PingFang TC", system-ui, sans-serif`
+    const tw = ctx.measureText(s).width + 20, ty = Y - rr - 22 > 70 ? Y - rr - 22 : Y + rr + 22
+    ctx.globalAlpha = e; ctx.fillStyle = '#fff8e8'; ctx.strokeStyle = '#d63a28'; ctx.lineWidth = 2
+    ctx.beginPath(); ctx.roundRect(X - tw / 2, ty - 13, tw, 26, 13); ctx.fill(); ctx.stroke()
+    ctx.fillStyle = '#a52a1c'; ctx.fillText(s, X, ty + 0.5); ctx.globalAlpha = 1
+  }
   const W = () => cv.clientWidth, H = () => cv.clientHeight
   const fitS = () => Math.min(W() / (MAP.X1 - MAP.X0), H() / (MAP.Z1 - MAP.Z0))
   const clampView = () => {
@@ -106,8 +142,11 @@ export function createMapView({ camera, onClose }) {
     ctx.lineJoin = 'round'
     const m0 = me(), PX = sx(m0.x), PY = sy(m0.z)
     for (const L of LABELS) {
-      const X = sx(L.x), Y = sy(L.z), s = nm(L.k)
-      if (Math.abs(X - PX) < ctx.measureText(s).width / 2 + 50 && Math.abs(Y - PY) < 46) continue   // 跟「你在這裡」疊到就先不畫這區的名字
+      const X = sx(L.x), s = nm(L.k); let Y = sy(L.z)
+      const hw = ctx.measureText(s).width / 2
+      if (Math.abs(X - PX) < hw + 50 && Math.abs(Y - PY) < 46) continue   // 跟「你在這裡」疊到就先不畫這區的名字
+      const hit = marks.find((m) => { const r = Math.max(m.r * view.s, 22); return Math.abs(X - sx(m.x)) < hw + r && Math.abs(Y - sy(m.z)) < r + 44 })
+      if (hit) { const r = Math.max(hit.r * view.s, 22); Y = sy(hit.z) + r + (sy(hit.z) - r - 22 > 70 ? 24 : 54) }   // 跟圈、鳥名疊到：地名移到圈下面
       ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(20,30,24,.75)'; ctx.strokeText(s, X, Y)
       ctx.fillStyle = '#fbf6e9'; ctx.fillText(s, X, Y)
     }
@@ -117,6 +156,7 @@ export function createMapView({ camera, onClose }) {
       ctx.beginPath(); ctx.arc(X, Y, 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke()
       ctx.font = `700 ${Math.max(11, fs - 4)}px "Noto Sans TC", "PingFang TC", system-ui, sans-serif`
       const s = tr('相機行'); ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(20,30,24,.75)'; ctx.strokeText(s, X, Y - 18); ctx.fillStyle = '#ffd98a'; ctx.fillText(s, X, Y - 18) }
+    for (const m of marks) drawMark(m)
     // 你在這裡：脈動的圈＋面向箭頭
     const m = me(), X = sx(m.x), Y = sy(m.z), k = ((performance.now() - t0) / 1400) % 1
     ctx.beginPath(); ctx.arc(X, Y, 10 + 22 * k, 0, Math.PI * 2); ctx.strokeStyle = `rgba(255,90,60,${0.8 * (1 - k)})`; ctx.lineWidth = 3; ctx.stroke()
@@ -135,6 +175,12 @@ export function createMapView({ camera, onClose }) {
     el.hidden = false
     if (!img.src) { img.onload = () => { ready = true; el.querySelector('.mv-load').hidden = true }; img.onerror = () => { el.querySelector('.mv-load').textContent = tr('地圖載入失敗') }; img.src = MAP.src }
     view.s = fitS(); clampView()
+    for (const m of marks) if (!m.bird.absent && !m.when && Math.hypot(m.x - m.bird.target.x, m.z - m.bird.target.z) > m.r * 0.9) place(m)   // 鳥飛到圈外了：圈跟著換地方
+    if (fresh) {   // 剛圈好的：把「你在這裡」和圈都放進畫面，圈慢慢畫出來
+      const p = me(), m = fresh, x0 = Math.min(p.x, m.x - m.r), x1 = Math.max(p.x, m.x + m.r), z0 = Math.min(p.z, m.z - m.r), z1 = Math.max(p.z, m.z + m.r)
+      view.s = Math.min((W() - 160) / (x1 - x0), (H() - 260) / (z1 - z0), fitS() * 4.5); view.cx = (x0 + x1) / 2; view.cz = (z0 + z1) / 2; clampView()
+      m.t = performance.now() + 250; fresh = null; onMarks?.(null)
+    }
     t0 = performance.now(); cancelAnimationFrame(raf); loop()
   }
   function close(why) { if (el.hidden) return; el.hidden = true; cancelAnimationFrame(raf); onClose?.(why) }
@@ -162,5 +208,5 @@ export function createMapView({ camera, onClose }) {
     if (e.code === 'Tab') e.preventDefault()
     return true   // 地圖開著：其他按鍵都不給遊戲
   }
-  return { open, close, key, get isOpen() { return !el.hidden } }
+  return { open, close, key, mark, found, get marks() { return marks }, get isOpen() { return !el.hidden } }
 }
