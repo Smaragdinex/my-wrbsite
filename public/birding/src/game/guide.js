@@ -10,7 +10,6 @@ import { TW, WORLD, PLATES, PLATES_V, M3D } from '../guidebook.js'
 import { demoOn } from '../layout.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { placeAnimal, MissingModel, ensureModel, modelsFor, modelFailed } from '../birds.js'
-import { VALUE } from './scoring.js'
 import { RARITY } from './judge.js'
 import { activityLabel } from './presence.js'
 import { t as tr, LANG, FONT_SANS, FONT_SERIF } from '../i18n.js'
@@ -108,13 +107,13 @@ function canvasTex(draw, k = 1) {
   return t
 }
 const pageNo = (ctx, n, side) => { ctx.font = `26px ${SERIF}`; ctx.fillStyle = MUTED; ctx.textAlign = side === 'L' ? 'left' : 'right'; ctx.fillText(String(n), side === 'L' ? 70 : CW - 70, CH - 56); ctx.textAlign = 'left' }
-// 每一頁鳥的左頁下方：「↩ 回到目錄」（點了翻回目錄；範圍給 createGuide 的點擊判斷用，畫布像素）
-const BACK = { x0: CW - 360, x1: CW - 50, y0: CH - 100, y1: CH - 30 }
+// 每一頁鳥的右頁下方、頁碼左邊（2026-12-17 使用者：放右頁，不是左頁）：「↩ 回到目錄」（點了翻回目錄；範圍給 createGuide 的點擊判斷用，畫布像素）
+const BACK = { x0: CW - 440, x1: CW - 130, y0: CH - 100, y1: CH - 30 }
 function backLink(ctx) {
   ctx.font = `28px ${SANS}`; ctx.fillStyle = ACCENT; ctx.textAlign = 'right'
-  ctx.fillText('↩ ' + tr('回到目錄'), CW - 70, CH - 56)
+  ctx.fillText('↩ ' + tr('回到目錄'), CW - 150, CH - 56)
   const w = ctx.measureText('↩ ' + tr('回到目錄')).width
-  ctx.fillRect(CW - 70 - w, CH - 46, w, 2); ctx.textAlign = 'left'
+  ctx.fillRect(CW - 150 - w, CH - 46, w, 2); ctx.textAlign = 'left'
 }
 // 目錄每一行的位置（畫和點擊判斷共用）
 // 2026-11-10 改成像真的書（ChatGPT 建議）：跨頁 0 是扉頁＋前言，接著目錄跨頁（一頁一欄、每頁最多 35 種，左右兩頁），再來每種鳥一個跨頁
@@ -205,7 +204,7 @@ function birdLeft(b, i, rec, unread) {
     y += 34
     ctx.strokeStyle = 'rgba(80,60,30,0.35)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(X, y); ctx.lineTo(X + W, y); ctx.stroke()
     y += 52
-    ctx.font = `26px ${SANS}`; const kw = Math.max(130, ...[tr('世界分布'), tr('棲地'), tr('出沒時間'), tr('稀有度'), tr('收購底價')].map((k) => ctx.measureText(k).width + 22))   // 標題欄寬：其他語言的字比較長
+    ctx.font = `26px ${SANS}`; const kw = Math.max(130, ...[tr('世界分布'), tr('棲地'), tr('出沒時間'), tr('稀有度')].map((k) => ctx.measureText(k).width + 22))   // 標題欄寬：其他語言的字比較長
     const mm = miniMap(ctx, i, ENTRIES[i].no, X + W, y - 24)
     const row = (k, v) => {
       ctx.font = `26px ${SANS}`; ctx.fillStyle = MUTED; ctx.fillText(k, X, y); ctx.fillStyle = INK; ctx.font = `28px ${SANS}`
@@ -217,14 +216,13 @@ function birdLeft(b, i, rec, unread) {
     row(tr('棲地'), b.where)
     row(tr('出沒時間'), tr(activityLabel(b.id)))   // 沒拍到也給：晚上才出來的鳥要讓玩家知道晚上來找
     row(tr('稀有度'), rec ? tr(RARITY[b.id] ?? '普通') : '？')
-    if (!CATALOG) row(tr('收購底價'), rec ? `$${(VALUE[b.id] ?? 50) * 3}` : '？')
     if (rg) row(tr('世界分布'), rg.text)
     else if (ENTRIES[i].region) row(tr('分布'), `${ENTRIES[i].region}：${ENTRIES[i].range}`)
     y = Math.max(y, mm.y1 + 40) + 18
     if (!rec) {
       ctx.font = `30px ${SANS}`; ctx.fillStyle = INK
       for (const l of wrap(ctx, tr('還沒拍到這種鳥。到「{where}」附近找找看，拍到之後這一頁會補上介紹。', { where: b.where }), W)) { ctx.fillText(l, X, y); y += 52 }
-      pageNo(ctx, birdPageNo(i), 'L'); backLink(ctx)
+      pageNo(ctx, birdPageNo(i), 'L')
       return
     }
     // 介紹＋小知識：放不下就把字縮小一點，再放不下就少放幾條小知識
@@ -249,7 +247,7 @@ function birdLeft(b, i, rec, unread) {
       ctx.font = `${bold ? 'bold ' : ''}${s}px ${SANS}`; ctx.fillStyle = c; ctx.fillText(t, x, yy)
       if (dot) { ctx.fillStyle = ACCENT; ctx.beginPath(); ctx.arc(X + 12, yy - s * 0.35, 5, 0, 7); ctx.fill() }
     }
-    pageNo(ctx, birdPageNo(i), 'L'); backLink(ctx)
+    pageNo(ctx, birdPageNo(i), 'L')
   })
 }
 function birdRight(b, i, rec, info) {
@@ -269,7 +267,7 @@ function birdRight(b, i, rec, info) {
     if (CATALOG) { ctx.font = `italic 26px Georgia, ${SERIF}`; ctx.fillText(b.sci, CW / 2, y) }
     else ctx.fillText(rec ? tr('拍過 {n} 張・最高 {best} 分', { n: info.n, best: info.best }) : tr('尚未記錄'), CW / 2, y)
     ctx.textAlign = 'left'
-    pageNo(ctx, birdPageNo(i) + 1, 'R')
+    pageNo(ctx, birdPageNo(i) + 1, 'R'); backLink(ctx)
   })
 }
 // 園區沒有的鳥：參考頁（左頁名錄資料、右頁暫時的水彩插圖）
@@ -430,7 +428,7 @@ function refLeft(e, i) {
         if (dot) { ctx.fillStyle = ACCENT; ctx.beginPath(); ctx.arc(X + 12, yy - s * 0.35, 5, 0, 7); ctx.fill() }
       }
     }
-    pageNo(ctx, birdPageNo(i), 'L'); backLink(ctx)
+    pageNo(ctx, birdPageNo(i), 'L')
   })
 }
 function refRight(e, i) {
@@ -452,7 +450,7 @@ function refRight(e, i) {
     ctx.fillStyle = INK; ctx.font = `38px ${SERIF}`; ctx.fillText(`${tr('圖 {n}', { n: e.no })}　${LANG === 'zh' || !e.en ? e.zh : e.en}`, CW / 2, y, CW - 120)
     y += 46; ctx.fillStyle = MUTED; ctx.font = `italic 26px Georgia, ${SERIF}`; ctx.fillText(e.sci, CW / 2, y, CW - 120)
     ctx.textAlign = 'left'
-    pageNo(ctx, birdPageNo(i) + 1, 'R')
+    pageNo(ctx, birdPageNo(i) + 1, 'R'); backLink(ctx)
   })
 }
 // 扉頁的鳥：台灣藍鵲停在枝上、長尾垂下（墨線＋淡彩），中心 (cx, cy)、s＝縮放（設計座標約 560×400）
@@ -1130,7 +1128,7 @@ export function createGuide({ renderer, getRecords, onClose, onRead = () => {}, 
         return { to: i + FRONT, key: 'row' + i, page: hit.object, box: [TOC_X0 - 12, yc - step / 2 + 1, TOC_X1 + 12, yc + step / 2 - 1] }
       }
     }
-    if (st.spread >= FRONT && hit.object === leftPage && x > BACK.x0 && x < BACK.x1 && y > BACK.y0 && y < BACK.y1) return { to: TOC_S, key: 'back', page: leftPage, box: [BACK.x0 + 20, BACK.y0 + 6, BACK.x1, BACK.y1 - 4] }
+    if (st.spread >= FRONT && hit.object === rightPage && x > BACK.x0 && x < BACK.x1 && y > BACK.y0 && y < BACK.y1) return { to: TOC_S, key: 'back', page: rightPage, box: [BACK.x0 + 20, BACK.y0 + 6, BACK.x1, BACK.y1 - 4] }
     return null
   }
   // 世界分布小地圖：滑鼠移上去（手機點一下）放大成一張大地圖＋圖例

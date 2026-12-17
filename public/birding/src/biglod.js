@@ -28,6 +28,7 @@ function scan(scene) {
     if (!o.isMesh || o.isInstancedMesh || seen.has(o) || !(o.layers.mask & 1)) return
     const g = o.geometry
     if (!g.index || g.morphAttributes?.position || g.isInstancedBufferGeometry || o.userData.noBigLod || g.groups?.length > 1) return
+    if (g.attributes.aDepth) return   // 2026-12-17 水面不減面：減面只看形狀，平的水面會合併成又長又斜的三角形，每個頂點帶的水深就錯了 → 岸邊的水一條條不見、露出沙底（使用者：觀察屋旁的湖破圖）
     if (g.index.count / 3 < (o.isSkinnedMesh ? MIN_SKIN : MIN_TRIS)) return
     seen.add(o)
     if (cache.has(g)) addItem(o, g, cache.get(g)); else queue.push(o)

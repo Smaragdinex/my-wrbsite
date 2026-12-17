@@ -50,6 +50,9 @@ import { loadCaveKit, buildCave, CAVE_FILL } from './cave.js'
 
 import { PHONE, TABLET, LOWMEM, CRASHES, noteCrash } from './device.js'
 import { createGpuBudget } from './gpubudget.js'
+// 2026-12-17 站在定點不走動的鳥（活動半徑 1 cm：枯木頂的西方澤鵟…）：哪裡都不准走。以前被嚇到時 flight.js 會先給牠「地上跑開 1 m」的目的地，
+// 起飛後沒清掉，飛回來就一直慢慢往那邊滑，最後離木頭 1 m 浮在空中（使用者：「我有時候看他會偏移」）
+const stayPut = () => true
 export { PHONE, TABLET, LOWMEM, CRASHES }
 
 // extraReserve：額外不種東西的圓（遊戲的攤位等），{ x, z, r }；extraModels：遊戲另外要載的鳥模型（飛行版）；
@@ -799,7 +802,7 @@ export async function buildWorld(canvas, { onProgress, extraReserve = [], extraM
       const pxK = (renderer.domElement.height / 2) / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))
       for (const b of birds) { const gq = b.group; if (!gq) continue; gq.getWorldPosition(_bp); const r = (b.def.H ?? 0.35) * 0.8 * pxK / Math.max(1, _bp.distanceTo(cp)); const tiny = r < 1.0; if (tiny !== !!gq.userData.pxOff) { gq.userData.pxOff = tiny; gq.traverse((o) => { if (tiny) o.layers.disable(0); else o.layers.enable(0) }) } }
     }
-    if ((tinyT += dt) > 0.2) { for (const b of birds) { if (b.group) b.group.userData.bird = true; for (const m of b.built?.birds ?? [b.built]) if (m?.obj) m.obj.userData.noMerge = true }   /* 鳥本身不合併（batch.js），鳥棲樹可以 */ tinyCull(scene, camera, tinyT); tinyT = 0 }   // 2026-11-14 FPS：遠處的小東西不畫（lod.js）
+    if ((tinyT += dt) > 0.2) { for (const b of birds) { if (b.group) b.group.userData.bird = true; for (const m of b.built?.birds ?? [b.built]) { if (m?.obj) m.obj.userData.noMerge = true; if (m?.walker?.radius <= 0.02 && m.walker.avoid !== stayPut) { m.walker.avoid = stayPut; m.walker.goal = null } } }   /* 鳥本身不合併（batch.js），鳥棲樹可以 */ tinyCull(scene, camera, tinyT); tinyT = 0 }   // 2026-11-14 FPS：遠處的小東西不畫（lod.js）
     halls.tick(t, dt, camera)
     if (halls.mode.endsWith('D')) {   // 陰影範圍跟著玩家（在館內時由 halls.js 指定館的中心）
       const gx = Math.round(camera.position.x / 24) * 24, gz = Math.round(camera.position.z / 24) * 24

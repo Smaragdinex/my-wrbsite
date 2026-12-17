@@ -56,6 +56,24 @@ export async function loadWetlandKit() {
   return { geo, deckM, leafM: backlit(1.4, 0.25, 1.15), plumeM: backlit(4.5, 0.8, 1.25), headM: backlit(0.6, 0.1, 1), snagM: drift(1.65, [1, 0.98, 0.95]), postM: drift(1.05, [1, 0.92, 0.82]), lilyM: new THREE.MeshStandardMaterial({ vertexColors: true, color: new THREE.Color().setScalar(1.8), roughness: 0.42, side: THREE.DoubleSide }) }
 }
 
+// 2026-12-17 使用者「326 這鳥站在木頭上沒對齊」：西方澤鵟站的那根主幹，斷口半徑只有 9 cm 又是尖的，兩腳各離中心 10 cm → 懸空。
+// 只把這一棵的上面一公尺加粗（斷口半徑 17 cm）、斷口削平到腳底的高度；轉向哪邊腳都踩得到
+function widenPerch(m) {
+  const C = [76.98, 6.386, -115.06]   // 澤鵟的 target（斷口中心；腳底在它下面 0.292）
+  m.geometry = m.geometry.clone(); m.updateMatrixWorld(true)
+  const P = m.geometry.attributes.position, v = new THREE.Vector3(), inv = m.matrixWorld.clone().invert()
+  for (let i = 0; i < P.count; i++) {
+    v.fromBufferAttribute(P, i).applyMatrix4(m.matrixWorld)
+    const y = v.y - C[1]; if (y < -1.25) continue
+    const t = THREE.MathUtils.clamp((y + 1.2) / 0.86, 0, 1), cx = C[0] - 0.11 * (1 - t), cz = C[2] + 0.05 - 0.04 * t   // 主幹中心線（有一點斜）
+    const dx = v.x - cx, dz = v.z - cz; if (Math.hypot(dx, dz) > 0.17) continue   // 旁邊的枝條不動
+    const k = THREE.MathUtils.lerp(1.2, 1.85, t)
+    v.x = cx + dx * k; v.z = cz + dz * k
+    if (y > -0.4) v.y = C[1] + (y > -0.3 ? -0.29 : -0.306 + (y + 0.34) * 0.5)
+    v.applyMatrix4(inv); P.setXYZ(i, v.x, v.y, v.z)
+  }
+  P.needsUpdate = true; m.geometry.computeBoundingSphere(); m.geometry.computeBoundingBox()
+}
 export function buildWetlandProps(scene, kit, wk) {
   const g = new THREE.Group(); g.name = 'wetlandProps'
   const W = EAST.W, bed = (x, z) => Math.min(W, alpineHeight(x, z))
@@ -68,6 +86,7 @@ export function buildWetlandProps(scene, kit, wk) {
   // 2026-11-11 兩座濕地：沼澤兩棵（水道旁、兩片鶴草甸中間），潟湖兩棵（夕陽從後面落下，剪影＋倒影）
   for (const [name, x, z, rot, s] of [['snag_0', 51.5, -113, 2.4, 0.95], ['snag_2', 76, -115, 0.7, 1],   /* 2026-11-13 使用者：澤鵟換到右邊比較遠那棵 → 兩棵對調（澤鵟站的是 snag_2 的主幹斷口） */ ['snag_1', -21, -109.5, 4.1, 1.1], ['snag_2', -1, -121, 2.0, 0.85], ['snag_0', -39, -128.5, 1.1, 1.05]   /* 2026-11-16 新的西段木棧道剛好穿過原位置 (-40,-138) → 往北移 9.5 m */, ['snag_1', 58, -149, 3.0, 1]]) {
     add(name, kit.snagM, x, z, bed(x, z) + 0.5, rot, s, [0.03, -0.04])
+    if (x === 76 && z === -115) widenPerch(g.children[g.children.length - 1])
     addCollider(x, z, 0.4, bed(x, z) + 6)
   }
   // 舊木樁：一排從岸邊斜斜走進水裡（以前圍魚塭或棧道留下來的），高低不一、有的歪了
