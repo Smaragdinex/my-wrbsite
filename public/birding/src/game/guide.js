@@ -28,7 +28,7 @@ const COARSE = matchMedia('(pointer: coarse)').matches || /[?&]touch=1/.test(loc
 const PAGE_VS = `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`
 const PAGE_FS = `
   varying vec2 vUv;
-  uniform sampler2D map; uniform sampler2D plate; uniform float hasPlate; uniform vec4 rect; uniform float fade; uniform float shade; uniform float flip;
+  uniform sampler2D map; uniform sampler2D plate; uniform float hasPlate; uniform vec4 rect; uniform float fade; uniform float shade; uniform float flip; uniform sampler2D seal; uniform vec4 sealR;
   // 插圖畫到貼圖時還沒 tone mapping：這裡用 three.js 內建、跟遊戲畫面一樣的 ACES（toneMappingExposure 跟著遊戲）
   void main() {
     vec2 uv = vec2(flip > 0.5 ? 1.0 - vUv.x : vUv.x, vUv.y);
@@ -42,13 +42,20 @@ const PAGE_FS = `
         c = c * (1.0 - p.a * e) + ACESFilmicToneMapping(p.rgb) * e;
       }
     }
+    // 「RECORDED」圖章：蓋在插圖上面（sealR＝中心 x、y、半徑、角度；半徑 0＝沒有）。淺的地方像印泥滲進紙，深的地方（羽毛、樹幹）也看得到墨
+    if (sealR.z > 0.0) {
+      vec2 d = (uv - sealR.xy) * vec2(1.0, ${(CH / CW).toFixed(4)}) / sealR.z;
+      float cs = cos(sealR.w), sn = sin(sealR.w); d = vec2(cs * d.x + sn * d.y, -sn * d.x + cs * d.y);
+      if (abs(d.x) < 1.0 && abs(d.y) < 1.0) { vec4 k = texture2D(seal, d * 0.5 + 0.5); c = mix(c, mix(k.rgb, k.rgb * c * 1.35, 0.45), k.a * 0.95); }
+    }
     gl_FragColor = vec4(c * shade, 1.0);
     #include <colorspace_fragment>
   }`
+const SEAL_TEX = new THREE.TextureLoader().load('models/guide/stamp_recorded.webp'); SEAL_TEX.colorSpace = THREE.SRGBColorSpace; SEAL_TEX.anisotropy = 8
 function pageMat(map, flip = 0) {
   return new THREE.ShaderMaterial({
     vertexShader: PAGE_VS, fragmentShader: PAGE_FS,
-    uniforms: { map: { value: map }, plate: { value: null }, hasPlate: { value: 0 }, rect: { value: new THREE.Vector4(PLATE.x, PLATE.y, PLATE.w, PLATE.h) }, fade: { value: 0.05 }, shade: { value: 1 }, flip: { value: flip } },
+    uniforms: { map: { value: map }, plate: { value: null }, hasPlate: { value: 0 }, rect: { value: new THREE.Vector4(PLATE.x, PLATE.y, PLATE.w, PLATE.h) }, fade: { value: 0.05 }, shade: { value: 1 }, flip: { value: flip }, seal: { value: SEAL_TEX }, sealR: { value: new THREE.Vector4() } },
   })
 }
 
@@ -188,6 +195,12 @@ function stamp(ctx, text, x, y, color) {
   ctx.restore()
 }
 
+// 2026-12-17 使用者「圖鑑先全部解鎖，拍到才蓋上 record 章」「讓它真的是蓋章」：ChatGPT 畫的鳥圖章（原圖、轉檔在 tools/guide-cover），紅印泥、透明底
+function sealRect(no, v) {   // 手蓋的：每一頁歪的角度、位置差一點點（同一頁固定）
+  const a = Math.sin(no * 12.9898) * 43758.5453, k = a - Math.floor(a), r = 128
+  return v.set((CW - 182 - k * 14) / CW, PLATE.y + (92 + (k - 0.5) * 14) / CH, r / CW, 0.28 - k * 0.4)
+}
+
 function birdLeft(b, i, rec, unread) {
   return canvasTex((ctx) => {
     paper(ctx, 'L')
@@ -195,12 +208,11 @@ function birdLeft(b, i, rec, unread) {
     let y = 120
     ctx.fillStyle = MUTED; ctx.font = `26px ${SERIF}`; ctx.fillText(`No. ${noStr(ENTRIES[i])}`, X, y)
     if (unread) newTag(ctx, X + ctx.measureText(`No. ${noStr(ENTRIES[i])}`).width + 16, y, 24)
-    if (rec && !CATALOG) stamp(ctx, tr('已記錄'), CW - 190, 118, '#a8442f')
     y += 84
-    ctx.fillStyle = INK; ctx.font = `bold 72px ${SERIF}`; ctx.fillText(rec ? b.name : '？？？', X, y, W)   // 沒拍到：名字跟目錄一樣先藏起來，只給在哪裡
-    if (b.nick && rec && ctx.measureText(b.name).width < W * 0.6) { const w = ctx.measureText(b.name).width; ctx.font = `34px ${SERIF}`; ctx.fillStyle = MUTED; ctx.fillText(`（${b.nick}）`, X + w + 8, y - 6) }
+    ctx.fillStyle = INK; ctx.font = `bold 72px ${SERIF}`; ctx.fillText(b.name, X, y, W)   // 2026-12-17 全部解鎖：沒拍到也看得到名字、介紹、插圖，拍到才蓋章（右頁）
+    if (b.nick && ctx.measureText(b.name).width < W * 0.6) { const w = ctx.measureText(b.name).width; ctx.font = `34px ${SERIF}`; ctx.fillStyle = MUTED; ctx.fillText(`（${b.nick}）`, X + w + 8, y - 6) }
     y += 50
-    ctx.font = `italic 32px Georgia, ${SERIF}`; ctx.fillStyle = MUTED; ctx.fillText(rec ? b.sci : '— — —', X, y)
+    ctx.font = `italic 32px Georgia, ${SERIF}`; ctx.fillStyle = MUTED; ctx.fillText(b.sci, X, y)
     y += 34
     ctx.strokeStyle = 'rgba(80,60,30,0.35)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(X, y); ctx.lineTo(X + W, y); ctx.stroke()
     y += 52
@@ -215,16 +227,10 @@ function birdLeft(b, i, rec, unread) {
     const rg = rangeOf(ENTRIES[i].no)
     row(tr('棲地'), b.where)
     row(tr('出沒時間'), tr(activityLabel(b.id)))   // 沒拍到也給：晚上才出來的鳥要讓玩家知道晚上來找
-    row(tr('稀有度'), rec ? tr(RARITY[b.id] ?? '普通') : '？')
+    row(tr('稀有度'), tr(RARITY[b.id] ?? '普通'))
     if (rg) row(tr('世界分布'), rg.text)
     else if (ENTRIES[i].region) row(tr('分布'), `${ENTRIES[i].region}：${ENTRIES[i].range}`)
     y = Math.max(y, mm.y1 + 40) + 18
-    if (!rec) {
-      ctx.font = `30px ${SANS}`; ctx.fillStyle = INK
-      for (const l of wrap(ctx, tr('還沒拍到這種鳥。到「{where}」附近找找看，拍到之後這一頁會補上介紹。', { where: b.where }), W)) { ctx.fillText(l, X, y); y += 52 }
-      pageNo(ctx, birdPageNo(i), 'L')
-      return
-    }
     // 介紹＋小知識：放不下就把字縮小一點，再放不下就少放幾條小知識
     const bottom = CH - 150
     let size = 30, facts = b.facts.length, lay
@@ -256,13 +262,13 @@ function birdRight(b, i, rec, info) {
     // 插圖底：淡淡一片水彩（綠灰），框兩條細線
     const px = PLATE.x * CW, py = (1 - PLATE.y - PLATE.h) * CH, pw = PLATE.w * CW, ph = PLATE.h * CH
     const g = ctx.createRadialGradient(px + pw / 2, py + ph * 0.6, 20, px + pw / 2, py + ph * 0.55, pw * 0.7)
-    g.addColorStop(0, rec ? 'rgba(180,196,160,0.42)' : 'rgba(170,160,140,0.35)'); g.addColorStop(1, 'rgba(180,196,160,0)')
+    g.addColorStop(0, 'rgba(180,196,160,0.42)'); g.addColorStop(1, 'rgba(180,196,160,0)')
     ctx.fillStyle = g; ctx.fillRect(px, py, pw, ph)
     ctx.strokeStyle = 'rgba(80,60,30,0.45)'; ctx.lineWidth = 2; ctx.strokeRect(px - 14, py - 14, pw + 28, ph + 28)
     ctx.lineWidth = 1; ctx.strokeRect(px - 22, py - 22, pw + 44, ph + 44)
     let y = py + ph + 84
     ctx.textAlign = 'center'
-    ctx.fillStyle = INK; ctx.font = `38px ${SERIF}`; ctx.fillText(`${tr('圖 {n}', { n: ENTRIES[i].no })}　${rec ? b.name : '？？？'}`, CW / 2, y, CW - 120)
+    ctx.fillStyle = INK; ctx.font = `38px ${SERIF}`; ctx.fillText(`${tr('圖 {n}', { n: ENTRIES[i].no })}　${b.name}`, CW / 2, y, CW - 120)
     y += 46; ctx.fillStyle = MUTED; ctx.font = `24px ${SANS}`
     if (CATALOG) { ctx.font = `italic 26px Georgia, ${SERIF}`; ctx.fillText(b.sci, CW / 2, y) }
     else ctx.fillText(rec ? tr('拍過 {n} 張・最高 {best} 分', { n: info.n, best: info.best }) : tr('尚未記錄'), CW / 2, y)
@@ -614,10 +620,10 @@ function tocPage(p, recs, unread) {
     const step = tocStep()
     for (let i = a; i < b; i++) {
       const y = TOC_Y0 + (i - a) * step, rec = recs[i]
-      const e = ENTRIES[i], show = rec || !e.park || CATALOG
+      const e = ENTRIES[i]
       ctx.font = `22px ${SERIF}`; ctx.fillStyle = MUTED; ctx.fillText(noStr(e), TOC_X0, y)
-      const name = !show ? tr('尚未發現') : e.park ? e.park.name : LANG === "zh" || !e.en ? e.zh : e.en, maxW = CHK - 40 - NX - 60
-      ctx.font = show ? `28px ${SANS}` : `italic 25px ${SANS}`; ctx.fillStyle = rec || (e.park && CATALOG) ? INK : show ? 'rgba(45,42,36,0.62)' : 'rgba(45,42,36,0.36)'
+      const name = e.park ? e.park.name : LANG === "zh" || !e.en ? e.zh : e.en, maxW = CHK - 40 - NX - 60
+      ctx.font = `28px ${SANS}`; ctx.fillStyle = e.park ? INK : 'rgba(45,42,36,0.62)'
       ctx.fillText(name, NX, y, maxW)
       let w = Math.min(maxW, ctx.measureText(name).width)
       if (unread[i]) w += 10 + newTag(ctx, NX + w + 10, y, 22)
@@ -977,7 +983,6 @@ export function createGuide({ renderer, getRecords, onClose, onRead = () => {}, 
     infos = ENTRIES.map((e) => (e.park && (r[e.park.id] ?? (CATALOG ? { n: 0, best: 0 } : null))) || null); recs = infos.map(Boolean); unread = infos.map((o) => !!o?.unread)
     for (const m of mats.values()) m.uniforms.map.value.dispose()
     mats.clear()
-    for (const [id, d] of dioramas) d.setSilhouette(!r[id])
   }
   function texFor(side, s) {
     if (s === 0) return side === 'L' ? titlePage() : prefacePage(recs.filter(Boolean).length, unread.filter(Boolean).length)
@@ -991,6 +996,7 @@ export function createGuide({ renderer, getRecords, onClose, onRead = () => {}, 
     const k = kind + s
     if (!mats.has(k)) {
       const m = kind === 'B' ? pageMat(mat('L', s).uniforms.map.value, 1) : pageMat(texFor(kind, s))
+      if (kind === 'R' && !CATALOG && s >= FRONT && recs[s - FRONT]) sealRect(+ENTRIES[s - FRONT].no, m.uniforms.sealR.value)   // 拍到過：蓋章
       mats.set(k, m)
     }
     const m = mats.get(k)
@@ -1038,7 +1044,6 @@ export function createGuide({ renderer, getRecords, onClose, onRead = () => {}, 
         return BLANK_D
       }
       dioramas.set(b.id, d)
-      d.setSilhouette(!recs[s - FRONT])
       d.update(0, 0.016)
       // 先在背景編好著色器（鳥的材質在這個小場景裡的燈光組合不一樣），好了才開始畫
       renderer.compileAsync(d.scene, d.cam).then(() => { d.ready = true })
@@ -1221,7 +1226,7 @@ export function createGuide({ renderer, getRecords, onClose, onRead = () => {}, 
     const vw = innerWidth, vh = innerHeight, w = Math.min(760, vw - 24), h = Math.round(w / MAPG.AR)
     if (mapShown !== i) {
       mapShown = i
-      const nm = e.park ? (recs[i] || CATALOG ? e.park.name : '？？？') : (LANG === 'zh' || !e.en ? e.zh : e.en)
+      const nm = e.park ? e.park.name : (LANG === 'zh' || !e.en ? e.zh : e.en)
       mapPop.innerHTML = ''
       const t = document.createElement('div'); t.style.cssText = `font:600 18px ${SERIF};margin-bottom:2px`; t.textContent = `${tr('世界分布')}　${nm}`
       const d = document.createElement('div'); d.style.cssText = `font:15px ${SANS};color:#5d5546;margin-bottom:8px`; d.textContent = rg.text
