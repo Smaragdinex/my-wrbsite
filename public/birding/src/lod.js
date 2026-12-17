@@ -6,6 +6,7 @@
 // 2. 草葉：切成一塊一塊（每塊自己的範圍，視野外整塊不畫），塊裡的草先打亂順序，越遠 instanceCount 越少＝越稀。
 // 距離都照鏡頭變焦換算：長焦望遠看遠處時，遠處的植物在畫面上很大，不能變稀。
 import * as THREE from 'three'
+import { XG_ON, xgGone } from './layout.js'
 import { dayLight } from './structures.js'
 import { savK } from './layout.js'
 import { occ, occHidden } from './occlude.js'
@@ -45,9 +46,17 @@ function weldExact(m) {
 // meshes：共用同一份擺放清單的 InstancedMesh（一種植物的各個材質）；h：這種植物大概多高（公尺）
 // lows：（可選）跟 meshes 一一對應的低面數版本（plants.js 的 lowGeo），沒有的放 null；遠處的株改畫低面數版本
 // far2：[[第三級的 mesh（每個 meshes 一個，可 null）], 距離]——再遠一級更省的版本（2026-11-17 紅杉屏障的枝葉團）
+// 2026-12-17 仙谷：被新岩石蓋住的、擋在新步道上的舊東西拿掉（同一組的每個網格一起壓實，還沒送進顯示卡，所以不佔記憶體）
+function xgPrune(all) { const m0 = all[0], n = m0.count, A = m0.instanceMatrix.array, g = m0.geometry; if (!g.boundingBox) g.computeBoundingBox(); const bb = g.boundingBox, keep = []
+  for (let i = 0; i < n; i++) { const o = i * 16, sy = Math.hypot(A[o + 4], A[o + 5], A[o + 6]), sx = Math.hypot(A[o], A[o + 1], A[o + 2]), tall = (bb.max.y - bb.min.y) * sy, r = (bb.max.x - bb.min.x) * sx / 2; if (!xgGone(A[o + 12], A[o + 13], A[o + 14], tall > 4 ? 0.6 + r * 0.45 : Math.max(0, r * 0.7 - 0.5))) keep.push(i) }
+  if (keep.length === n) return; globalThis.__xgCut = (globalThis.__xgCut ?? 0) + n - keep.length
+  for (const m of new Set(all)) { if (!m?.isInstancedMesh) continue; const at = [m.instanceMatrix, m.instanceColor, ...Object.values(m.geometry.attributes).filter((a) => a.isInstancedBufferAttribute)]
+    for (const a of at) { if (!a || a.count < n) continue; const k = a.itemSize; keep.forEach((s, d) => { if (s !== d) for (let c = 0; c < k; c++) a.array[d * k + c] = a.array[s * k + c] }) } if (m.count) m.count = keep.length; m.boundingSphere = null }
+}
 export function lodRegister(meshes, h, lows = [], { solid = false, auto = false, dL: dLo = null, far2 = null } = {}) {
   const keep = meshes.map((m, i) => m?.isInstancedMesh && m.count > 0 ? i : -1).filter((i) => i >= 0)
   meshes = keep.map((i) => meshes[i]); lows = keep.map((i) => lows[i] ?? null)
+  if (XG_ON && meshes.length && !meshes[0].userData.xg) { xgPrune([...meshes, ...lows, ...(far2?.[0] || [])]); if (!meshes[0].count) return }
   // 2026-11-14 FPS：自己建的 InstancedMesh（石頭一顆 2.6 萬面、岩廊牆、樹）以前沒有低面數版本，多遠都畫原本的 → 這裡自動用 meshoptimizer 減面補一份（plants.js lowGeo）
   for (const m of meshes) weldExact(m)
   lows = lows.map((lo, i) => lo ?? autoLow(meshes[i]))

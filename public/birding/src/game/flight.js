@@ -9,7 +9,7 @@ import { savNest } from '../savanna.js'
 // 2026-11-11 使用者：躲在觀察屋裡，鳥不會飛走（Threads 回饋：宣傳文寫了「躲在賞鳥屋裡鳥不會跑」，以前觀察屋只是一棟房子）。
 // 觀察屋 6×3.2 m、正面朝 look；玩家在屋裡（各邊多 0.4 m，含門口）＝鳥看不到人，不會警戒
 const inHide = (P) => HIDES.some((h) => { const a = Math.atan2(h.look[0] - h.x, h.look[1] - h.z), dx = P.x - h.x, dz = P.z - h.z, lz = dx * Math.sin(a) + dz * Math.cos(a), lx = dx * Math.cos(a) - dz * Math.sin(a); return Math.abs(lx) < h.w / 2 + 0.4 && Math.abs(lz) < h.d / 2 + 0.4 })
-import { terrainHeight as gardenH, domeRho, domeY, mtnBase, MTN, inAlpine, alpineHeight, ALP_RIVER, colliders, EAST, alpineTrailDist, YOSE } from '../layout.js'
+import { xgSolid, terrainHeight as gardenH, domeRho, domeY, mtnBase, MTN, inAlpine, alpineHeight, ALP_RIVER, colliders, EAST, alpineTrailDist, YOSE } from '../layout.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { grassPush } from '../flora.js'
 // 地面高度：山區查山區的地形（不然鳥會飛進山坡裡）
@@ -78,7 +78,7 @@ export const ESCAPE = {
   grebe: { r: 9, swim: 4, fly: { speed: 11, hz: 9, style: 'flap', k: 1.25 } },
   // 2026-11-13 Pass 1D：遊隼巡航快、拍幾下就滑；黑雨燕又快又急（離步道 4～5 m 高，靠很近才飛）；烏林鴞慢、低、安靜
   peregrine: { r: 5,   /* 2026-11-15 使用者「81 完全沒看到」：驚飛 16 m，岩架離步道才 6～10 m → 走到上層岩廊就飛走、29 m 外才回來，永遠看不到。高高的岩架上、人在底下走，5 m 才飛 */ fly: { speed: 15, hz: 4.5, style: 'glide', k: 1.05 } },
-  blackswift: { r: 2.5, sortie: [45, 100], colony: { loop: [[203.5, 34.5, 95], [199, 32, 90.5], [193, 31.5, 86], [186.5, 33, 79], [189, 35, 70.5], [199, 36, 66.5], [209, 34.5, 70], [212, 32, 78], [208, 31.5, 85.5]] }, fly: { speed: 14, hz: 8, style: 'glide', k: 0.48 } },   // 2026-11-15 使用者「黑雨燕會一直穿梭在瀑布飛嗎」→ 真的雨燕白天在空中覓食、穿過水簾回巢：沒人打擾也每 45～100 秒自己出去一趟（sortie）
+  blackswift: { r: 2.5, sortie: [45, 100], colony: { loop: [[203.5, 34.5, 92.0], [199, 32, 90.5], [193, 31.5, 86], [186.5, 33, 79], [189, 35, 70.5], [199, 36, 66.5], [209, 34.5, 70], [212, 32, 78], [208, 31.5, 85.5]] }, fly: { speed: 14, hz: 8, style: 'glide', k: 0.48 } },   // 2026-11-15 使用者「黑雨燕會一直穿梭在瀑布飛嗎」→ 真的雨燕白天在空中覓食、穿過水簾回巢：沒人打擾也每 45～100 秒自己出去一趟（sortie）
   greatgreyowl: { r: 10, hunt: 'perch', flyLegs: { y: [-1, -0.13], z: [-0.05, 0.22] }, hipZ: 0.09, fly: { speed: 6, hz: 2.8, style: 'glide', k: 1.45 } },
   wbwood: { r: 8, fly: { speed: 8, hz: 9, style: 'bound', k: 0.42 } },
   nutcracker: { r: 10, fly: { speed: 9, hz: 5, style: 'glide', k: 0.55 } },
@@ -271,6 +271,7 @@ export function createFlight(world, player) {
       if (domeRho(p.x, p.z) > 0.9 || p.y > domeY(p.x, p.z) - 3) return true
       if (p.y < terrainHeight(p.x, p.z) + 0.3 && i > 3 && i < 21) return true
     }
+    for (let i = 4; i <= 60; i++) { const p = curve.getPoint(i / 60); if (xgSolid(p.x, p.y, p.z)) return true }   // 2026-12-17 仙谷的新岩石
     return false
   }
   // short：地上的鳥被逼到很近才起飛，只飛一小段（10～18 公尺）到旁邊的樹上（離地 4～8 公尺）躲著

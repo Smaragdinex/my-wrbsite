@@ -5,6 +5,7 @@
 // 之後原件動了、被切換顯示、或它上面的群組被切換 → 那一組自動拆回原狀。
 // 會動的不合：第一次看到先記位置，隔 3 秒以上再看一次沒動才合。標了 userData.noMerge 的整棵樹（相機行）不碰。
 import * as THREE from 'three'
+import { expand } from './compact.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
 const CELL = 32
@@ -31,7 +32,7 @@ function matSig(m) {
   _msig.set(m, k); return k
 }
 const _fnId = new WeakMap(); let _fnN = 0
-const attrSig = (g) => Object.keys(g.attributes).sort().map((k) => k + g.attributes[k].itemSize).join(',') + (g.index ? '|i' : '|n')
+const attrSig = (g) => Object.keys(g.attributes).sort().map((k) => k + (k === 'normal' ? 3 : g.attributes[k].itemSize)).join(',') + (g.index ? '|i' : '|n')
 
 function eligible(o, root) {
   if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || done.has(o)) return false
@@ -93,7 +94,7 @@ export function staticBatch(scene, now = performance.now()) {
       if (G.length < 2) { why('single'); continue }
       let geo
       try {
-        geo = mergeGeometries(G.map((o) => { const q = o.geometry.clone(); q.clearGroups(); q.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld)); return q }), false)
+        geo = mergeGeometries(G.map((o) => { const q = expand(o.geometry.clone()); q.clearGroups(); q.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld)); return q }), false)
       } catch { geo = null }
       if (!geo) continue
       const o0 = G[0], mm = new THREE.Mesh(geo, o0.material)

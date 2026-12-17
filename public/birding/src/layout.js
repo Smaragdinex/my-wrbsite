@@ -1958,7 +1958,7 @@ export function boardwalkAt(x, z) {
 /* ---------- 碰撞 ---------- */
 export const colliders = []   // { x, z, r, top }
 // bottom：碰撞只在這個高度以上才算（2026-11-10 瀑布頂上的鐵箱子連帶擋住了正下方 12 m 的石階）
-export function addCollider(x, z, r, top = 99, bottom = -99) { colliders.push({ x, z, r, top, bottom }) }
+export function addCollider(x, z, r, top = 99, bottom = -99, o = null) { colliders.push(o ? { x, z, r, top, bottom, ...o } : { x, z, r, top, bottom }) }
 // 2026-11-13 使用者（濕地木道照片）：「這位置可以跳下、木欄杆沒有碰撞」——以前只有柱子有碰撞（半徑 0.08、每 1.4 m 一根），柱子之間 0.5 m 的空隙人直接走出去。
 // 扶手一段一段登記成線段（walkway.js railRun），人的中心離線段不到 PLAYER_R 就擋；只擋在扶手那個高度範圍（y＝那段木道面）
 export const railSegs = []
@@ -1982,7 +1982,47 @@ function railHit(x, z, feet) {
 }
 
 export const PLAYER_R = 0.38
+// 2026-12-17 仙谷（src/xiangu.js）：瀑布山的走路改查「可走面」表（從模型烘出來，一格 0.25 m、可以上下好幾層）。
+// 表管得到的格子（附近 0.75 m 有山的模型）只看表：有一層接得上就能走、沒有就擋；管不到的格子照舊用地形
+let XGW = null
+// 2026-12-17 仙谷：舊的樹、石頭、草叢，被新岩石蓋住的、站在步道上的拿掉（規則照 UE；資料 models/xiangu/place.json 的 cover／path）
+let XGC = null, xgOff = false
+export const xgPause = (v) => { xgOff = v }   // 蓋仙谷自己的樹和草時先關掉
+export function setXgCover({ cover, path }) { if (!cover) return; const b = atob(cover[5]), k = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) k[i] = b.charCodeAt(i)
+  const cell = new Map(); for (let i = 0; i < path.length; i += 3) { const q = (path[i] >> 2) + ',' + (path[i + 2] >> 2); (cell.get(q) ?? cell.set(q, []).get(q)).push(i) }
+  XGC = { x0: cover[0], z0: cover[1], n: cover[2], m: cover[3], s: cover[4], k, path, cell } }
+// x, y, z＝腳底；r＝水平半徑（樹用樹幹附近的半徑）
+export function xgGone(x, y, z, r = 0.3) { if (!XGC || xgOff) return false; const i = Math.floor(x) - XGC.x0, j = Math.floor(z) - XGC.z0; if (i < 0 || j < 0 || i >= XGC.n || j >= XGC.m) return false
+  if (y > -2 && y < XGC.k[j * XGC.n + i] * XGC.s - 0.3) return true
+  const a = Math.floor(x / 4), b = Math.floor(z / 4), R = 1.1 + Math.min(2.6, r); for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) { const L = XGC.cell.get((a + u) + ',' + (b + v)); if (L) for (const q of L) if (Math.hypot(XGC.path[q] - x, XGC.path[q + 2] - z) < R && y > XGC.path[q + 1] - 4 && y < XGC.path[q + 1] + 2.4) return true }
+  return false }
+let XGS = null
+export function setXgSolid(buf) { const h = new Int32Array(buf, 0, 3); XGS = { X: h[0], Z: h[1], Y: h[2], b: new Uint8Array(buf, 12) } }
+// 這個點在岩石表面附近（1 m 格）：鳥的飛行路線避開
+export function xgSolid(x, y, z) { if (!XGS) return false; const i = Math.floor(x - 88), j = Math.floor(z - 62), k = Math.floor(y); if (i < 0 || j < 0 || k < 0 || i >= XGS.X || j >= XGS.Z || k >= XGS.Y) return false; const q = (j * XGS.X + i) * XGS.Y + k; return (XGS.b[q >> 3] >> (q & 7) & 1) === 1 }
+export const XG_ON = typeof location === 'undefined' || !/[?&]xg=0/.test(location.search)
+export const setXgWalk = (w) => { XGW = w }
+const xgCell = (x, z) => { const i = Math.floor((x - XGW.X0) / XGW.C), j = Math.floor((z - XGW.Z0) / XGW.C); return i < 0 || j < 0 || i >= XGW.NX || j >= XGW.NZ ? -1 : j * XGW.NX + i }
+// 2026-12-17 玩家在仙谷裡（0～1，慢慢變）：紅杉林的霧、光束、暗綠的林下光不算進來（天坑、溶洞裡本來一片白）
+export const xgK = { value: 0, tick(x, z, dt) { const w = XGW && x > 155 && x < 262 && z > 94 && z < 258 ? 1 : 0; xgK.value += (w - xgK.value) * Math.min(1, dt * 1.5) } }
+export const xgDomain = (x, z) => { if (!XGW) return false; const k = xgCell(x, z); return k >= 0 && XGW.n[k] !== 255 }
+const xgPick = (k, feet, up) => { let b = null; for (let a = XGW.at[k]; a < XGW.at[k + 1]; a++) { const h = XGW.H[a] / 200; if (h <= feet + up && (b == null || h > b)) b = h } return b }
+// 腳下那一層的高度：四格內插（差太多的那格不算），走起來是順的斜面；沒有就 null
+export function xgLayer(x, z, feet, up = 0.5) {
+  const k = xgCell(x, z); if (k < 0 || XGW.n[k] === 255 || !XGW.n[k]) return null
+  const h0 = xgPick(k, feet, up); if (h0 == null) return null
+  const u = (x - XGW.X0) / XGW.C - 0.5, v = (z - XGW.Z0) / XGW.C - 0.5, i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j
+  let s = 0, w = 0
+  for (let b = 0; b < 2; b++) for (let a = 0; a < 2; a++) {
+    const I = i + a, J = j + b; if (I < 0 || J < 0 || I >= XGW.NX || J >= XGW.NZ) continue
+    const q = J * XGW.NX + I, ww = (a ? fu : 1 - fu) * (b ? fv : 1 - fv); if (XGW.n[q] === 255) continue
+    let best = null; for (let e = XGW.at[q]; e < XGW.at[q + 1]; e++) { const h = XGW.H[e] / 200; if (Math.abs(h - h0) < 0.46 && (best == null || Math.abs(h - h0) < Math.abs(best - h0))) best = h }
+    if (best != null) { s += best * ww; w += ww }
+  }
+  return w > 1e-3 ? s / w : h0
+}
 export function supportAt(x, z, feet) {
+  if (XGW && xgDomain(x, z)) { const h = xgLayer(x, z, feet); if (h != null) return { y: h, owner: 0, xg: true } }
   if (inAlpine(x, z)) {
     let y = alpineHeight(x, z), owner = 0
     const by = bridgeAt(x, z)
@@ -1995,11 +2035,11 @@ export function supportAt(x, z, feet) {
     if (wy != null && wy <= feet + 0.5 && wy > y - 1) { y = wy; owner = 3 }
     const wb = wetBoardAt(x, z)    // 沼澤觀察屋旁的矮木道
     if (wb != null && wb <= feet + 0.5 && wb > y) { y = wb; owner = 3 }
-    const sy = YOSE.stairAt(x, z, feet)   // 瀑布步道（多層重疊：挑腳下那一層）
+    const sy = XGW ? null : YOSE.stairAt(x, z, feet)   // 瀑布步道（多層重疊：挑腳下那一層）
     if (sy != null && sy <= feet + 0.5 && sy > y) { y = sy; owner = 5 }
-    const swk = YOSE.summitWalk?.(x, z)   // 山頂湖外圈（yosemite-top.js）
+    const swk = XGW ? null : YOSE.summitWalk?.(x, z)   // 山頂湖外圈（yosemite-top.js）
     if (swk != null && swk <= feet + 0.5 && swk > y) { y = swk; owner = 5 }
-    const ty = YOSE.topAt(x, z)     // 岩壁頂上
+    const ty = XGW ? null : YOSE.topAt(x, z)     // 岩壁頂上
     if (ty != null && ty <= feet + 0.5 && ty > y) { y = ty; owner = 5 }
     const rb = riverBridgeAt(x, z)  // 河上的石橋
     if (rb != null && rb <= feet + 0.5 && rb > y - 3) { y = rb; owner = 3 }
@@ -2058,6 +2098,11 @@ export let coastDoors = { a: 1, b: 1 }   // coast.js 每格更新   // alpine.js
 // 原地也算擋住，player.js 就放行「卡住的人自己走出來」——結果空中完全不擋牆，從小木屋的窗戶、牆都跳得出去）
 export function blocked(x, z, feet, ref = feet) {
   if (storeWallHit(x, z) || storeBoxHit(x, z, feet)) return true   // 相機行四周的牆、店裡的家具
+  if (XGW && xgDomain(x, z)) {
+    const h = xgLayer(x, z, feet, 0.46); if (h == null || h < ref - 0.9) return true
+    for (const c of colliders) { if (!c.xg || feet > c.top || feet < c.bottom) continue; const dx = x - c.x, dz = z - c.z, rr = c.r + PLAYER_R; if (dx * dx + dz * dz < rr * rr) return true }
+    return false
+  }
   if (demoClosed(x, z)) return true   // 2026-12-14 Demo：關閉區走不進去（邊界有告示牌，world.js demoSigns）
   if (inAlpine(x, z, 0.45)) {
     // 2026-12-01 使用者「地圖擴大有些地方要可以過，不要空氣牆」：西邊（x < -30）不再用舊的園區邊界（domeRho），

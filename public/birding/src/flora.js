@@ -118,7 +118,7 @@ export function bladeMesh(A, B, { width = [0.014, 0.016], sun = _sunDefault, law
   g.setAttribute('gA', new THREE.InstancedBufferAttribute(new Float32Array(A), 4))
   g.setAttribute('gB', new THREE.InstancedBufferAttribute(new Float32Array(B), 4))
   g.instanceCount = A.length / 4
-  if (LOWMEM) for (const k of ['gA', 'gB']) g.attributes[k].onUpload(function () { this.array = null })   // 送進顯示卡後網頁這邊的那一份就丟掉（之後只改 instanceCount，不會再讀）
+  if (LOWMEM) for (const k of ['gA', 'gB']) g.attributes[k].onUpload(function () { this.array = null; this.getX = this.getY = this.getZ = () => 1e9 /* 2026-12-17 麻雀沙浴（birds.js dustInit）會來讀草的位置 → 以前 iPad 在這裡出錯、那隻麻雀不出現 */ })   // 送進顯示卡後網頁這邊的那一份就丟掉（之後只改 instanceCount，不會再讀）
   g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, 0), 100)
   const mat = new THREE.MeshStandardMaterial({ roughness: 0.85, side: THREE.DoubleSide })
   mat.onBeforeCompile = (sh) => {

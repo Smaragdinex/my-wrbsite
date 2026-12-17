@@ -5,7 +5,8 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { ALP_SPURS, alpineHeight, alpineTrailDist, alpineStreamDist, domeRho, domeY, addCollider, addRailSeg, YOSE, CAMP, EAST } from './layout.js'
+import { ALP_SPURS, alpineHeight, alpineTrailDist, alpineStreamDist, domeRho, domeY, addCollider, addRailSeg, YOSE, CAMP, EAST, XG_ON } from './layout.js'
+import { TW_ROCK } from './xiangu-rock.js'
 import { mulberry32, fbm2 } from './noise.js'
 import { coniferGeo, needleMaterial } from './alpine.js'
 import { lodGrassCells } from './lod.js'
@@ -95,7 +96,8 @@ export function zionTex() {
   _zionTex.colorSpace = THREE.SRGBColorSpace; _zionTex.wrapS = _zionTex.wrapT = THREE.RepeatWrapping; _zionTex.anisotropy = 8
   return _zionTex
 }
-export const GLSL_ZION = `
+// 2026-12-17 仙谷：旁邊的陡坡也換成同一種台灣砂岩夾頁岩（UE 也是整套換掉），不然新山灰、舊坡橘紅
+export const GLSL_ZION = XG_ON ? TW_ROCK + '\nvec3 zionRock(sampler2D t, vec3 p, vec3 n, float dist) { return tw_rock(t, p, n, dist).rgb; }' : `
   float zH1(float x) { return fract(sin(x * 78.233) * 43758.5453); }
   float zN1(float x) { float i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(zH1(i), zH1(i + 1.0), f); }
   float zN2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); float k = dot(i, vec2(1.0, 57.0));
@@ -521,13 +523,13 @@ export function buildYosemite(scene, { lib } = {}) {
   }
   if (GRANITE) cliffM.defines = { GRANITE: 1 }
   cliffM.customProgramCacheKey = () => 'cliffTriplanarRock3' + (GRANITE ? 'G' : '') + (CLIFF_UNI ? 'u' : '') + (ZION ? 'z' : '')
-  const cliff = new THREE.Mesh(cg, cliffM); cliff.castShadow = true; cliff.receiveShadow = true; g.add(cliff)
-  cliff.name = 'cliffFace'; g.userData.cliffFace = cliff   // world.js 用射線在岩面上擺鳥（Pass 1D）
+  const cliff = XG_ON ? null : new THREE.Mesh(cg, cliffM); if (cliff) { cliff.castShadow = true; cliff.receiveShadow = true; g.add(cliff) }   // 2026-12-17 仙谷：新的岩壁在 xiangu.js
+  if (cliff) { cliff.name = 'cliffFace'; g.userData.cliffFace = cliff }   // world.js 用射線在岩面上擺鳥（Pass 1D）
   // 2026-11-14 使用者（圈東頭陡山脊，三輪）：「要像岩石山、Zion 那種」「這裡應該是天然的岩石，你這樣是人工的」——
   // 一格格擺的岩塊像砌牆、掃描岩片埋進坡裡只剩碎片 → 山脊朝峽谷那面（往 -x）蓋一張連續的岩面網格，跟主岩壁同一個材質：
   // 每個 (z, y) 先找地形在那個高度的 x（坡面），再往外推：岩層（厚 0.6～2 m，每層凸出量不同）＋沿 z 的節理把每層切成 2～6 m 的岩塊（邊緣圓）
   // ＋大尺度的鼓起／凹進（像 Zion 的岩壁）＋細的起伏；邊緣、太緩的地方、步道旁邊都收回坡裡（埋 0.8 m）
-  {
+  if (!XG_ON) {
     const Z0 = 76, Z1 = 118, Y0r = 22, Y1r = 84, STP = 0.4, NZ = Math.round((Z1 - Z0) / STP), NY = Math.round((Y1r - Y0r) / STP)
     const hs = (a, b = 0) => { const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return v - Math.floor(v) }
     const faceX = (z, y) => { let px = 240, ph = alpineHeight(px, z); for (let x = 240.5; x <= 268; x += 0.5) { const h = alpineHeight(x, z); if (ph < y && h >= y) { let a = px, b = x; for (let k = 0; k < 12; k++) { const m = (a + b) / 2; if (alpineHeight(m, z) < y) a = m; else b = m } const xf = (a + b) / 2, sl = (alpineHeight(xf + 0.4, z) - alpineHeight(xf - 0.4, z)) / 0.8; return { x: xf, sl } } px = x; ph = h } return null }
@@ -560,7 +562,7 @@ export function buildYosemite(scene, { lib } = {}) {
   }
   // 岩壁封起來（ChatGPT：要是有厚度的封閉岩體）：兩端各一片側面（從岩壁斷面一路接到後下角）、後面一道牆往下埋進地裡——
   // 以前從岩壁尾端下面往上看，頂面是一片懸空的薄板
-  {
+  if (!XG_ON) {
     const P = cg.attributes.position, sp = [], si = []
     const add = (x, y, z) => { sp.push(x, y, z); return sp.length / 3 - 1 }
     for (const ci of [0, NX]) {
@@ -580,9 +582,9 @@ export function buildYosemite(scene, { lib } = {}) {
     sg.setIndex(si); sg.computeVertexNormals()
     const sm = new THREE.Mesh(sg, cliffM); sm.castShadow = true; sm.receiveShadow = true; g.add(sm); sm.name = 'cliffSide'; g.userData.cliffSide = sm   // 2026-12-08 外圍貼砂岩塊要打射線（batch 合併後名字找不到，先存起來）
   }
-  for (const c of cols) if (!(c.x > 205 && c.x < 248.5) && YOSE.caveA(c.x) < 0.08 && Math.abs(c.x * 2 - Math.round(c.x * 2)) < 1e-6 && Math.round(c.x * 2) % 3 === 0) addCollider(c.x, c.zb + 0.9, 1.3, c.g0 + c.Ht)
+  if (!XG_ON) for (const c of cols) if (!(c.x > 205 && c.x < 248.5) && YOSE.caveA(c.x) < 0.08 && Math.abs(c.x * 2 - Math.round(c.x * 2)) < 1e-6 && Math.round(c.x * 2) % 3 === 0) addCollider(c.x, c.zb + 0.9, 1.3, c.g0 + c.Ht)
   // 岩窟：碰撞放在後壁（往裡 caveD 的地方）
-  for (let x = YOSE.cave.x0; x <= YOSE.cave.x1; x += 0.6) { const A = YOSE.caveA(x); if (A < 0.08) continue; { const cz = YOSE.base(x) + Math.max(0.9, YOSE.caveD(x) - 0.35); if (TR.pts.some(([px, pz], i) => i < 40 && Math.hypot(px - x, pz - cz) < 1.5)) continue }   /* 凹槽東口步道往外轉的地方：牆的碰撞會擋到路 */ addCollider(x, YOSE.base(x) + Math.max(0.9, YOSE.caveD(x) - 0.35), 0.5, YOSE.g0(x) + YOSE.caveH(x)) }   /* 2026-11-13 凹槽變湖、步道貼著後壁的岩架走：碰撞貼近牆面一點、半徑小一點，不擋路 */   // 石階平台兩端外面也不放（半徑 1.3 會伸進轉彎的平台）
+  if (!XG_ON) for (let x = YOSE.cave.x0; x <= YOSE.cave.x1; x += 0.6) { const A = YOSE.caveA(x); if (A < 0.08) continue; { const cz = YOSE.base(x) + Math.max(0.9, YOSE.caveD(x) - 0.35); if (TR.pts.some(([px, pz], i) => i < 40 && Math.hypot(px - x, pz - cz) < 1.5)) continue }   /* 凹槽東口步道往外轉的地方：牆的碰撞會擋到路 */ addCollider(x, YOSE.base(x) + Math.max(0.9, YOSE.caveD(x) - 0.35), 0.5, YOSE.g0(x) + YOSE.caveH(x)) }   /* 2026-11-13 凹槽變湖、步道貼著後壁的岩架走：碰撞貼近牆面一點、半徑小一點，不擋路 */   // 石階平台兩端外面也不放（半徑 1.3 會伸進轉彎的平台）
 
   // 岩壁腳下的落石堆：掃描的岩石、大石頭，沿牆腳 1～4 公尺
   if (lib) {
@@ -834,8 +836,8 @@ export function buildYosemite(scene, { lib } = {}) {
       { a: 2.05, b: 2.35, w0: 1.2, w1: 1.3, th: 0.28, k: 1.4 },
       { a: 3.05, b: 3.3, w0: 0.95, w1: 1.0, th: 0.2, k: 2.0, hit: [0.3, 0.2, 0.12], al: 0.8 },
     ]
-    strands(topY + 0.05, shelfY - 0.1, zUp, UP6, { back: 0.25, outK: 1.3, mat: fallMat({ spd: 0.7, a: 0.5, dark: 0.35, strand: 1 }), ro: 3 })
-    strands(topY + 0.05, shelfY - 0.1, zUp, UP6.map((q) => ({ ...q, w0: q.w0 * 1.06, w1: q.w1 * 1.06 })), { back: 0.45, outK: 2.0, mat: fallMat({ spd: 1.0, a: 0.82, strand: 1 }), ro: 4 })
+    if (!XG_ON) strands(topY + 0.05, shelfY - 0.1, zUp, UP6, { back: 0.25, outK: 1.3, mat: fallMat({ spd: 0.7, a: 0.5, dark: 0.35, strand: 1 }), ro: 3 })
+    if (!XG_ON) strands(topY + 0.05, shelfY - 0.1, zUp, UP6.map((q) => ({ ...q, w0: q.w0 * 1.06, w1: q.w1 * 1.06 })), { back: 0.45, outK: 2.0, mat: fallMat({ spd: 1.0, a: 0.82, strand: 1 }), ro: 4 })
     // 上段（舊：兩片寬 3～5 m 的平面水簾）
     if (false) {
     tier(topY + 0.05, shelfY - 0.1, zUp, 1.4, 2.0, 0.2, 1.3, fallMat({ spd: 0.7, a: 0.55, dark: 0.35 }), 3)
@@ -999,7 +1001,7 @@ export function buildYosemite(scene, { lib } = {}) {
     // 2026-11-13 使用者（ChatGPT 生的「龍岩窟」參考圖：「做一樣」）：岩廊外面整段都要有水簾，不是只有中間 8 m 那道瀑布。
     // 從上層岩廊的岩頂邊緣（滲出來的水）一路落到下層岩廊底下，貼著退進去的岩面（離岩面 0.35 m，往下越落越往外）。
     // 水簾 shader 的左右邊會淡出 → 用 6 m 寬、每 4 m 一片互相重疊的水簾拼成一整面；每片給不同的 aSeed，紋路才不會一模一樣
-    { const T = YOSE.stairs(), G = YOSE.GAL, SHf = YOSE.shelfY()
+    if (!XG_ON) { const T = YOSE.stairs(), G = YOSE.GAL, SHf = YOSE.shelfY()
       let yG2 = SHf; for (let i = 0; i < T.pts.length; i++) if (T.kind[i] === 'gal' && T.pts[i][0] > G[0] && T.pts[i][0] < G[1] && T.yy[i] > SHf + 3) yG2 = Math.max(yG2, T.yy[i])
       const yA = yG2 + 3.6 + 0.3, yB = SHf - 2.6, HW = 3.0, NX = 12, NY = 26
       const panels = []; for (let xc = G[0] - 1.0; xc <= G[1] + 1.0 + 1e-6; xc += 4.0) panels.push(xc)
@@ -1209,7 +1211,7 @@ export function buildYosemite(scene, { lib } = {}) {
     // 2026-11-13 岩廊的氛圍（使用者：「氛圍也要對」，參考圖 docs/acceptance-1113/chatgpt_gallery_ref.png）：
     // 陽光穿過水簾斜斜照進廊道——一道道暖色光束（兩片交叉的面，從欄杆外的水簾斜到靠內側的地板）＋落在地板上一塊塊會晃的光斑（水簾晃，光就跟著閃）；
     // 廊道裡一團團水霧從靠岩壁那側飄向水簾（用上面瀑布水霧同一套 sprite、同一個更新）。晚上、陰天跟著變暗
-    { const T = YOSE.stairs(), G = YOSE.GAL, SHf = YOSE.shelfY(), pts = []
+    if (!XG_ON) { const T = YOSE.stairs(), G = YOSE.GAL, SHf = YOSE.shelfY(), pts = []
       for (let i = 0; i < T.pts.length; i++) if (T.kind[i] === 'gal' && T.pts[i][0] > G[0] + 0.5 && T.pts[i][0] < G[1] - 0.5 && T.yy[i] > SHf - 1) pts.push(i)
       const outward = (x) => { const db = YOSE.base(x + 0.5) - YOSE.base(x - 0.5), l = Math.hypot(db, 1); return [db / l, -1 / l] }   // 岩壁面的外法線（xz）
       const shaftU = { uT, uDay: dayLight, uCloud: weatherU.cloud }
@@ -1278,7 +1280,7 @@ export function buildYosemite(scene, { lib } = {}) {
   // 以前這裡是岩壁東側 6 層平台的之字形石階，使用者要求拆掉，改成從瀑布後面的岩窟進去、在岩壁和岩體裡一路往上的一條路：
   // 岩壁上的迴廊是岩壁網格自己切出來的橫槽（上面 slotsAt）；隧道是岩體裡另外的管狀網格（下面 1）；整條路鋪石階踏板（2）；
   // 露天的地方外側加鐵欄杆（3）；隧道裡每 8 m 一盞壁燈，燈光直接算進隧道壁和踏板的顏色裡（不用真的光源）
-  {
+  if (!XG_ON) {
     const st = TR, topYm = YOSE.topY(214), NP = st.pts.length
     const stepM = new THREE.MeshStandardMaterial({ map: rockTex(), color: new THREE.Color(1.05, 0.92, 0.8), roughness: 0.88, vertexColors: true })   /* 2026-11-14 驗收第 4 條：石階淡灰綠、跟暖色砂岩崖壁不像同一種石頭 → 用同一張砂岩貼圖 */   /* 2026-11-14 概念圖：石階是暖灰褐的砂岩（以前冷灰白） */   /* 頂點色＝Blender 烘的環境遮蔽（岩石套件）；方塊踏板給全白 */
     stepM.onBeforeCompile = (sh) => {
@@ -1759,7 +1761,7 @@ export function buildYosemite(scene, { lib } = {}) {
   const PINES = []
   // 2026-11-10 使用者：瀑布步道往上有樹林擋住 → 石階（含從支線走過來那段）6 m 內不種松樹（樹冠會蓋在路上、樹幹擋路）
   const SP = YOSE.stairs().pts.filter((_, i) => i % 2 === 0), nearStairs = (x, z, r) => SP.some(([sx, sz]) => Math.hypot(sx - x, sz - z) < r)
-  for (let k = 0; k < 4000 && PINES.length < 30; k++) {   /* 2026-11-13 凹槽變湖：下面另外擋湖裡 */
+  if (!XG_ON) for (let k = 0; k < 4000 && PINES.length < 30; k++) {   /* 2026-11-13 凹槽變湖：下面另外擋湖裡 */
     const x = X0 - 6 + rnd() * (X1 - X0 + 10), z = YOSE.base(x) - 3 - rnd() * 30
     if (!YOSE.inside(x, z) || domeRho(x, z) > 0.9) continue
     if (alpineTrailDist(x, z) < 3 || nearStairs(x, z, 6) || Math.hypot(x - F.x, z - F.z) < 14 || PINES.some((p) => Math.hypot(p.x - x, p.z - z) < 7)) continue
@@ -1804,14 +1806,14 @@ export function buildYosemite(scene, { lib } = {}) {
     for (const [k, list] of Object.entries(parts)) if (list.length) { const m = new THREE.Mesh(mergeGeometries(list.map((q) => q.index ? q.toNonIndexed() : q)), { wood, dark, stone, metal }[k]); m.castShadow = true; m.receiveShadow = true; g.add(m) }
   }
   // 2026-11-11 岩壁頂上也長樹（以前光禿禿）：西黃松、矮一點，離邊 4 公尺以上；觀景台、走道、溪讓開
-  for (let k = 0, n = 0; k < 3000 && n < 16; k++) {
+  if (!XG_ON) for (let k = 0, n = 0; k < 3000 && n < 16; k++) {
     const x = X0 + 8 + rnd() * (X1 - X0 - 16), zb = YOSE.base(x), ze = YOSE.edge(x) - 2, zf = YOSE.topFront(x)
     const z = zf + 4 + rnd() * (ze - zf - 4)
     if (ze - zf < 6 || Math.abs(x - YOSE.fall.x) < 6 || (x > 199 && x < 252 && z < YOSE.edge(x) - 4.5) || Math.hypot(x - SHELTER.x, z - SHELTER.z) < 6 || Math.hypot(x - 241, z - 118.6) < 5.5 || PINES.some((p) => Math.hypot(p.x - x, p.z - z) < 6)) continue
     PINES.push({ x, z, y: YOSE.topY(x) - 0.2, H: 9 + rnd() * 6, rot: rnd() * TAU, lean: (rnd() - 0.5) * 0.08 }); n++
   }
   // 2026-11-10 ChatGPT QA：山頂平台一大片灰色像水泥 → 樹下一圈松針落葉土、平台上零星幾片砂土／碎石、散幾顆小石頭
-  {
+  if (!XG_ON) {
     const T = (() => { const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d'), gr = x.createRadialGradient(128, 128, 20, 128, 128, 128)
       gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.55, 'rgba(255,255,255,0.75)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = gr; x.fillRect(0, 0, 256, 256)
       const img = x.getImageData(0, 0, 256, 256), d = img.data
@@ -2050,7 +2052,7 @@ export function buildYosemite(scene, { lib } = {}) {
         if (Math.abs(x - YOSE.fall.x) < 4 || rnd() > (inCl(x) ? 0.5 : 0.05)) continue
         list.push({ p: V(x, y + 0.05, z - 0.25), yaw: (rnd() - 0.5) * 0.6, w: 0.22 + rnd() * 0.3, L: lenPick() * 0.8, c: 0.7 + rnd() * 0.5 })
       }
-      if (list.length) {
+      if (list.length && !XG_ON) {
         const im = new THREE.InstancedMesh(vg, vm, list.length), cc = new THREE.Color()
         list.forEach((b, i) => { im.setMatrixAt(i, m4.compose(b.p, q.setFromAxisAngle(V(0, 1, 0), b.yaw), V(b.w, b.L, 1))); im.setColorAt(i, cc.setRGB(b.c * 0.95, b.c, b.c * 0.85)) })
         im.castShadow = false;   // 透明貼圖的影子會變成長方形
@@ -2061,9 +2063,9 @@ export function buildYosemite(scene, { lib } = {}) {
       const ferns = ['fern_sa', 'fern_sb', 'fern2_b', 'fern2_c', 'fern_a'].filter((n) => lib[n]), fl = {}
       // 岩棚上的蕨類（層理上緣、潮濕的地方）
       // 岩棚上的蕨類往外（-z，離開岩壁）伸出去（ChatGPT：葉長 0.3～0.9 m、不要只貼著岩面）；每 10 m² 3～8 叢小的
-      for (const [x, y, z] of ledgeSpots) { if (!ferns.length) break; const qq = new THREE.Quaternion().setFromAxisAngle(V(1, 0, 0), -(0.35 + rnd() * 0.45)).multiply(new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), rnd() * TAU)); (fl[ferns[Math.floor(rnd() * ferns.length)]] ||= []).push({ p: V(x, y - 0.12, z - 0.1), q: qq, s: V(1, 1, 1).multiplyScalar(0.55 + rnd() * 0.75) }) }
+      if (!XG_ON) for (const [x, y, z] of ledgeSpots) { if (!ferns.length) break; const qq = new THREE.Quaternion().setFromAxisAngle(V(1, 0, 0), -(0.35 + rnd() * 0.45)).multiply(new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), rnd() * TAU)); (fl[ferns[Math.floor(rnd() * ferns.length)]] ||= []).push({ p: V(x, y - 0.12, z - 0.1), q: qq, s: V(1, 1, 1).multiplyScalar(0.55 + rnd() * 0.75) }) }
       // 岩窟口兩側、牆腳：大蕨類
-      for (let k = 0, n = 0; k < 600 && n < 60; k++) {
+      if (!XG_ON) for (let k = 0, n = 0; k < 600 && n < 60; k++) {
         const x = YOSE.cave.x0 - 4 + rnd() * (YOSE.cave.x1 - YOSE.cave.x0 + 6), zb = YOSE.base(x), z = zb - 1.5 + rnd() * (YOSE.caveD(x) + 1.5)
         if (alpineTrailDist(x, z) < 1.4 || YOSE.inLake(x, z, 0.6) || YOSE.caveA(x) > 0.5 && z > zb + YOSE.caveD(x) * 0.6 || z > zb + Math.max(0.3, YOSE.caveD(x) - 0.8)) continue
         if (!ferns.length) break
@@ -2123,7 +2125,7 @@ export function buildYosemite(scene, { lib } = {}) {
     })
   }
   // 2026-11-12 崖壁步道套件（tools/make-cliff-kit.py，ChatGPT 崖壁步道 V1 的修正）：鐵樁＋垂鍊、賞鳥台的矮石牆和平台、長在岩簷上的扭曲松樹
-  new GLTFLoader().loadAsync(`models/props/cliff_kit.glb?v=${VER}`).then((gl) => {
+  if (!XG_ON) new GLTFLoader().loadAsync(`models/props/cliff_kit.glb?v=${VER}`).then((gl) => {
     const K = {}; gl.scene.updateMatrixWorld(true)
     gl.scene.traverse((o) => { if (o.isMesh) { const ge = o.geometry.clone(); ge.applyMatrix4(o.matrixWorld); if (ge.attributes.color_1) { ge.setAttribute('color', ge.attributes.color_1); ge.deleteAttribute('color_1') } K[o.name] = ge } })
     const iron = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.75 })

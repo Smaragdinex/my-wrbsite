@@ -7,6 +7,7 @@ const VER = new URL(import.meta.url).searchParams.get('v') ?? ''
 const TL = new THREE.TextureLoader()
 const cache = new Map()
 
+export const barkTex = (...a) => tex(...a)
 function tex(name, kind, srgb) {
   const key = name + kind
   if (cache.has(key)) return cache.get(key)

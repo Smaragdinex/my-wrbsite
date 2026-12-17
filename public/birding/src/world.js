@@ -1,4 +1,5 @@
 // 整個園區（溫室、山、水、植物、鳥、雲）：導覽頁（main.js）和遊戲（game/main.js）共用同一份，兩邊看到的世界一模一樣
+import './compact.js'   // 頂點資料換小格式（第一次送進顯示卡時）
 import './fogzone.js'   // 一定要在任何材質編譯前（改霧的 shader）
 import * as THREE from 'three'
 const _camFwd = new THREE.Vector3(), _camTo = new THREE.Vector3()   // 長鏡頭時遠處鳥要不要動（tick 裡用）
@@ -27,7 +28,7 @@ import { loadAnimalModels, placeAnimal, REAL_CM, gameLen, ensureModel, modelsFor
 import { BIRDS } from './birdinfo.js'
 import { foliageTime } from './fju-foliage.js'
 import { windUniforms } from './wind.js'
-import { demoOn, demoClosed, yieldPaint, STORE, inStoreXZ, SPAWN, MTN, POOL, terrainHeight, poolQ, mtnR, insideGarden, COAST_ON, inAlpine, alpineHeight, ALP_POND, PATHS, alpineTrailDist, addCollider, pathClearAt, FIG_FORCED, EAST, wetSD , walkAt, deckAt, BURROW, FARM_ON } from './layout.js'
+import { XG_ON, xgK, xgDomain, demoOn, demoClosed, yieldPaint, STORE, inStoreXZ, SPAWN, MTN, POOL, terrainHeight, poolQ, mtnR, insideGarden, COAST_ON, inAlpine, alpineHeight, ALP_POND, PATHS, alpineTrailDist, addCollider, pathClearAt, FIG_FORCED, EAST, wetSD , walkAt, deckAt, BURROW, FARM_ON } from './layout.js'
 const FOG_D0 = 0.0034   // 白天的霧（2026-11-08 拿掉溫室：0.0052→0.0034，看得到遠景）；晚上、清晨照 mistLevel 加濃（setTime）
 import { softDotTex } from './textures.js'
 import { createCloudSea } from './cloudsea.js'
@@ -38,6 +39,7 @@ import { buildSavanna, loadSavannaKit } from './savanna.js'
 import { buildCamp } from './camp.js'
 import { buildPondLife } from './pondlife.js'
 import { buildYosemite } from './yosemite.js'
+import { loadXiangu, buildXiangu } from './xiangu.js'
 import { buildGiants, giantSpots } from './giants.js'
 import { occUpdate, occObjects, occ } from './occlude.js'
 import { loadWalkwayKit, buildWalkways } from './walkway.js'
@@ -55,7 +57,7 @@ export { PHONE, TABLET, LOWMEM, CRASHES }
 // 低記憶體裝置顯示卡上模型＋貼圖的上限（MB）。量法：平板模式每站原地轉一圈，真的畫到的量 237～386 MB（tools 的 walkmem）→ 400 不會邊轉邊卸；
 // 上次被瀏覽器砍掉過（CRASHES，見 device.js）就再降：340、300（單一視角約 220～325，再低會每秒都在重送）
 // 12-15 改：貼圖上傳後網頁那一份會丟掉（freeTexCPU），那些貼圖不能卸、也不算在這個預算裡 → 預算管的只剩模型（開放區全部約 250 MB）＋還沒丟的貼圖
-const GPU_BUDGET_MB = [340, 300, 260][CRASHES]
+const GPU_BUDGET_MB = [280, 250, 220]   /* 2026-12-17 模型資料換小格式（compact.js）後同樣的東西只要八成，上限跟著降（原 340、300、260） */[CRASHES]
 export async function buildWorld(canvas, { onProgress, extraReserve = [], extraModels = [], night = false, stream = false } = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: false })
   // 2026-12-15 使用者 iPad 一直卡在 84%（預熱時把所有模型、貼圖送進顯示卡）：iPad 每個分頁的顯示記憶體有上限，超過 WebGL 就被收回，讀取永遠不會結束。
@@ -164,7 +166,7 @@ export async function buildWorld(canvas, { onProgress, extraReserve = [], extraM
   // 下載進度：植物（檔案大）佔 75%、鳥 25%
   let pF = 0, bF = 0
   const prog = () => onProgress?.(pF * 0.75 + bF * 0.25, 'load')
-  const [plantLib, , walkKit, wetKit, sumKit, caveKit, hideKit, savKit] = await Promise.all([loadPlants((f) => { pF = f; prog() }), loadAnimalModels(extraModels, (f) => { bF = f; prog() }, nearIds), loadWalkwayKit(), loadWetlandKit(), loadSummitKit(), loadCaveKit(), loadHideKit(), loadSavannaKit().catch((e) => { console.warn('savanna kit', e); return null })])
+  const [plantLib, , walkKit, wetKit, sumKit, caveKit, hideKit, savKit, xgData] = await Promise.all([loadPlants((f) => { pF = f; prog() }), loadAnimalModels(extraModels, (f) => { bF = f; prog() }, nearIds), loadWalkwayKit(), loadWetlandKit(), loadSummitKit(), loadCaveKit(), loadHideKit(), loadSavannaKit().catch((e) => { console.warn('savanna kit', e); return null }), XG_ON ? loadXiangu() : null])
   // 2026-12-04 蓋公園這段（約 20 秒）以前一路算到底，讀取條停在 70% 不動像當掉 → 大段之間讓出一下、更新進度（內容、順序不變）
   const step = async (f) => { onProgress?.(f, 'build'); await yieldPaint() }
   await step(0)
@@ -273,6 +275,7 @@ export async function buildWorld(canvas, { onProgress, extraReserve = [], extraM
   // 2026-11-13 使用者「把這裡的營區暫時都移除，讓進入瀑布步道更順暢」：帳篷、柴堆、營火、冰桶都不擺（buildCamp 留著，要放回來把這行換回去）
   const camp = { tick() {} }   // buildCamp(scene)
   const pondLife = buildPondLife(scene, { lib: plantLib })   // 2026-11-10 山下湖：荷花、錦鯉
+  const xiangu = xgData ? buildXiangu(scene, xgData, { lib: plantLib, kit: sumKit }) : null   // 2026-12-17 仙谷：整座瀑布山（跟 UE 同一份模型）
   const yose = buildYosemite(scene, { lib: plantLib })   // 2026-11-10 帳篷區後面的花崗岩壁、瀑布、西黃松
   // 2026-11-17 紅杉屏障種到柵欄外：地面高度從外圍地面、山區地形網格往下打射線（取最高的那個面）
   const rayGround = (() => {
@@ -313,7 +316,7 @@ export async function buildWorld(canvas, { onProgress, extraReserve = [], extraM
   const giants = buildGiants(scene, { sun, avoid: alpAvoid, lib: plantLib, groundAt: rayGround })
   buildWetlandProps(scene, wetKit, walkKit)   // 2026-11-11 濕地 V3：枯樹、舊木樁、睡蓮（Blender）
   buildCave(scene, caveKit, sumKit, plantLib)   // 2026-11-11 瀑布後面的岩窟步道（岩拱、石板路、青苔）
-  buildYoseTop(scene, sumKit, plantLib)   // 2026-11-11 瀑布頂後面的整座山、平台和石階的青苔草叢
+  if (!XG_ON) buildYoseTop(scene, sumKit, plantLib)   // 2026-11-11 瀑布頂後面的整座山、平台和石階的青苔草叢
   outsideG.userData.buildFence?.(walkKit)   // 2026-11-11 園區圍籬用木棧道同一套零件和木頭材質
   // 2026-11-12 場景太重：瀑布、岩窟、岩壁頂、濕地、棧道這幾區自己建的 InstancedMesh（石階、鐵鍊、崖松、蘆葦、木樁、山上的冷杉）
   // 以前不管在哪都整批畫。建好之後（有的零件是非同步載的，所以隔幾秒再掃幾次）一個個登記到 LOD：視野外、太遠太小的那幾個不畫
@@ -359,7 +362,8 @@ export async function buildWorld(canvas, { onProgress, extraReserve = [], extraM
     memStat.shrunk++; memStat.savedMB += (w * h - c.width * c.height) * 4 * 1.33 / 1e6
   }
   const capTextures = (root = scene, cap = null) => {
-    if (TEXCAP >= 4096) return
+    // 2026-12-17 使用者「記憶體在網頁要縮小」：電腦也把 2048 的粗糙度／陰影貼圖縮成 1024（顏色、凹凸不動；只影響反光的細節）
+    if (TEXCAP >= 4096) { root.traverse((o) => { for (const m of o.material ? [].concat(o.material) : []) for (const k of ['roughnessMap', 'metalnessMap', 'aoMap']) if (m[k]) capOne(m[k], 1024) }); return }
     const walk = (o, c) => {
       if (c === ENVCAP && (o.isCamera || /_rig$/.test(o.name) || o.userData.bird)) c = TEXCAP   // 鳥、相機（手上拿的）近看：保留
       const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []
@@ -554,7 +558,8 @@ export async function buildWorld(canvas, { onProgress, extraReserve = [], extraM
   // 2026-11-13 Pass 1D：岩壁上的鳥（def.cliffRay＝[x, y, z0]：從 z0 往 +z 打一條水平射線，打到岩壁網格 cliffFace 的那一點）
   // 黑雨燕（perch 'sacred' 直立）：直接貼在岩面上；遊隼（perch 'ground'）：岩面前長出一塊 1.6 m 寬、0.9 m 深的天然岩架讓牠站
   {
-    const face = scene.getObjectByName('cliffFace')
+    const face = scene.getObjectByName(XG_ON ? 'xiangu' : 'cliffFace')
+    const hitN = (h) => h.face.normal.clone().applyNormalMatrix(new THREE.Matrix3().getNormalMatrix(h.object.matrixWorld))   // 仙谷的模型是壓扁存的（每塊各自縮放）
     if (face) {
       scene.updateMatrixWorld(true)
       for (const def of BIRDS.filter((d) => d.cliffRay)) {
@@ -567,7 +572,7 @@ export async function buildWorld(canvas, { onProgress, extraReserve = [], extraM
         let zFront = hit.point.z
         for (let dy = 0.2; dy <= 1.21; dy += 0.2) { const h2 = cast(ry + dy); if (h2 && Math.abs(h2.point.z - hit.point.z) < 3) zFront = Math.min(zFront, h2.point.z) }
         const back = hit.point.z - zFront   // 鳥站的地方比上面的岩面凹進去多少
-        const n = hit.face ? hit.face.normal.clone().transformDirection(face.matrixWorld) : new THREE.Vector3(0, 0, -1)
+        const n = hit.face ? hitN(hit) : new THREE.Vector3(0, 0, -1)
         n.y = 0; if (n.lengthSq() < 1e-4) n.set(0, 0, -1); n.normalize(); if (n.z > 0) n.negate()   // 朝外（往 -z）
         if (def.perch === 'sacred') {
           if (back > 0.15) continue   // 貼壁的鳥：那一點上面還有東西擋著，就不擺（設定的點要選平的岩面）
@@ -583,7 +588,7 @@ export async function buildWorld(canvas, { onProgress, extraReserve = [], extraM
               // 岩面不平：巢那 0.4 m 高的範圍內打幾條射線，平台的背面貼在「最凸出來」的那一點，杯子和鳥才不會埋進凸出來的岩面裡
               for (let dy = -0.1; dy <= 0.31; dy += 0.1) { const q = new THREE.Raycaster(new THREE.Vector3(hx + nrm.x * 3, hy + dy, hz + nrm.z * 3), new THREE.Vector3(-nrm.x, 0, -nrm.z), 0, 6).intersectObjects(solids, true).find((h) => h.object.isMesh && !h.object.material.transparent); if (q) { const t = (q.point.x - hx) * nrm.x + (q.point.z - hz) * nrm.z; if (t > 0 && t < 1.2) { hx += nrm.x * t; hz += nrm.z * t } } }
               const yaw = Math.atan2(nrm.x, nrm.z), g2 = new THREE.Group(); g2.position.set(hx, hy, hz); g2.rotation.y = yaw; g2.name = 'swiftNest'; scene.add(g2)
-              NEST_KIT.then((K) => { if (!K?.swift_ledge || !K.swift_nest) return; const l = K.swift_ledge.clone(); l.material = face.material; l.scale.setScalar(1 + 0.15 * k);   /* 平台用岩壁同一個材質：顏色、紋理跟岩面接得起來 */ g2.add(l); const nn = K.swift_nest.clone(); nn.position.set(0, 0, 0.11); nn.rotation.y = 0.6 * k; g2.add(nn) })
+              NEST_KIT.then((K) => { if (!K?.swift_ledge || !K.swift_nest) return; const l = K.swift_ledge.clone(); l.material = face.material ?? face.userData.wallM; l.scale.setScalar(1 + 0.15 * k);   /* 平台用岩壁同一個材質：顏色、紋理跟岩面接得起來 */ g2.add(l); const nn = K.swift_nest.clone(); nn.position.set(0, 0, 0.11); nn.rotation.y = 0.6 * k; g2.add(nn) })
               return { x: hx + nrm.x * 0.11, y: hy + 0.06, z: hz + nrm.z * 0.11 }
             }
             const nW = n.clone(); const mainN = swiftNest(hit.point.x, hit.point.y, hit.point.z, nW, 0)
@@ -593,13 +598,13 @@ export async function buildWorld(canvas, { onProgress, extraReserve = [], extraM
               def.colonySpots = []
               def.colony.forEach(([cx, cy, cz], ci) => {
                 const h = new THREE.Raycaster(new THREE.Vector3(cx, cy, cz), new THREE.Vector3(0, 0, 1), 0, 40).intersectObjects(solids, true).find((q) => q.object.isMesh && !q.object.material.transparent); if (!h) return
-                const n2 = h.face ? h.face.normal.clone().transformDirection(face.matrixWorld) : new THREE.Vector3(0, 0, -1); n2.y = 0; if (n2.lengthSq() < 1e-4) n2.set(0, 0, -1); n2.normalize(); if (n2.z > 0) n2.negate()
+                const n2 = h.face ? hitN(h) : new THREE.Vector3(0, 0, -1); n2.y = 0; if (n2.lengthSq() < 1e-4) n2.set(0, 0, -1); n2.normalize(); if (n2.z > 0) n2.negate()
                 const sp = swiftNest(h.point.x, h.point.y, h.point.z, n2, ci + 1)
                 def.colonySpots.push({ x: sp.x, y: sp.y, z: sp.z })
               })
             }
           } else {
-            const ledge = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 3), face.material)
+            const ledge = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 3), face.material ?? face.userData.wallM)
             { const P = ledge.geometry.attributes.position, v = new THREE.Vector3(); for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i); const k = 1 + 0.1 * Math.sin(v.x * 7.1 + v.z * 5.3) * Math.cos(v.y * 6.2) + 0.05 * Math.sin(v.x * 17.0 - v.y * 13.0); if (v.y > 0) v.y *= 0.25 + 0.05 * Math.sin(v.x * 9.0); P.setXYZ(i, v.x * k, v.y * k, v.z * k) } ledge.geometry.computeVertexNormals() }
             { const P = ledge.geometry.attributes.position, c = new Float32Array(P.count * 3); for (let i = 0; i < P.count; i++) { const k = 0.36 + 0.05 * Math.sin(i * 12.9898); c[i * 3] = k * 1.1; c[i * 3 + 1] = k; c[i * 3 + 2] = k * 0.85 } ledge.geometry.setAttribute('color', new THREE.BufferAttribute(c, 3)) }   // 岩壁材質吃頂點色：沒給會全黑
             const ls = def.nest ? 0.32 : 1   // 雨燕只要一個小小的岩縫平台
@@ -831,13 +836,14 @@ export async function buildWorld(canvas, { onProgress, extraReserve = [], extraM
     cloudSea.tick(t, camera, { day: dayLight.value, fog: fogIn })
     camp.tick(t, dt, { day: dayLight.value })
     pondLife.tick(t, dt, camera)
-    yose.tick(t)
+    yose.tick(t); xiangu?.tick(t, camera)
     streambedTick(t)
     giants.tick(t, camera, { day: dayLight.value })
     weather.tick(t, dt)
     {
       // 走進巨木林：樹冠把天空遮住，林下比較暗、帶一點藍綠色的霧（天氣每格都會把燈光重設，所以這裡乘上去不會累積）
-      const fk = giants.inside(camera)
+      xgK.tick(camera.position.x, camera.position.z, dt)
+      const fk = giants.inside(camera) * (1 - xgK.value)
       if (fk > 0.001) {
         hemi.intensity *= 1 - 0.42 * fk
         scene.environmentIntensity *= 1 - 0.5 * fk
@@ -849,10 +855,10 @@ export async function buildWorld(canvas, { onProgress, extraReserve = [], extraM
     if (time) {   // 只有遊戲有時鐘；導覽頁（index.html）固定白天、不起霧
       // 2026-11-16 溫度露點差起霧（climate.js）：用玩家腳下的「真實海拔」算氣溫、露點；兩者接近就起霧。
       // 霧只在山區，紅杉林裡最濃（林下濕、風小）。濃度直接換算成能見度：FogExp2 在 1.73/(密度×山區倍數) 公尺處遮掉 95%
-      const cp = camera.position, gy = inAlpine(cp.x, cp.z) ? alpineHeight(cp.x, cp.z) : terrainHeight(cp.x, cp.z)
+      const cp = camera.position, gy = xgDomain(cp.x, cp.z) ? cp.y - 1.65 : inAlpine(cp.x, cp.z) ? alpineHeight(cp.x, cp.z) : terrainHeight(cp.x, cp.z)
       const c = climateNow = climateAt(elevationOf(gy), time.hour, { rain: weatherU.rain.value, sunny: weatherU.sunny.value })
       const savE = Math.hypot((cp.x - 430) / 165, (cp.z - 145) / 125)   // 2026-11-17 稀樹草原、三角洲沒有山區的霧（跟 fogzone.js 同一個橢圓）
-      const F = c.fog * (inAlpine(cp.x, cp.z, -4) ? 0.35 + 0.65 * giants.inside(camera) : 0) * THREE.MathUtils.smoothstep(savE, 0.85, 1.15)
+      const F = c.fog * (inAlpine(cp.x, cp.z, -4) ? (0.35 + 0.65 * giants.inside(camera)) * (1 - 0.8 * xgK.value) : 0) * THREE.MathUtils.smoothstep(savE, 0.85, 1.15)
       fogIn = THREE.MathUtils.damp(fogIn, F, 0.8, dt)   // 走進、走出霧區慢慢變（不會一步就白掉）
       if (fogIn > 0.002) {
         const zone = THREE.MathUtils.smoothstep(cp.x, 62, 92), mult = 1 + zone * (1.3 + 3.0 * Math.exp(-Math.max(cp.y - 1, 0) / 8))

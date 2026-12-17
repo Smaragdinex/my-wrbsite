@@ -4,7 +4,7 @@
 // 樹冠縫隙有一束束斜射的陽光（跟著太陽方向和時間變，晚上沒有）。
 // 全部用 InstancedMesh：一份樹幹、一份樹冠、一份光束，記憶體只多一點（學校電腦）。
 import * as THREE from 'three'
-import { ALP_TRAIL, ALP_BRIDGE, BRIDGE_DIM, ALP_POND, ALP_SPURS, CABIN, CAMP, AF_WALL, inAlpine, alpineHeight, alpineTrailDist, alpineStreamDist, domeY, domeRho, addCollider, SACRED } from './layout.js'
+import { xgK, ALP_TRAIL, ALP_BRIDGE, BRIDGE_DIM, ALP_POND, ALP_SPURS, CABIN, CAMP, AF_WALL, inAlpine, alpineHeight, alpineTrailDist, alpineStreamDist, domeY, domeRho, addCollider, SACRED, xgDomain } from './layout.js'
 import { mulberry32 } from './noise.js'
 import { coniferGeo, needleMaterial } from './alpine.js'
 import { lodRegister } from './lod.js'
@@ -405,7 +405,7 @@ export function buildGiants(scene, { sun, avoid = [], lib = null, groundAt = nul
   for (let k = 0; k < 400 && beams.length < N; k++) {
     const t = spots[Math.floor(rnd() * spots.length)], a = rnd() * TAU, d = t.D * 0.5 + 3 + rnd() * 4
     const x = t.x + Math.cos(a) * d, z = t.z + Math.sin(a) * d
-    if (!inAlpine(x, z, 2) || bandDist(x, z) > 22) continue
+    if (!inAlpine(x, z, 2) || bandDist(x, z) > 22 || xgDomain(x, z)) continue   // 2026-12-17 仙谷的岩體裡沒有紅杉，不放光束
     beams.push({ x, z, y: alpineHeight(x, z), w: 0.8 + rnd() * 2.2, ph: rnd() * TAU })
   }
   const beamGeo = new THREE.PlaneGeometry(1, 1, 1, 8).translate(0, 0.5, 0)
@@ -455,7 +455,7 @@ export function buildGiants(scene, { sun, avoid = [], lib = null, groundAt = nul
     const low = 1 - Math.max(0, tmp.y)
     beamMat.uniforms.uCol.value.setRGB(1, 0.92 - 0.15 * low, 0.75 - 0.3 * low)
     const inBand = 1 - THREE.MathUtils.smoothstep(bandDist(camera.position.x, camera.position.z), 25, 55)
-    beamMat.uniforms.uK.value = Math.max(0, day) * inBand * (tmp.y > 0.05 ? 1 : 0)
+    beamMat.uniforms.uK.value = Math.max(0, day) * inBand * (1 - xgK.value) * (tmp.y > 0.05 ? 1 : 0)
     beamMesh.visible = beamMat.uniforms.uK.value > 0.01
   }
   // 鏡頭在林帶裡面的程度（0 外面～1 裡面）：world.js 拿來把林下調暗、霧帶一點藍綠

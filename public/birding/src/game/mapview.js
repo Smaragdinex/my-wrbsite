@@ -7,7 +7,7 @@ import { regionOf } from './phone.js'
 import { demoOn, demoClosed, terrainHeight, STORE } from '../layout.js'
 
 // 底圖涵蓋的世界範圍（公尺；跟 map3.js 一樣）
-export const MAP = { X0: -340, X1: 684, Z0: -280, Z1: 296, src: 'models/map/park.webp?v=1' }
+export const MAP = { X0: -340, X1: 684, Z0: -280, Z1: 296, src: 'models/map/park.webp?v=2' }
 const NAMES = {
   delta: { zh: '奧卡萬戈三角洲', en: 'Okavango Delta', ko: '오카방고 삼각주', ja: 'オカバンゴ・デルタ' },
   savanna: { zh: '非洲稀樹草原', en: 'African Savanna', ko: '아프리카 사바나', ja: 'アフリカのサバンナ' },

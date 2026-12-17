@@ -19,18 +19,17 @@ const TAU = Math.PI * 2
 // 每種樹兩個變化（acacia_a/b、island_a/b、palm_a/b），每個節點有 bark、leaf 兩個材質；實際公尺、底在原點
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { lodRegister } from './lod.js'
+import { barkTex } from './bark.js'
 const VER = new URL(import.meta.url).searchParams.get('v') ?? ''
 export async function loadSavannaKit() {
-  const [gl, leafTex, barkC, barkN, nestGl] = await Promise.all([
+  const [gl, leafTex, , , nestGl] = await Promise.all([
     new GLTFLoader().loadAsync(`models/props/savanna_trees.glb?v=${VER}`),
     new THREE.TextureLoader().loadAsync(`models/props/savanna_leaves.png?v=${VER}`),
-    new THREE.TextureLoader().loadAsync(`models/plants/bark/pine_bark_diff.jpg?v=${VER}`),
-    new THREE.TextureLoader().loadAsync(`models/plants/bark/pine_bark_nor_gl.jpg?v=${VER}`),
+    null, null,   // 樹皮：跟冷杉同一份松樹皮（barkTex，2026-12-17 以前各載一份、多佔 43 MB）
     new GLTFLoader().loadAsync(`models/props/hornbill_nest.glb?v=${VER}`).catch(() => null),   // 2026-11-17 犀鳥巢洞＋斷枝（tools/make-hornbill-nest.py）
   ])
   leafTex.flipY = false; leafTex.colorSpace = THREE.SRGBColorSpace; leafTex.anisotropy = 4
-  for (const t of [barkC, barkN]) { t.flipY = false; t.wrapS = t.wrapT = THREE.RepeatWrapping }
-  barkC.colorSpace = THREE.SRGBColorSpace
+  const barkC = barkTex('pine_bark', 'diff', true), barkN = barkTex('pine_bark', 'nor_gl', false)
   gl.scene.updateMatrixWorld(true)
   const geo = {}
   gl.scene.traverse((o) => { if (o.isMesh) { const n = (o.parent?.isMesh || o.parent === gl.scene ? o.name : o.parent.name).replace(/_\d+$/, ''); const g = o.geometry.clone(); g.applyMatrix4(o.matrixWorld); (geo[n] ??= {})[o.material.name] = g } })

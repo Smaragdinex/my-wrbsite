@@ -2,7 +2,7 @@
 // 參考：貴州黃果樹水簾洞、冰島 Seljalandsfoss 走到瀑布後面、ChatGPT 概念圖——岩拱門、濕石板路、長滿青苔和蕨類的岩壁、鐵欄杆）
 // 岩石全部是 Poly Haven（CC0）攝影測量掃描的真岩石（plants.js 的 lib：rockface_a/b、mrock_*、boulder）
 import * as THREE from 'three'
-import { ALP_SPURS, YOSE, alpineHeight, addCollider } from './layout.js'
+import { XG_ON, ALP_SPURS, YOSE, alpineHeight, addCollider } from './layout.js'
 import { mulberry32, fbm2 } from './noise.js'
 import { windUniforms } from './wind.js'
 import { scatter, parts, lowGeo } from './plants.js'
@@ -137,7 +137,7 @@ export function buildCave(scene, kit, sum, lib) {
   // 這裡照同一個斷面（layout 的 caveA／caveD／caveH）另外鋪一層細的岩面（x 每 0.2 m、沿斷面 100 排，約 2.4 萬個三角形），只往洞裡凸（0.05～1.6 m）蓋在舊的前面：
   //   後壁：一層層水平的岩層（厚 0.4～2 m，一半凸出成岩棚 0.2～0.9 m）、每 3～5 m 一道直的節理縫、一塊塊凸出或崩掉的岩塊；
   //   天花板：一片片剝落的凹窩和垂下來的岩塊；滲水的黑色水痕從天花板的縫往下流；岩棚上、牆腳、靠洞口有光的地方長青苔
-  {
+  if (!XG_ON) {
     const C = YOSE.cave, hsh = (n) => { const v = Math.sin(n * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v) }
     const sst = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t) }
     const NXc = Math.round((C.x1 - C.x0) / 0.2), NW = 44, NC = 56, NS = NW + NC, pos = new Float32Array((NXc + 1) * (NS + 1) * 3), meta = []
