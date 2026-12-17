@@ -808,29 +808,96 @@ function makeStatic(obj, P = PLATE) {
 }
 
 /* ---------- 書 ---------- */
-function leather(title) {
-  const c = document.createElement('canvas'); c.width = 512; c.height = Math.round(512 * PH)
+// 2026-12-17 使用者「封面做高級一點、燙金再好一點、鳥畫好一點」：深綠書布＋真的會反光的燙金。
+// 圖案是 ChatGPT 畫的戴勝（models/guide/cover_foil.webp，白＝金箔、黑＝書布；原圖在 tools/guide-cover），書名照語言用 canvas 壓上去。
+// 兩張貼圖：color（顏色）、orm（R＝高低：布紋、金箔壓下去；G＝粗糙；B＝金屬）。金箔的光澤來自 foilEnv 那張小小的棚燈環境圖。
+const COVER_IMG = new Image(); COVER_IMG.src = 'models/guide/cover_foil.webp'
+const coverImg = new Promise((r) => { COVER_IMG.onload = COVER_IMG.onerror = () => r() })
+function foilEnv() {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 256
   const g = c.getContext('2d')
-  g.fillStyle = '#2f4a33'; g.fillRect(0, 0, c.width, c.height)
-  const img = g.getImageData(0, 0, c.width, c.height), d = img.data
-  for (let i = 0; i < d.length; i += 4) { const n = (Math.random() - 0.5) * 16; d[i] += n; d[i + 1] += n; d[i + 2] += n }
-  g.putImageData(img, 0, 0)
-  if (title) {
-    g.strokeStyle = '#c9a85a'; g.lineWidth = 3; g.strokeRect(34, 34, c.width - 68, c.height - 68)
-    g.lineWidth = 1.5; g.strokeRect(46, 46, c.width - 92, c.height - 92)
-    g.fillStyle = '#d7b866'; g.textAlign = 'center'
-    g.font = `bold 66px ${SERIF}`; g.fillText(tr('鳥類圖鑑'), c.width / 2, 250, c.width - 120)
-    if (LANG !== 'en') { g.font = `24px ${SERIF}`; g.fillText('FIELD GUIDE TO THE BIRDS', c.width / 2, 300) }   // 英文標題已經是這句
-    // 燙金的小鳥（站在樹枝上）
-    g.save(); g.translate(c.width / 2, 440); g.fillStyle = '#d7b866'
-    g.beginPath(); g.ellipse(0, 0, 52, 34, -0.25, 0, 7); g.fill()
-    g.beginPath(); g.arc(42, -34, 22, 0, 7); g.fill()
-    g.beginPath(); g.moveTo(60, -38); g.lineTo(86, -30); g.lineTo(60, -26); g.fill()
-    g.beginPath(); g.moveTo(-40, 8); g.lineTo(-104, 34); g.lineTo(-92, 14); g.lineTo(-44, -10); g.fill()
-    g.lineWidth = 5; g.strokeStyle = '#d7b866'; g.beginPath(); g.moveTo(-90, 44); g.quadraticCurveTo(0, 36, 96, 52); g.stroke()
-    g.fillStyle = '#2f4a33'; g.beginPath(); g.arc(48, -38, 4, 0, 7); g.fill()
-    g.restore()
-    g.font = `22px ${SERIF}`; g.fillStyle = '#c9a85a'; g.fillText(tr('鳥類生態園'), c.width / 2, c.height - 90)
+  const v = g.createLinearGradient(0, 0, 0, 256); v.addColorStop(0, '#8d8270'); v.addColorStop(0.45, '#4a4236'); v.addColorStop(0.55, '#2a251d'); v.addColorStop(1, '#15120d')
+  g.fillStyle = v; g.fillRect(0, 0, 512, 256)
+  // 幾片柔光箱：封面一轉，亮帶就從金箔上滑過去
+  g.globalCompositeOperation = 'lighter'
+  for (const [x, w, a] of [[60, 26, 0.7], [128, 34, 0.95], [196, 20, 0.8], [262, 40, 0.7], [330, 24, 0.95], [400, 36, 0.75], [470, 18, 0.85]]) {
+    const b = g.createLinearGradient(x - w, 0, x + w, 0); b.addColorStop(0, 'rgba(255,240,214,0)'); b.addColorStop(0.5, `rgba(255,240,214,${a})`); b.addColorStop(1, 'rgba(255,240,214,0)')
+    g.fillStyle = b; g.save(); g.transform(1, 0, 0.35, 1, -45, 0); g.fillRect(x - w, 22, w * 2, 190); g.restore()
+  }
+  const t = new THREE.CanvasTexture(c); t.mapping = THREE.EquirectangularReflectionMapping; t.colorSpace = THREE.SRGBColorSpace
+  return t
+}
+// 一塊書布：w×h 像素；drawFoil(g) 把要燙金的地方畫成白色；hinge＝書脊旁那條壓溝的位置
+function cloth(w, h, drawFoil, hinge = 0) {
+  const mk = () => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c }
+  let M = null
+  if (drawFoil) { const c = mk(), g = c.getContext('2d', { willReadFrequently: true }); g.fillStyle = '#000'; g.fillRect(0, 0, w, h); drawFoil(g); M = g.getImageData(0, 0, w, h).data }
+  const cc = mk(), co = mk(), gc = cc.getContext('2d'), go = co.getContext('2d'), ic = gc.createImageData(w, h), io = go.createImageData(w, h), C = ic.data, O = io.data
+  // 每條經線、緯線粗細深淺不一樣
+  const warp = Float32Array.from({ length: w }, () => Math.random()), weft = Float32Array.from({ length: h }, () => Math.random())
+  for (let y = 0, k = 0; y < h; y++) for (let x = 0; x < w; x++, k += 4) {
+    const m = M ? M[k] / 255 : 0, over = ((x >> 1) + (y >> 1)) & 1
+    const th = over ? 0.45 + 0.55 * warp[x >> 1 << 1] : 0.15 + 0.55 * weft[y >> 1 << 1], n = Math.random()
+    const ex = Math.min(x, w - 1 - x), ey = Math.min(y, h - 1 - y), e = Math.min(ex, ey), wear = e < 7 ? (1 - e / 7) * 0.5 : 0   // 邊緣磨得亮一點
+    const dx = hinge ? Math.abs(x - hinge) / 11 : 9, gv = dx < 1 ? 0.5 + 0.5 * Math.cos(dx * Math.PI) : 0   // 壓溝
+    const s = (0.80 + 0.30 * th + 0.05 * n + wear) * (1 - 0.42 * gv)
+    const f = 0.95 + 0.05 * n
+    C[k] = 22 * s * (1 - m) + 246 * f * m; C[k + 1] = 44 * s * (1 - m) + 196 * f * m; C[k + 2] = 35 * s * (1 - m) + 104 * f * m; C[k + 3] = 255
+    O[k] = 255 * ((0.62 + 0.30 * th) * (1 - m) + (0.30 + 0.05 * th) * m) * (1 - 0.7 * gv)
+    O[k + 1] = 255 * (0.92 * (1 - m) + (0.25 + 0.10 * n) * m); O[k + 2] = 255 * m; O[k + 3] = 255
+  }
+  gc.putImageData(ic, 0, 0); go.putImageData(io, 0, 0)
+  const map = new THREE.CanvasTexture(cc), orm = new THREE.CanvasTexture(co)
+  map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = orm.anisotropy = 8
+  return { map, orm }
+}
+function clothMat(env, tex) {
+  const m = new THREE.MeshStandardMaterial({ color: 0xffffff, envMap: env, envMapIntensity: 1.9, roughness: 1, metalness: 1, bumpScale: 0.9 })
+  m.setCloth = ({ map, orm }) => { for (const t of new Set([m.map, m.roughnessMap])) t?.dispose(); m.map = map; m.bumpMap = m.roughnessMap = m.metalnessMap = orm; m.needsUpdate = true }
+  m.setCloth(tex)
+  return m
+}
+const COVER_W = 1080, COVER_H = Math.round(1080 * (PH + 0.06) / (PW + 0.04)), HINGE = 34
+function foilText(g, text, x, y, sp, max) {   // 字距拉開、置中；太寬就整行縮小
+  g.save(); g.textAlign = 'left'
+  const ch = [...text], ws = ch.map((c) => g.measureText(c).width), W = ws.reduce((a, b) => a + b, 0) + sp * (ch.length - 1), k = Math.min(1, max / W)
+  g.translate(x, y); g.scale(k, k)
+  let q = -W / 2; ch.forEach((c, i) => { g.fillText(c, q, 0); q += ws[i] + sp })
+  g.restore(); return W * k
+}
+function coverFoil(g) {
+  const x0 = 78, w = COVER_W - x0 - 40, h = COVER_H - 80, y0 = 40, cx = x0 + w / 2, Y = (v) => y0 + h * v
+  if (COVER_IMG.naturalWidth) g.drawImage(COVER_IMG, x0, y0, w, h)
+  g.fillStyle = g.strokeStyle = '#fff'; g.textBaseline = 'alphabetic'
+  const rule = (y, r) => {   // 兩邊漸細的線＋中間菱形
+    for (const s of [-1, 1]) { g.beginPath(); g.moveTo(cx + s * 22, y - 1.8); g.lineTo(cx + s * r, y - 0.5); g.lineTo(cx + s * r, y + 0.5); g.lineTo(cx + s * 22, y + 1.8); g.fill(); g.beginPath(); g.arc(cx + s * 20, y, 3, 0, 7); g.fill() }
+    g.beginPath(); g.moveTo(cx, y - 8); g.lineTo(cx + 10, y); g.lineTo(cx, y + 8); g.lineTo(cx - 10, y); g.fill()
+  }
+  if (LANG === 'en') {
+    g.font = `600 90px ${SERIF}`; foilText(g, 'FIELD GUIDE', cx, Y(0.168), 8, w * 0.64)
+    rule(Y(0.196), 190)
+    g.font = `500 42px ${SERIF}`; foilText(g, 'TO THE BIRDS', cx, Y(0.240), 13, w * 0.6)
+  } else {
+    g.font = `600 122px ${SERIF}`; foilText(g, tr('鳥類圖鑑'), cx, Y(0.170), 26, w * 0.74)
+    rule(Y(0.204), 190)
+    g.font = `500 30px Georgia,"Times New Roman",serif`; foilText(g, 'FIELD GUIDE TO THE BIRDS', cx, Y(0.240), 7, w * 0.6)
+  }
+  g.font = `500 ${LANG === 'en' ? 30 : 34}px ${SERIF}`; const nm = tr('鳥類生態園'); foilText(g, LANG === 'en' ? nm.toUpperCase() : nm, cx, Y(0.955), LANG === 'en' ? 6 : 14, w * 0.5)
+}
+function spineFoil(g) {   // 書脊：幾道金線
+  for (const v of [0.05, 0.16, 0.84, 0.95]) { g.fillStyle = '#fff'; g.fillRect(0, 720 * v, 64, 6); g.fillRect(0, 720 * v + 11, 64, 2) }
+}
+// 蝴蝶頁：橄欖綠底＋小羽毛連續圖樣
+function endTex() {
+  const c = document.createElement('canvas'); c.width = 512; c.height = Math.round(512 * PH)
+  const g = c.getContext('2d'); g.fillStyle = '#a9b48f'; g.fillRect(0, 0, c.width, c.height)
+  g.lineCap = 'round'
+  for (let r = 0; r * 44 < c.height + 44; r++) for (let q = 0; q * 50 < c.width + 50; q++) {
+    g.save(); g.translate(q * 50 + (r % 2) * 25, r * 44); g.rotate(((r + q) % 2 ? 1 : -1) * 0.55)
+    g.fillStyle = 'rgba(240,234,208,.8)'; g.beginPath(); g.moveTo(0, -15); g.quadraticCurveTo(9, -3, 0, 12); g.quadraticCurveTo(-9, -3, 0, -15); g.fill()
+    g.strokeStyle = 'rgba(96,110,74,.75)'; g.lineWidth = 1; g.beginPath(); g.moveTo(0, -12); g.lineTo(0, 18)
+    for (let k = -8; k < 10; k += 4) { g.moveTo(0, k + 2); g.lineTo(4, k - 2); g.moveTo(0, k + 2); g.lineTo(-4, k - 2) }
+    g.stroke(); g.restore()
   }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8
   return t
@@ -856,9 +923,10 @@ export function createGuide({ renderer, getRecords, onClose, onRead = () => {}, 
   const setBackdrop = (tex) => { bgU.map.value = tex; bg.visible = !!tex }
 
   const book = new THREE.Group(); scene.add(book)
-  const board = new THREE.MeshStandardMaterial({ color: 0xffffff, map: leather(false), roughness: 0.75 })
-  const front = new THREE.MeshStandardMaterial({ color: 0xffffff, map: leather(true), roughness: 0.6, metalness: 0.05 })
-  const endpaper = new THREE.MeshStandardMaterial({ color: 0xb9c2a4, roughness: 0.9 })
+  const env = foilEnv()
+  const board = clothMat(env, cloth(256, 340)), front = clothMat(env, cloth(64, 64)), spineM = clothMat(env, cloth(64, 720, spineFoil))
+  coverImg.then(() => front.setCloth(cloth(COVER_W, COVER_H, coverFoil, HINGE)))
+  const endpaper = new THREE.MeshStandardMaterial({ color: 0xffffff, map: endTex(), roughness: 0.9 })
   const edge = new THREE.MeshStandardMaterial({ color: 0xe9dfc6, roughness: 0.95 })
   const BT = 0.024, BLOCK = 0.05
   // 右邊：封底＋書頁塊；左邊的書頁塊翻開才看得到
@@ -866,7 +934,7 @@ export function createGuide({ renderer, getRecords, onClose, onRead = () => {}, 
   back.position.set(PW / 2 + 0.01, 0, -BLOCK - BT / 2); book.add(back)
   const blockR = new THREE.Mesh(new THREE.BoxGeometry(PW, PH, BLOCK), edge); blockR.position.set(PW / 2, 0, -BLOCK / 2); book.add(blockR)
   const blockL = blockR.clone(); blockL.position.x = -PW / 2; book.add(blockL)
-  const spine = new THREE.Mesh(new THREE.CylinderGeometry(BLOCK * 0.9, BLOCK * 0.9, PH + 0.06, 16, 1, false, Math.PI, Math.PI), board)
+  const spine = new THREE.Mesh(new THREE.CylinderGeometry(BLOCK * 0.9, BLOCK * 0.9, PH + 0.06, 16, 1, false, Math.PI, Math.PI), spineM)
   spine.position.z = -BLOCK; book.add(spine)
   // 封面：繞書脊轉，闔著蓋在右邊、翻開躺到左邊（左邊書頁塊的下面）
   const coverPivot = new THREE.Group(); book.add(coverPivot)
@@ -1017,7 +1085,7 @@ export function createGuide({ renderer, getRecords, onClose, onRead = () => {}, 
   onPlate = (no) => { const i0 = ENTRIES.findIndex((e) => e.no === no); if (i0 < 0) return; const s = i0 + FRONT; const m = mats.get('R' + s); if (m) { m.uniforms.map.value.dispose(); mats.delete('R' + s) } }
 
   // 狀態
-  const st = { open: false, t: 0, target: 0, spread: 0, flip: null, time: 0 }
+  const st = { open: false, t: 0, target: 0, spread: 0, flip: null, time: 0, hold: 0.7 }   // hold：這次進來第一次打開書，封面停 0.7 秒給人看
   const hud = document.createElement('div')
   hud.className = 'guide-ui'; hud.hidden = true
   hud.innerHTML = `<button class="x" aria-label="${tr('關閉')}"><svg width="18" height="18" viewBox="0 0 18 18"><path d="M3 3l12 12M15 3L3 15" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
@@ -1224,6 +1292,7 @@ export function createGuide({ renderer, getRecords, onClose, onRead = () => {}, 
     if (st.t <= 0 && !st.open) return
     st.time += dt
     st.t = st.target >= st.t ? Math.min(1, st.t + dt / 1.5) : Math.max(0, st.t - dt / 0.6)   // >=：以前開到 1 之後會被當成「要闔上」扣一點，t 在 0.97～1 之間跳，翻頁（要 ≥ 0.98）約一半按了沒反應
+    if (st.hold > 0 && st.target === 1 && st.t > 0.31) { st.t = 0.31; st.hold -= dt }
     const t = st.t
     // 0～0.35：從下面升上來；0.3～0.85：封面翻開；鏡頭一路拉近
     const rise = ease(clamp01(t / 0.35)), opn = ease(clamp01((t - 0.3) / 0.55))
@@ -1232,7 +1301,7 @@ export function createGuide({ renderer, getRecords, onClose, onRead = () => {}, 
     coverPivot.position.z = -(BLOCK + BT + 0.01) * opn   // 翻開後躺到左邊書頁塊的底下
     blockL.visible = opn > 0.5
     book.position.set(-PW / 2 * (1 - opn), -2.2 * (1 - rise), 0)
-    book.rotation.set(-0.55 * (1 - rise) - 0.12 * (1 - opn), 0.25 * (1 - opn), 0.06 * (1 - opn))
+    book.rotation.set(-0.55 * (1 - rise) - 0.12 * (1 - opn), (0.25 - 0.22 * (1 - Math.max(0, st.hold) / 0.7)) * (1 - opn), 0.06 * (1 - opn))   // 停的時候慢慢轉正，亮帶從金箔上滑過
     const asp = renderer.domElement.clientWidth / renderer.domElement.clientHeight
     if (cam.aspect !== asp) { cam.aspect = asp; cam.updateProjectionMatrix() }
     const tn = Math.tan(THREE.MathUtils.degToRad(15))
