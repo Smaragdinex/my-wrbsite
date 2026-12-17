@@ -232,6 +232,8 @@ export const UI = {
  "已售出 ${p}": "Sold ${p}",
  "已存入相簿": "Saved to album",
  "已擁有": "Owned",
+ "園區有、還沒拍到": "In the park, not recorded yet",
+ "灰字＝園區目前還沒有這種鳥": "Grey = not in the park yet",
  "已記錄": "Recorded",
  "已記錄 {n} / {m} 種": "{n} / {m} species recorded",
  "帶著相機走進公園，找鳥、拍照。": "Take your camera into the park. Find birds, take photos.",
