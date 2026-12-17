@@ -537,7 +537,7 @@ function buildInterior(lib, avoid = []) {
               { vec3 nF = normalize(cross(dFdx(vSgW), dFdy(vSgW)));   /* 地形的頂點法線在近垂直的陡壁上不準（貼圖選錯投影方向，拉成一條條直紋）→ 用每個像素真正的面方向 */
                 vec2 w = pow(abs(nF.xz), vec2(4.0)); w /= (w.x + w.y + 1e-4);
                 vec3 rt = texture2D(uRockT, vec2(vSgW.z, vSgW.y) * 0.25).rgb * w.x + texture2D(uRockT, vec2(vSgW.x, vSgW.y) * 0.25).rgb * w.y;
-                rockC = rt * 0.82 * (0.9 + 0.2 * h2);${ZION ? ' rockC = zionRock(uRockT, vSgW, nF, length(vViewPosition));' : ''} }
+                rockC = rt * 0.82 * (0.9 + 0.2 * h2);${ZION ? ' { vec3 nS = normalize(vSgN); if (dot(nF, nS) < 0.0) nF = -nF; nF = normalize(mix(nF, nS, smoothstep(0.35, 0.6, nS.y))); } rockC = zionRock(uRockT, vSgW, nF, length(vViewPosition));   /* 2026-12-17 緩坡用平滑的法線：用每個面的方向會一塊一塊變色（橋頭旁的深綠多邊形） */' : ''} }
               diffuseColor.rgb = mix(diffuseColor.rgb, rockC, steep);
             } }`)
       }
