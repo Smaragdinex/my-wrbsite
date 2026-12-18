@@ -6,7 +6,7 @@ import { setXgSolid, xgPause, setXgCover, setXgWalk, addCollider } from './layou
 import { zionTex } from './yosemite.js'
 import { TW_ROCK, TW_WALL } from './xiangu-rock.js'
 import { dayLight } from './structures.js'
-import { lampLit, EXTRA_LAMPS } from './lamps.js'
+import { lampLit, EXTRA_LAMPS, lampHalo } from './lamps.js'
 import { coniferGeo, coniferMidGeo, coniferLoGeo, coniferKit2, needleMaterial } from './alpine.js'
 import { lodRegister } from './lod.js'
 import { scatter } from './plants.js'
@@ -70,7 +70,7 @@ const mats = () => {
   M.paint = common(S({ roughness: 0.5 }), 'paint', 'diffuseColor.rgb = mix(vec3(.13, .022, .014), vec3(.21, .04, .022), zn(q.xy * 3.0 + q.z * 2.0));')
   M.tile = common(S({ roughness: 0.62 }), 'tile', 'diffuseColor.rgb = mix(mix(vec3(.035, .045, .045), vec3(.075, .09, .088), zn(q.xy * 5.0)), vec3(.05, .075, .025), smoothstep(.62, .85, zn(q.xy * 1.3 + 4.0)) * .6);')
   M.lantern = withUV(common(S({ roughness: 0.7 }), 'lantern', 'diffuseColor.rgb = vec3(.6, .25, .08);', { pars: UVP, cave: false,
-    after: '{ float y = vUvX.x, e1 = (y - .24) / .17, g = exp(-e1 * e1), fb = zn(vUvX * vec2(90, 40)) * .25 + zn(vUvX * vec2(14, 160)) * .15, fold = .5 + .5 * sin(y * 6.2832 / .036); outgoingLight += mix(vec3(1.0, .2, .03), vec3(1.0, .42, .12), g) * (.4 + .75 * g) * (.78 + fb) * mix(.72, 1.0, fold) * mix(2.6, .42, uDay); }' }))
+    after: '{ float y = vUvX.x, e1 = (y - .24) / .17, g = exp(-e1 * e1), fb = zn(vUvX * vec2(90, 40)) * .25 + zn(vUvX * vec2(14, 160)) * .15, fold = .5 + .5 * sin(y * 6.2832 / .036); float fr = clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0); outgoingLight += mix(vec3(1.0, .2, .03), vec3(1.0, .5, .16), g * fr) * (.4 + .75 * g) * (.78 + fb) * mix(.72, 1.0, fold) * mix(.5, 1.35, fr * fr) * mix(2.9, .42, uDay); }   /* 2026-12-18 正對鏡頭的中間最亮（看得到裡面的火）、輪廓暗一點偏紅：有立體感，不是一片平的橘色 */' }))
   for (const k of ['terr', 'wall', 'stone', 'wood', 'drip']) lampLit(M[k])
   return M
 }
@@ -154,5 +154,6 @@ function build(scene, { bin, idx, place }, { lib, kit }) {
   for (const [n, l] of Object.entries(fl)) scatter(g, lib[n], l, { cast: false })
   for (const [n, l] of Object.entries(gl)) { const im = new THREE.InstancedMesh(kit.geo[n], kit.grassM, l.length); l.forEach((mm, i) => im.setMatrixAt(i, mm)); im.receiveShadow = true; im.computeBoundingSphere(); im.name = 'xgGrass'; g.add(im) }
   for (const [x, y, z] of place.lamps) EXTRA_LAMPS.push([x, y, z, 0, 0])
-  return { group: g, tick(t, camera) { uT.value = t % 3600; const p = camera.position; for (const o of parts) if (o.far) o.m.visible = p.distanceTo(o.c) - o.r < o.far } }
+  const halo = lampHalo(place.lamps); g.add(halo)   // 2026-12-18 燈籠光暈
+  return { group: g, tick(t, camera) { uT.value = t % 3600; halo.userData.night(dayLight.value); const p = camera.position; for (const o of parts) if (o.far) o.m.visible = p.distanceTo(o.c) - o.r < o.far } }
 }

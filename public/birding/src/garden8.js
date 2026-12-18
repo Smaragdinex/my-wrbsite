@@ -6,7 +6,7 @@ import { zionTex } from './yosemite.js'
 import { TW_ROCK, TW_WALL } from './xiangu-rock.js'
 import { xgKit } from './xiangu.js'
 import { dayLight, PATH_MAT } from './structures.js'
-import { lampLit, EXTRA_LAMPS } from './lamps.js'
+import { lampLit, EXTRA_LAMPS, lampHalo } from './lamps.js'
 import { LOWMEM } from './device.js'
 
 const VER = new URL(import.meta.url).searchParams.get('v') ?? '', V = (x, y, z) => new THREE.Vector3(x, y, z)
@@ -27,7 +27,7 @@ export const loadGarden8 = () => _load ??= !G8.on ? Promise.resolve(null) : Prom
   for (const [x0, z0, x1, z1, y] of navj.rails) addRailSeg(x0, z0, x1, z1, y)
   for (const q of [...navj.lamps, ...navj.lantern]) EXTRA_LAMPS.push([q[0], q[1], q[2], 0, 0])   // 欄杆小燈、紫藤棚燈籠：晚上照亮旁邊的木板和欄杆
   // 植物（6 MB）不擋進場：跟著一起開始下載，載好才種上去
-  return { bin, idx, floraP: Promise.all([gz('flora.bin.gz'), js('flora.json')]).catch((e) => { console.warn('garden8 flora', e); return null }) }
+  return { bin, idx, lanterns: navj.lantern, floraP: Promise.all([gz('flora.bin.gz'), js('flora.json')]).catch((e) => { console.warn('garden8 flora', e); return null }) }
 }).catch((e) => { console.warn('garden8', e); return null })
 
 const { common, withUV, T3, UVP } = xgKit
@@ -65,6 +65,7 @@ const FAR = { wood: 190, metal: 90, paint: 220, rope: 110, lamp: 120, bark: 220,
 export function buildGarden8(scene, data) {
   if (!data) return null
   const { bin, idx } = data, g = new THREE.Group(); g.name = 'garden8'; g.userData.noMerge = true; scene.add(g)
+  const halo = data.lanterns?.length ? lampHalo(data.lanterns, 2.6) : null; if (halo) g.add(halo)   // 2026-12-18 紫藤棚燈籠的光暈
   const M = mats(), parts = []
   for (const c of idx) {
     const geo = new THREE.BufferGeometry(), mat = c.g === 'path' ? PATH_MAT : M[c.g] ??= c.g === 'fall' ? xgKit.fallMat() : M.wood
@@ -85,7 +86,7 @@ export function buildGarden8(scene, data) {
     m.updateMatrix(); m.matrixAutoUpdate = false; g.add(m); parts.push({ m, far: FAR[c.g] ?? 0, c: V(c.lo[0] + c.sz[0] / 2, c.lo[1] + c.sz[1] / 2, c.lo[2] + c.sz[2] / 2), r: Math.hypot(...c.sz) / 2 })
   }
   let flora = null; data.floraP.then((r) => { if (r) flora = buildFlora(g, { fbin: r[0], fl: r[1] }); data.floraP = null })
-  return { group: g, get flora() { return flora }, tick(t, camera) { xgKit.uT.value = t % 3600; const p = camera.position; const air = p.y > 150; for (const o of parts) if (o.far) o.m.visible = air || p.distanceTo(o.c) - o.r < o.far; flora?.tick(p, air) } }
+  return { group: g, get flora() { return flora }, tick(t, camera) { xgKit.uT.value = t % 3600; halo?.userData.night(dayLight.value); const p = camera.position; const air = p.y > 150; for (const o of parts) if (o.far) o.m.visible = air || p.distanceTo(o.c) - o.r < o.far; flora?.tick(p, air) } }
 }
 
 // ---- 植物：紫藤、鳶尾、睡蓮、杜鵑、繡球、蕨、小雛菊、垂柳、櫻花、楓、山頂那棵樹（tools/garden8-web/flora.py 減面，每種近、遠兩級） ----
