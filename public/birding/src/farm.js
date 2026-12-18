@@ -1,7 +1,8 @@
 // 2026-12-13 水田農地的佈置（地形、田水在 layout.js farmH／alpine.js farmWater）。草稿 docs/farmland/farmland_layout_draft_1213.jpg
 // 田中孤樹、竹叢、工寮＋晒穀場、北邊一排電線桿（電線往下垂）、稻樁田的一叢叢稻樁、田埂雜草、剛退水泥面冒出來的再生稻、南邊花田（油菜花黃／日日春粉）、西端木棧台
 import * as THREE from 'three'
-import { FARM, farmPlot, farmRoadD, alpineHeight, addCollider } from './layout.js'
+import { FARM, farmPlot, farmRoadD, alpineHeight, addCollider, addRailSeg } from './layout.js'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { scatter } from './plants.js'
 import { canopyGeometry, leafify, barkify, leafCardGeometry, leafCardMaterial } from './fju-foliage.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
@@ -52,18 +53,19 @@ export function buildFarm({ lib }) {
     for (const [cx, cz] of clumps) addCollider(cx, cz, 0.7, H(cx, cz) + 6, H(cx, cz) - 0.5)
   }
 
-  // ── 工寮：鐵皮牆＋斜鐵皮屋頂（有點生鏽）、一扇木門；旁邊晒穀場（地形已經是平的水泥色）
+  // ── 農舍（2026-12-19 使用者：「把農田那個房子用 blender 做好」）：原本是一個鐵皮盒子，換成 Blender 做的紅磚瓦屋
+  //    （tools/farmhouse/build.py → models/farm/farmhouse.glb：紅瓦＋筒瓦、亭仔腳、木門窗、西側浪板工具棚和柴堆）。正面朝南（-z）對著晒穀場
   {
-    const [sx, sz, w, d] = F.shed, y = H(sx, sz), hw = 2.7
-    const wallM = new THREE.MeshStandardMaterial({ color: 0x8a9a9c, roughness: 0.55, metalness: 0.35 }), roofM = new THREE.MeshStandardMaterial({ color: 0x9a5a3c, roughness: 0.7, metalness: 0.3 })
-    const body = new THREE.Mesh(new THREE.BoxGeometry(w, hw, d), wallM); body.position.set(sx, y + hw / 2, sz); body.castShadow = true; body.receiveShadow = true; g.add(body)
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(w + 0.8, 0.08, d + 1.0), roofM); roof.position.set(sx, y + hw + 0.35, sz); roof.rotation.x = 0.16; roof.castShadow = true; g.add(roof)
-    const door = new THREE.Mesh(new THREE.BoxGeometry(1.3, 2.1, 0.06), new THREE.MeshStandardMaterial({ color: 0x5a4030, roughness: 0.9 })); door.position.set(sx - 1.5, y + 1.05, sz - d / 2 - 0.03); g.add(door)
-    // 鐵皮的直條紋：細長的盒子貼在牆上
-    const rib = new THREE.BoxGeometry(0.04, hw, 0.04), ribs = new THREE.InstancedMesh(rib, wallM, Math.floor(w / 0.35) * 2), m4 = new THREE.Matrix4(); let k = 0
-    for (let i = 0; i < Math.floor(w / 0.35); i++) for (const s of [-1, 1]) ribs.setMatrixAt(k++, m4.makeTranslation(sx - w / 2 + 0.17 + i * 0.35, y + hw / 2, sz + s * (d / 2 + 0.02)))
-    ribs.computeBoundingSphere(); g.add(ribs)
-    for (let i = -1; i <= 1; i++) addCollider(sx + i * w / 3, sz, d / 2 + 0.3, y + 3.2, y - 0.5)
+    const [sx, sz] = F.shed, y = H(sx, sz)
+    new GLTFLoader().loadAsync('models/farm/farmhouse.glb?v=1').then((gl) => {
+      const o = gl.scene; o.position.set(sx, y, sz); o.name = 'farmhouse'
+      o.traverse((c) => { if (!c.isMesh) return; c.castShadow = true; c.receiveShadow = true; if (c.material.map) { c.material.map.anisotropy = 4 } c.material.side = /leaf/.test(c.material.name) ? THREE.DoubleSide : THREE.FrontSide })
+      g.add(o)
+    }).catch((e) => console.warn('farmhouse', e))
+    // 碰撞：屋身四面牆是線段（跟木道扶手同一套），柱子、工具棚裡的東西是圓。Blender 的 +Y（正面）＝這裡的 -z
+    const X0 = sx - 4.5, X1 = sx + 4.5, Za = sz - 2.8, Zb = sz + 2.8
+    for (const [ax, az, bx, bz] of [[X0, Za, X1, Za], [X1, Za, X1, Zb], [X1, Zb, X0, Zb], [X0, Zb, X0, Za], [sx + 2.0, sz - 3.25, sx + 3.5, sz - 3.25], [X0 - 0.5, sz + 2.2, X0 - 0.5, sz - 0.8]]) addRailSeg(ax, az, bx, bz, y)   // 最後兩段：長板凳、柴堆
+    for (const [dx, dz, r] of [[-4.6, -3.72, 0.1], [-1.55, -3.72, 0.1], [1.55, -3.72, 0.1], [4.6, -3.72, 0.1], [-7.4, 2.3, 0.08], [-7.4, -2.5, 0.08], [-6.55, -0.95, 0.55], [-6.7, -2.0, 0.3], [-6.65, 0.3, 0.4]]) addCollider(sx + dx, sz + dz, r, y + 3, y - 0.5)
   }
 
   // ── 北邊一排電線桿＋兩條電線（往下垂）：燕子、紅鳩、伯勞會停在上面
