@@ -287,6 +287,9 @@ for (const [wi, [x, z, yaw]] of WARM.entries()) {
   for (const [k, [x, z, yaw]] of pts.entries()) {
     if (k % 4 === 0) { setLoad(0.98, tr('準備畫面…')); await new Promise((r) => setTimeout(r, 0)) }
     if (warmSkip(x, z)) continue
+    // 2026-12-18 iPad Air 5 讀到 81% 就「顯示記憶體不夠」：省記憶體模式只先上傳出生點 120 m 內的步道。遠的反正進場後會被預算卸掉（gpubudget），
+    // 先全部送進顯示卡只是把讀取結束那一刻推到最高（量到進場 471 MB、其中當下用到的只有 224 MB）。?warmall=1 恢復全部
+    if (LOWMEM && Math.hypot(x - home.p.x, z - home.p.z) > 120 && !/[?&]warmall=1/.test(location.search)) continue
     for (const dy of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
       camera.position.set(x, supportAt(x, z, 99).y + 1.7, z); camera.rotation.set(0, yaw + dy, 0, 'YXZ'); camera.updateMatrixWorld()
       world.tick(0, 0.016); world.lodSync?.(camera); world.render()
