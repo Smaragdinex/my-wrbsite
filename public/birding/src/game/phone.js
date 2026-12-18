@@ -84,7 +84,9 @@ function findBird(text, birds) {
   if (best) best._exact = bs >= 1.5   // 講出完整的名字（「貓頭鷹」對到「XX貓頭鷹」不算）
   return bs >= 0.66 ? best : null
 }
-const WANT_RARE = /稀有|罕見|珍貴|rare|희귀|珍しい|レア/i
+const WANT_RARE = /稀有|罕見|珍貴|特別|厲害|少見|rare|special|unusual|uncommon|희귀|珍しい|レア/i
+// 2026-12-18 使用者：推薦要挑特別的（像黑冠麻鷺）→ 招牌鳥（不稀有但有特色）跟稀有的一樣優先；問「附近好拍的」先看 100 m 內有沒有
+const STAR = new Set(['nightheron', 'kingfisher', 'barbet', 'spoonbill'])
 const WANT_ANY = /鳥在哪|鳥最多|哪裡有鳥|哪邊有鳥|找鳥|幫我|推薦|(?<!為)什麼鳥|哪些鳥|有什麼|好拍|附近|拍什麼|去哪|recommend|what bird|which bird|any bird|anything|nearby|near me|where should|what should i (shoot|photograph|look for|do)|what (do i do|now)\b|can you help|help me|what can i do|(要|該|可以)(幹嘛|幹什麼|做什麼|做啥)|what can i (shoot|photograph)|what to (shoot|photograph)|추천|어떤 새|근처|おすすめ|どんな鳥|近く/i
 const BYE = /掰|再見|謝謝|沒事了|不用了|不用|bye|thanks|thank you|that's all|no thanks|고마|안녕|ありがとう|じゃあね/i
 // 2026-11-29 使用者：「一直說收訊不太好」→ 量過 50 句常見問法，打招呼、問時間、店在哪、怎麼賺錢、講類別（貓頭鷹、老鷹、鴿子）全部掉到「聽不懂」。
@@ -687,7 +689,12 @@ export function createPhone({ world, camera, hud, state, presence, getHour, play
       if (!here.length) return { kind: 'none', clip: 'none', text: L(T.none)() }
       const seen = new Set(state.seen ?? [])
       const rare = here.find((h) => isRare(h.x.def.id) && !seen.has(h.x.def.id)) ?? here.find((h) => isRare(h.x.def.id))
-      const pick = WANT_RARE.test(text) ? rare : here.find((h) => !seen.has(h.x.def.id)) ?? rare ?? here[0]
+      const special = (h) => isRare(h.x.def.id) || STAR.has(h.x.def.id)
+      const sp = here.find((h) => special(h) && !seen.has(h.x.def.id)) ?? here.find(special)
+      // 2026-12-18 使用者：「根據玩家沒拍過、好找的先，再慢慢推進稀有的」→ 沒拍過的照「距離＋稀有度每高一級當成多走 120 m」排，最小的先推薦
+      const tier = (h) => ({ 很常見: 0, 普通: 1, 不常見: 2, 稀有: 3, 非常稀有: 4 })[RARE(h.x.def.id)] ?? 1
+      const easy = here.filter((h) => !seen.has(h.x.def.id)).sort((p, q) => (p.d + 120 * tier(p)) - (q.d + 120 * tier(q)))[0]
+      const pick = WANT_RARE.test(text) ? (/稀有|罕見|珍貴|rare|희귀|珍しい|レア/i.test(text) ? rare ?? sp : sp) : easy ?? rare ?? here[0]
       if (pick) { const f = facts(pick.x); return { kind: 'rec', f, text: L(isRare(pick.x.def.id) ? T.recRare : T.rec)(f) } }
     }
     if (BYE.test(text)) return { kind: 'bye', clip: 'bye', text: L(T.bye)() }
