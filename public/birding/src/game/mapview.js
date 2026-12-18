@@ -70,7 +70,7 @@ export function createMapView({ camera, onClose, onMarks }) {
   el.id = 'mapview'; el.hidden = true
   el.innerHTML = `<canvas></canvas>
     <div class="mv-top"><h2>${tr('地圖')}</h2><span class="mv-tip">${tr('滾輪縮放・拖曳移動')}</span>
-      <button class="btn ghost" data-me>${tr('我的位置')}</button><button class="btn ghost" data-close>${tr('關閉（M）')}</button></div>
+      <button class="btn ghost" data-me>${tr('我的位置')}</button><button class="btn ghost" data-close aria-label="${tr('關閉（M）')}" style="font-size:20px;line-height:1;padding:6px 14px">✕</button></div>
     <div class="mv-north">N<span>▲</span></div>
     <div class="mv-load">${tr('載入地圖中…')}</div>`
   document.body.appendChild(el)

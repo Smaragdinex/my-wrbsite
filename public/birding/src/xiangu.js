@@ -69,8 +69,8 @@ const mats = () => {
   M.metal = common(S({ roughness: 0.55, metalness: 0.5 }), 'metal', 'diffuseColor.rgb = mix(vec3(.045, .042, .04), vec3(.12, .055, .025), smoothstep(.55, .8, zn(q.xy * 14.0 + q.z * 11.0)));')
   M.paint = common(S({ roughness: 0.5 }), 'paint', 'diffuseColor.rgb = mix(vec3(.13, .022, .014), vec3(.21, .04, .022), zn(q.xy * 3.0 + q.z * 2.0));')
   M.tile = common(S({ roughness: 0.62 }), 'tile', 'diffuseColor.rgb = mix(mix(vec3(.035, .045, .045), vec3(.075, .09, .088), zn(q.xy * 5.0)), vec3(.05, .075, .025), smoothstep(.62, .85, zn(q.xy * 1.3 + 4.0)) * .6);')
-  M.lantern = withUV(common(S({ roughness: 0.7 }), 'lantern', 'diffuseColor.rgb = vec3(.6, .25, .08);', { pars: UVP, cave: false,
-    after: '{ float y = vUvX.x, e1 = (y - .24) / .17, g = exp(-e1 * e1), fb = zn(vUvX * vec2(90, 40)) * .25 + zn(vUvX * vec2(14, 160)) * .15, fold = .5 + .5 * sin(y * 6.2832 / .036); float fr = clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0); outgoingLight += mix(vec3(1.0, .2, .03), vec3(1.0, .5, .16), g * fr) * (.4 + .75 * g) * (.78 + fb) * mix(.72, 1.0, fold) * mix(.5, 1.35, fr * fr) * mix(2.9, .42, uDay); }   /* 2026-12-18 正對鏡頭的中間最亮（看得到裡面的火）、輪廓暗一點偏紅：有立體感，不是一片平的橘色 */' }))
+  M.lantern = withUV(common(S({ roughness: 0.7 }), 'lantern', 'diffuseColor.rgb = vec3(.52, .045, .025);', { pars: UVP, cave: false,
+    after: '{ float y = vUvX.x, e1 = (y - .24) / .17, g = exp(-e1 * e1), fb = zn(vUvX * vec2(90, 40)) * .25 + zn(vUvX * vec2(14, 160)) * .15, fold = .5 + .5 * sin(y * 6.2832 / .036); float fr = clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0); outgoingLight += mix(vec3(1.0, .05, .015), vec3(1.0, .32, .08), g * fr * fr) * (.45 + .75 * g) * (.78 + fb) * mix(.72, 1.0, fold) * mix(.5, 1.35, fr * fr) * mix(3.4, .3, uDay); }   /* 2026-12-18 九份紅燈籠：紙是正紅、只有正中間透出暖橘 */   /* 2026-12-18 正對鏡頭的中間最亮（看得到裡面的火）、輪廓暗一點偏紅：有立體感，不是一片平的橘色 */' }))
   for (const k of ['terr', 'wall', 'stone', 'wood', 'drip']) lampLit(M[k])
   return M
 }
@@ -153,7 +153,7 @@ function build(scene, { bin, idx, place }, { lib, kit }) {
   }
   for (const [n, l] of Object.entries(fl)) scatter(g, lib[n], l, { cast: false })
   for (const [n, l] of Object.entries(gl)) { const im = new THREE.InstancedMesh(kit.geo[n], kit.grassM, l.length); l.forEach((mm, i) => im.setMatrixAt(i, mm)); im.receiveShadow = true; im.computeBoundingSphere(); im.name = 'xgGrass'; g.add(im) }
-  for (const [x, y, z] of place.lamps) EXTRA_LAMPS.push([x, y, z, 0, 0])
+  for (const [x, y, z] of place.lamps) EXTRA_LAMPS.push([x, y, z, 0, 0, 1])
   const halo = lampHalo(place.lamps); g.add(halo)   // 2026-12-18 燈籠光暈
   // 2026-12-18 使用者：「加入光源照進峽谷瀑布」→ 天坑（瀑布潭，中心約 204, 165、水面高 35、崖頂 75）上方斜斜射下來的幾道光束。
   // 不是真的光源：每道兩片交叉的半透明片（加色混合、不寫深度），邊緣柔、有細條紋、慢慢晃；白天才有，晚上淡掉。平板一樣只多 1 次繪製

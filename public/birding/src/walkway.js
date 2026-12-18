@@ -350,7 +350,7 @@ export function buildWalkways(scene, kit) {
     const lampLast = new THREE.Vector3(1e9, 0, 0)
     const allLamps = lampAt.concat(bridgeLanterns().map(([x, y, z]) => [x, y + 0.1, z, 0, 0])).concat(EXTRA_LAMPS)   // EXTRA_LAMPS：花園螺旋步道（structures.js）   // 2026-11-14 石拱橋的石燈籠也打光（光源點放在燈籠底部：火袋高 1.2 m，照到橋面太暗）
     const pickLamps = (cp) => { const order = allLamps.map((l, i) => [(l[0] - cp.x) ** 2 + (l[2] - cp.z) ** 2, i]).sort((a, b) => a[0] - b[0]).slice(0, LAMP_MAX)
-      for (let i = 0; i < LAMP_MAX; i++) { const o = order[i]; if (!o) { LAMP_U.uLampP.value[i].set(0, -999, 0); continue } const [x, y, z, nx, nz] = allLamps[o[1]]; LAMP_U.uLampP.value[i].set(x - nx * 0.06, y - 0.02, z - nz * 0.06) } }
+      for (let i = 0; i < LAMP_MAX; i++) { const o = order[i]; if (!o) { LAMP_U.uLampP.value[i].set(0, -999, 0, 0); continue } const [x, y, z, nx, nz, red] = allLamps[o[1]]; LAMP_U.uLampP.value[i].set(x - nx * 0.06, y - 0.02, z - nz * 0.06, red || 0) } }
     pickLamps(new THREE.Vector3())
     glow.onBeforeRender = (r, sc, cam) => { if (cam && cam.position.distanceToSquared(lampLast) > 9) { lampLast.copy(cam.position); pickLamps(cam.position) } const k = gm.emissiveIntensity / 2.4; LAMP_U.uLampOn.value = k; hp.material.opacity = 0.75 * k; hp.visible = k > 0.01 }
     glow.frustumCulled = false

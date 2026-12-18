@@ -597,6 +597,8 @@ body.touch, body.touch canvas { touch-action: none; -webkit-user-select: none; u
 #touch .t-shoot.down { transform: none; background: rgba(255, 255, 255, 0.16); }
 #touch .t-shoot.down i { transform: scale(0.84); background: #ffd54a; }
 #touch .t-jump { right: calc(124px + env(safe-area-inset-right)); bottom: calc(30px + env(safe-area-inset-bottom)); width: 56px; height: 56px; }
+#touch .t-sneak { right: calc(190px + env(safe-area-inset-right)); bottom: calc(30px + env(safe-area-inset-bottom)); width: 56px; height: 56px; }   /* 2026-12-18 跳、蹲排在一起 */
+#touch .t-sneak svg, #touch .t-jump svg { width: 30px; height: 30px; }
 #touch .t-e { right: calc(40px + env(safe-area-inset-right)); bottom: calc(134px + env(safe-area-inset-bottom)); width: 58px; height: 58px; }
 #touch .t-e span { font: 700 21px/1 ui-rounded, system-ui, sans-serif; }
 #touch .t-lens { right: calc(116px + env(safe-area-inset-right)); bottom: calc(104px + env(safe-area-inset-bottom)); width: 52px; height: 52px; }

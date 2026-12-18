@@ -66,13 +66,16 @@ export function condText(c) {
 // 每日委託：從玩家拍過的鳥（加上門口幾種常見鳥）挑，保證做得到
 const EASY = ['sparrow', 'dove', 'bulbul', 'whiteeye', 'egret', 'heron', 'moorhen']
 const OWLS = ['woodowl', 'grassowl', 'scopsowl', 'mtscops']
-function rollDaily(seen, rnd) {
+const DAILY_N = 5
+function rollDaily(seen, rnd, have = []) {
   const pool = [...new Set([...EASY, ...seen])].filter((id) => VALUE[id])
   const pick = (a) => a[Math.floor(rnd() * a.length)]
   const out = [], used = new Set()
-  const kinds = ['score', 'flight', 'when', 'wet', 'score'].sort(() => rnd() - 0.5)
+  // 2026-12-18 手機任務列表一頁 6 筆＝主線 1＋每日 5（跟 UE 版一致），每日委託從 3 個加到 5 個；have＝舊存檔已經有的（補滿用）
+  const kinds = ['score', 'flight', 'when', 'wet', 'score', 'score', 'when', 'flight', 'score', 'score', 'score'].sort(() => rnd() - 0.5)
+  for (const c0 of have) { out.push(c0); used.add(c0.bird ?? '*') }
   for (const kind of kinds) {
-    if (out.length >= 3) break
+    if (out.length >= DAILY_N) break
     let c = null
     if (kind === 'score') { const b = pick(pool); c = { bird: b, min: pick([75, 80, 85, 90]) } }
     // 飛行：用跑的、用游的鳥很少真的飛起來，不出
@@ -96,6 +99,7 @@ export function createCommissions(state, { onChange } = {}) {
   const cs = (state.comm ??= { main: 0, day: 1, daily: [], done: [] })
   const seedRnd = (n) => () => ((n = (n * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff)
   if (!cs.daily.length) cs.daily = rollDaily(state.seen ?? [], seedRnd(cs.day * 7919 + Date.now() % 997))
+  else if (cs.daily.length < DAILY_N) cs.daily = rollDaily(state.seen ?? [], seedRnd(cs.day * 7919 + Date.now() % 997), cs.daily)   // 舊存檔只有 3 個：補到 5 個（原本的 3 個和完成紀錄不動）
   let lastHour = null
   const mainC = () => MAIN[cs.main] ?? null
   // 現在接著的委託（主線在前、每日照獎金高到低）

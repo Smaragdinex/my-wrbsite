@@ -26,12 +26,12 @@ export function createTouch({ player, camera, cam, panelOpen, closeTop, ownClose
       <button data-a="guide" aria-label="${tr('鳥類圖鑑')}">${ICON.book}</button>
       <button data-k="Tab" aria-label="${tr('相簿')}">${ICON.album}</button>
       <button data-k="KeyP" aria-label="${tr('電話')}">${ICON.phone}</button>
-      <button data-a="sneak" aria-label="${tr('蹲低')}">${ICON.sneak}</button>
     </div>
     <div class="t-zoom" hidden><b>＋</b><i></i><b>－</b></div>
     <div class="t-pad">
       <button class="t-e" data-k="KeyE" hidden><span>E</span></button>
       <button class="t-lens" data-k="KeyQ" aria-label="${tr('換鏡頭')}" hidden>${ICON.lens}</button>
+      <button class="t-sneak" data-a="sneak" aria-label="${tr('蹲低')}">${ICON.sneak}</button>   <!-- 2026-12-18 使用者：「右下按鈕應該是跳 跟 蹲下 放在一起」→ 蹲從左上搬到右下、緊貼在跳的左邊 -->
       <button class="t-jump" data-a="jump" aria-label="${tr('跳')}">${ICON.jump}</button>
       <button class="t-cam" data-a="cam" aria-label="${tr('相機')}">${ICON.cam}</button>
       <button class="t-shoot" data-a="shoot" aria-label="${tr('快門')}" hidden><i></i></button>

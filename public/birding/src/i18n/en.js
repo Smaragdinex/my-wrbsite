@@ -240,6 +240,8 @@ export const UI = {
  "錢包": "Wallet",
  "圖鑑": "Guide",
  "圖鑑 {n} 種": "{n} species in guide",
+ "任務": "Tasks",
+ "還有 {n} 個": "{n} left",
  "今天沒有委託": "No request today",
  "再按 P 打給 Irene・Backspace 收起": "P again to call Irene · Backspace to put away",
  "晴": "Sunny",

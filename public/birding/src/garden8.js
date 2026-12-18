@@ -25,7 +25,7 @@ export const loadGarden8 = () => _load ??= !G8.on ? Promise.resolve(null) : Prom
     setG8Solid({ x0: x2 / 2, z0: z2 / 2, nx, nz, lo: new Int16Array(nav, 16, n), hi: new Int16Array(nav, 16 + n * 2, n) })
     setG8Cover({ x0: x2 / 2, z0: z2 / 2, nx, nz, c: 0.5, d: new Uint8Array(nav, 16 + n * 4, n) }) }
   for (const [x0, z0, x1, z1, y] of navj.rails) addRailSeg(x0, z0, x1, z1, y)
-  for (const q of [...navj.lamps, ...navj.lantern]) EXTRA_LAMPS.push([q[0], q[1], q[2], 0, 0])   // 欄杆小燈、紫藤棚燈籠：晚上照亮旁邊的木板和欄杆
+  for (const q of navj.lamps) EXTRA_LAMPS.push([q[0], q[1], q[2], 0, 0]); for (const q of navj.lantern) EXTRA_LAMPS.push([q[0], q[1], q[2], 0, 0, 1])   // 欄杆小燈、紫藤棚燈籠：晚上照亮旁邊的木板和欄杆
   // 植物（6 MB）不擋進場：跟著一起開始下載，載好才種上去
   return { bin, idx, lanterns: navj.lantern, floraP: Promise.all([gz('flora.bin.gz'), js('flora.json')]).catch((e) => { console.warn('garden8 flora', e); return null }) }
 }).catch((e) => { console.warn('garden8', e); return null })
