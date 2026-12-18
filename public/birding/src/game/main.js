@@ -22,7 +22,8 @@ import { judgePhoto, loadLLM, useCloudLLM, llm, rawGen, RARITY } from './judge.j
 import { createFlight, flyModels } from './flight.js'
 import { createPresence } from './presence.js'
 import { createPhone } from './phone.js'
-import { createMapView } from './mapview.js'
+import { createMapView, MAP } from './mapview.js'
+import { createNav } from './nav.js'
 import { priceFor } from './scoring.js'
 import { createViewmodel } from './viewmodel.js'
 import { createUiFx } from './ui-fx.js'
@@ -159,7 +160,10 @@ for (const ev of ['touchstart', 'touchmove', 'touchend', 'pointerdown', 'mousedo
 const mapView = createMapView({ camera, onMarks: (m) => {
   mapTip.hidden = !m; mapTipT = m ? 40 : 0; if (!m) return
   mapTip.innerHTML = (TOUCH_UI ? '' : '<kbd>M</kbd>') + '<span></span>'; mapTip.lastChild.textContent = tr(TOUCH_UI ? '點這裡看地圖：{b}的大概位置圈好了' : '打開地圖：{b}的大概位置圈好了', { b: m.name })
-}, onClose: (why) => why === 'esc' ? player.controls.dispatchEvent({ type: 'unlock' }) : relock() })
+}, onClose: (why) => why === 'esc' ? player.controls.dispatchEvent({ type: 'unlock' }) : relock(),
+  onNav: (d) => { nav.start(d); mapView.close('m') }, getRoute: () => nav.route })
+// 2026-12-18 手機導航（nav.js）：A* 沿步道找最短路，畫在手機上；目的地＝Irene 圈的鳥、相機行、各分區
+const nav = createNav({ camera, tr, toast: (s) => hud.toast(s, 4), onChange: (why) => { if (why === 'start') hud.toast(tr(TOUCH_UI ? '開始導航：{p}（點手機看路線）' : '開始導航：{p}（按 P 拿起手機看路線）', { p: nav.dest.name }), 4) } }); window.__nav = nav
 const panelOpen = () => !!window.__phoneObj?.cursor || otherPanel()
 const otherPanel = () => mapView.isOpen || album.isOpen || shop.isOpen || product.isOpen || cam.panelOpen || guide.isOpen || appraisal.watching
 const openPanel = (pnl) => { pnl.open(); player.controls.unlock() }
@@ -398,7 +402,9 @@ function frame() {
 // 鳥什麼時候在：每日排程＋活動時段＋飛來飛走（presence.js；PARK_PLAN.md）
 const presence = createPresence({ world, camera, flight, hud, state, save, rec: REC })
 let phoneWas = false
-const phone = createPhone({ world, camera, hud, state, presence, comm, getHour: () => hour, player, onSpot: (o) => mapView.mark(o) }); window.__phoneObj = phone   // 2026-11-27 P：打電話問老闆鳥在哪
+const phone = createPhone({ world, camera, hud, state, presence, comm, nav, MAP, places: () => mapView.places(), getHour: () => hour, player, onSpot: (o) => { mapView.mark(o)
+  // 問 Irene 鳥在哪：圈好之後自動導航到那個圈（圈跟著鳥移、拍到就結束；現在不在的鳥不導航）
+  const m = mapView.marks.find((x) => x.id === o.id); if (m && !o.when) nav.start({ name: o.name, kind: 'bird', x: m.x, z: m.z, r: m.r, pos: () => m, alive: () => mapView.marks.includes(m) }) } }); window.__phoneObj = phone   // 2026-11-27 P：打電話問老闆鳥在哪
 // 串流載入：還沒有模型的鳥在背景由近到遠補上；補上一隻就接上驚飛和出沒時段
 // 2026-11-12 使用者：稀有的鳥讀完再讓牠飛入——稀有、非常稀有的排到最後才載（進場時先把常見的載完，畫面比較快齊）；
 // 載好的時候玩家在附近（6～130 m）就從遠處飛進來降落，不是憑空出現
@@ -418,6 +424,7 @@ function tick(dt, t) {
   if (!panelOpen()) { hour = (hour + dt * 24 / DAY_SEC) % 24; world.time.setTime(hour) }
   hud.setClock(hour)
   hud.setClimate(world.climate)
+  nav.update(dt)
   comm.tickHour(hour)
   amb.tick(dt, { hour, pos: camera.position, rain: world.weather.rain, storm: world.weather.storm })
   if (world.weather.rain > 0.3 !== wasRaining) { wasRaining = !wasRaining; if (wasRaining && !menuCam) hud.toast(tr('開始下雨了')) }

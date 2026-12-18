@@ -65,7 +65,7 @@ function place(m) {   // 圈的中心：離鳥最多 0.6 個半徑，隨機方�
   const a = Math.random() * Math.PI * 2, d = m.r * (0.2 + 0.4 * Math.random())
   m.x = m.bird.target.x + Math.cos(a) * d; m.z = m.bird.target.z + Math.sin(a) * d
 }
-export function createMapView({ camera, onClose, onMarks }) {
+export function createMapView({ camera, onClose, onMarks, onNav, getRoute }) {
   const el = document.createElement('div')
   el.id = 'mapview'; el.hidden = true
   el.innerHTML = `<canvas></canvas>
@@ -80,6 +80,10 @@ export function createMapView({ camera, onClose, onMarks }) {
   const view = { cx: 0, cz: 0, s: 1 }
   let raf = 0, t0 = performance.now()
   let marks = [], fresh = null   // fresh＝剛圈好、玩家還沒打開地圖看過的那個
+  const hitBox = []
+  const shopDest = () => ({ name: tr('相機行'), x: STORE.X0 + 2.8, z: 0, r: 8, kind: 'shop' })
+  // 導航目的地清單：相機行＋各分區（Demo 關閉的區不列）
+  const places = () => { LABELS ??= computeLabels(); return [shopDest(), ...LABELS.filter((L) => !(demoOn() && demoClosed(L.x, L.z))).map((L) => ({ name: nm(L.k), x: L.x, z: L.z, r: 18, kind: 'zone' }))] }
   function mark({ id, name, bird, when = '', rare = false }) {
     let m = marks.find((x) => x.id === id)
     if (m) { marks.splice(marks.indexOf(m), 1); m.bird = bird } else { m = { id, bird, r: MARK_R * (rare ? 1.3 : 1), seed: Math.random() * 6.28 }; place(m) }
@@ -141,6 +145,7 @@ export function createMapView({ camera, onClose, onMarks }) {
     ctx.font = `700 ${fs}px "Noto Sans TC", "PingFang TC", system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
     ctx.lineJoin = 'round'
     const m0 = me(), PX = sx(m0.x), PY = sy(m0.z)
+    hitBox.length = 0
     for (const L of LABELS) {
       const X = sx(L.x), s = nm(L.k); let Y = sy(L.z)
       const hw = ctx.measureText(s).width / 2
@@ -149,6 +154,7 @@ export function createMapView({ camera, onClose, onMarks }) {
       if (hit) { const r = Math.max(hit.r * view.s, 22); Y = sy(hit.z) + r + (sy(hit.z) - r - 22 > 70 ? 24 : 54) }   // 跟圈、鳥名疊到：地名移到圈下面
       ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(20,30,24,.75)'; ctx.strokeText(s, X, Y)
       ctx.fillStyle = '#fbf6e9'; ctx.fillText(s, X, Y)
+      hitBox.push({ x: X, y: Y, hw: hw + 10, hh: fs * 0.8, d: { name: s, x: L.x, z: L.z, r: 18, kind: 'zone' } })   // 2026-12-18 點分區名稱＝導航到那一區
     }
     // 相機行
     { const X = sx(STORE.CX), Y = sy(0)
@@ -156,6 +162,8 @@ export function createMapView({ camera, onClose, onMarks }) {
       ctx.beginPath(); ctx.arc(X, Y, 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke()
       ctx.font = `700 ${Math.max(11, fs - 4)}px "Noto Sans TC", "PingFang TC", system-ui, sans-serif`
       const s = tr('相機行'); ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(20,30,24,.75)'; ctx.strokeText(s, X, Y - 18); ctx.fillStyle = '#ffd98a'; ctx.fillText(s, X, Y - 18) }
+    hitBox.push({ x: sx(STORE.CX), y: sy(0) - 10, hw: 40, hh: 22, d: shopDest() })
+    { const rt = getRoute?.(); if (rt?.length > 1) { ctx.save(); ctx.lineJoin = ctx.lineCap = 'round'; for (const [lw, col] of [[8, 'rgba(255,255,255,.9)'], [4.5, '#2f7df6']]) { ctx.lineWidth = lw; ctx.strokeStyle = col; ctx.beginPath(); rt.forEach(([x, z], i) => ctx[i ? 'lineTo' : 'moveTo'](sx(x), sy(z))); ctx.stroke() } ctx.restore() } }   // 導航中的路線
     for (const m of marks) drawMark(m)
     // 你在這裡：脈動的圈＋面向箭頭
     const m = me(), X = sx(m.x), Y = sy(m.z), k = ((performance.now() - t0) / 1400) % 1
@@ -194,9 +202,14 @@ export function createMapView({ camera, onClose, onMarks }) {
     view.cx = wx - (px - W() / 2) / view.s; view.cz = wz + (py - H() / 2) / view.s; clampView()
   }, { passive: false })
   let drag = null
-  cv.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY, cx: view.cx, cz: view.cz }; cv.setPointerCapture(e.pointerId); el.classList.add('drag') })
+  cv.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY, cx: view.cx, cz: view.cz, x0: e.clientX, y0: e.clientY }; cv.setPointerCapture(e.pointerId); el.classList.add('drag') })
   cv.addEventListener('pointermove', (e) => { if (!drag) return; view.cx = drag.cx - (e.clientX - drag.x) / view.s; view.cz = drag.cz + (e.clientY - drag.y) / view.s; clampView() })
-  const up = () => { drag = null; el.classList.remove('drag') }
+  const up = (e) => {
+    if (drag && e?.type === 'pointerup' && Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < 7 && onNav) {   // 沒拖動＝點一下：點到分區名稱／相機行就導航過去
+      const r = cv.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top, h = hitBox.find((b) => Math.abs(px - b.x) < b.hw && Math.abs(py - b.y) < b.hh)
+      if (h && !(demoOn() && demoClosed(h.d.x, h.d.z))) { drag = null; el.classList.remove('drag'); onNav(h.d); return }
+    }
+    drag = null; el.classList.remove('drag') }
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up)
   el.addEventListener('click', (e) => { if (e.target.closest('[data-close]')) close('m'); if (e.target.closest('[data-me]')) centerMe() })
   addEventListener('resize', () => { if (!el.hidden) clampView() })
@@ -208,5 +221,5 @@ export function createMapView({ camera, onClose, onMarks }) {
     if (e.code === 'Tab') e.preventDefault()
     return true   // 地圖開著：其他按鍵都不給遊戲
   }
-  return { open, close, key, mark, found, get marks() { return marks }, get isOpen() { return !el.hidden } }
+  return { open, close, key, mark, found, places, get marks() { return marks }, get isOpen() { return !el.hidden } }
 }

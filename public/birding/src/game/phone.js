@@ -207,7 +207,7 @@ const T_FACT = {
   ja: (n, t) => `${n}ね。${t}今どこにいるか教えようか？`,
 }
 
-export function createPhone({ world, camera, hud, state, presence, comm, getHour, player, onSpot }) {
+export function createPhone({ world, camera, hud, state, presence, comm, nav, MAP, places, getHour, player, onSpot }) {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition
   // 2026-12-15 使用者「掛斷電話在右下電話介面，然後讓手機介面有 iPhone 樣子，跟我們另一個遊戲一樣概念」（另一個遊戲＝《夜不肯散》的手機道具：全螢幕、圓角、狀態列）
   // → 右下角一支手機：動態島、狀態列（時間是遊戲裡的時間）、通話畫面（名字、通話秒數、對話泡泡）、底下三顆圓鈕（說話／紅色掛斷／打字）。
@@ -250,8 +250,11 @@ export function createPhone({ world, camera, hud, state, presence, comm, getHour
           <button type="button" class="ph-app map" data-k="KeyM"><i>${IC.map}</i><u>M</u>${tr('地圖')}</button>
           <button type="button" class="ph-app guide" data-k="KeyE"><i><img src="models/guide/found-emblem.webp" alt=""></i><u>E</u>${tr('圖鑑')}</button>
           <button type="button" class="ph-app tasks" data-k="KeyT"><i><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 7h9M9.5 12h9M9.5 17h9M4.6 7l1 1 1.8-2M4.6 12l1 1 1.8-2M4.6 17l1 1 1.8-2"/></svg></i><u>T</u>${tr('任務')}</button>
+          <button type="button" class="ph-app navi" data-k="KeyN"><i><svg viewBox="0 0 24 24" fill="#fff" stroke="none" aria-hidden="true"><path d="M12 3.2 19.2 20 12 16.4 4.8 20z"/></svg></i><u>N</u>${tr('導航')}</button>
         </div>
         <div class="ph-hs-tip"></div>
+        <div class="ph-dest" hidden><div class="ph-tk-h"><button type="button" class="ph-tk-back ph-ds-back" aria-label="${tr('返回')}">‹</button><b>${tr('導航到哪裡？')}</b></div><div class="ph-ds-list"></div></div>
+        <div class="ph-nav" hidden><div class="ph-nv-top"><i class="ph-nv-arrow"><svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M12 2.5 20 13h-5v8.5H9V13H4z"/></svg></i><div><b></b><span></span></div></div><canvas></canvas><div class="ph-nv-bot"><button type="button" class="ph-nv-list">${tr('換目的地')}</button><button type="button" class="ph-nv-end">${tr('結束導航')}</button></div></div>
         <div class="ph-tasks" hidden><div class="ph-tk-h"><button type="button" class="ph-tk-back" aria-label="${tr('返回')}">‹</button><b>${tr('任務')}</b><span></span></div><div class="ph-tk-list"></div></div>
         <button type="button" class="ph-hs-close">${tr('收起手機')}</button>
       </div>
@@ -265,7 +268,7 @@ export function createPhone({ world, camera, hud, state, presence, comm, getHour
 .ph-hs-tile.wide{grid-column:1/-1;display:flex;align-items:center;gap:10px}.ph-hs-tile.wide>i{flex:none;width:34px;height:34px;border-radius:10px;background:#8a5518;display:grid;place-items:center}.ph-hs-tile.wide>i svg{width:19px;height:19px}.ph-hs-tile.wide b{font-size:13.5px;white-space:normal;line-height:1.25}
 .ph-hs-dock{margin-top:auto;display:flex;justify-content:space-between;background:rgba(10,24,22,.42);border:1px solid rgba(255,255,255,.12);border-radius:22px;padding:10px 12px 7px}
 .ph-app{all:unset;position:relative;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:10px;color:#fff;cursor:pointer;-webkit-tap-highlight-color:transparent}.ph-app>i{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;box-shadow:0 2px 6px rgba(0,0,0,.3)}.ph-app>i svg{width:23px;height:23px}.ph-app>i img{width:31px;height:31px}
-.ph-app.call>i{background:linear-gradient(#5ee27a,#1fb24a)}.ph-app.map>i{background:linear-gradient(#f4f1e6,#cdd8c0);color:#2f5d46}.ph-app.guide>i{background:linear-gradient(#7a2a22,#4a1612)}.ph-app.tasks>i{background:linear-gradient(#ffd76a,#f08a3c)}.phone.ph-homeon .ph-hs{position:relative}.ph-tasks{position:absolute;inset:0;z-index:3;display:flex;flex-direction:column;background:#0c1c19;border-radius:14px;padding:10px 10px 8px;box-sizing:border-box;color:#fff}.ph-tasks[hidden]{display:none}.ph-tk-h{display:flex;align-items:center;gap:8px;margin:0 2px 7px}.ph-tk-h b{font-size:15px;flex:1}.ph-tk-h span{font-size:10.5px;opacity:.7}.ph-tk-back{all:unset;width:30px;height:30px;border-radius:50%;background:rgba(255,255,255,.16);display:grid;place-items:center;font-size:21px;line-height:1;cursor:pointer;-webkit-tap-highlight-color:transparent}.ph-tk-list{flex:1;min-height:0;display:grid;grid-template-rows:repeat(6,minmax(0,1fr));gap:5px}.ph-tk{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:2px 7px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);border-radius:11px;padding:4px 9px;min-height:0;overflow:hidden}.ph-tk em{font-style:normal;font-size:9.5px;font-weight:700;padding:2px 6px;border-radius:7px;background:#3f6f5a}.ph-tk.main em{background:#b8791f}.ph-tk p{margin:0;font-size:11.5px;line-height:1.25;min-width:0}.ph-tk strong{font-size:12px;color:#ffd76a;font-variant-numeric:tabular-nums}.ph-tk.done{opacity:.5}.ph-tk.done p{text-decoration:line-through}.ph-tk.done strong{color:#9fe0b0}.ph-tk.none{grid-template-columns:1fr;text-align:center;opacity:.45;font-size:11px;border-style:dashed}
+.ph-app.call>i{background:linear-gradient(#5ee27a,#1fb24a)}.ph-app.map>i{background:linear-gradient(#f4f1e6,#cdd8c0);color:#2f5d46}.ph-app.guide>i{background:linear-gradient(#7a2a22,#4a1612)}.ph-app.tasks>i{background:linear-gradient(#ffd76a,#f08a3c)}.ph-app.navi>i{background:linear-gradient(#5aa7ff,#2463e0)}.ph-hs-dock .ph-app>i{width:37px;height:37px;border-radius:11px}.ph-hs-dock .ph-app>i svg{width:21px;height:21px}.ph-hs-dock .ph-app>i img{width:28px;height:28px}.ph-hs-dock{padding:10px 8px 7px}.ph-dest,.ph-nav{position:absolute;inset:0;z-index:3;display:flex;flex-direction:column;background:#0c1c19;border-radius:14px;box-sizing:border-box;color:#fff;overflow:hidden}.ph-dest{padding:10px 10px 8px}.ph-dest[hidden],.ph-nav[hidden]{display:none}.ph-ds-list{flex:1;min-height:0;display:flex;flex-direction:column;gap:4px;overflow-y:auto;-webkit-overflow-scrolling:touch}.ph-ds{all:unset;display:flex;align-items:center;gap:8px;flex:1 0 24px;max-height:34px;padding:0 10px;border-radius:9px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);font-size:11.5px;cursor:pointer;-webkit-tap-highlight-color:transparent}.ph-ds b{flex:1;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ph-ds span{opacity:.75;font-variant-numeric:tabular-nums;font-size:10.5px}.ph-ds.sel{outline:2px solid #5aa7ff}.ph-ds.shop b{color:#ffd98a}.ph-nv-top{display:flex;align-items:center;gap:9px;background:#1d8a4c;padding:9px 11px 9px 9px}.ph-nv-arrow{flex:none;width:36px;height:36px;display:grid;place-items:center}.ph-nv-arrow svg{width:32px;height:32px;transition:transform .15s}.ph-nv-top div{min-width:0}.ph-nv-top b{display:block;font-size:15px;line-height:1.2}.ph-nv-top span{display:block;font-size:10.5px;opacity:.9;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ph-nav canvas{flex:1;min-height:0;width:100%;display:block}.ph-nv-bot{display:flex;gap:7px;padding:7px 8px 8px;background:#0c1c19}.ph-nv-bot button{all:unset;flex:1;text-align:center;padding:7px 0;border-radius:13px;font-size:11.5px;background:rgba(255,255,255,.14);cursor:pointer;-webkit-tap-highlight-color:transparent}.ph-nv-bot .ph-nv-end{background:#b93a2c}.phone.ph-homeon .ph-hs{position:relative}.ph-tasks{position:absolute;inset:0;z-index:3;display:flex;flex-direction:column;background:#0c1c19;border-radius:14px;padding:10px 10px 8px;box-sizing:border-box;color:#fff}.ph-tasks[hidden]{display:none}.ph-tk-h{display:flex;align-items:center;gap:8px;margin:0 2px 7px}.ph-tk-h b{font-size:15px;flex:1}.ph-tk-h span{font-size:10.5px;opacity:.7}.ph-tk-back{all:unset;width:30px;height:30px;border-radius:50%;background:rgba(255,255,255,.16);display:grid;place-items:center;font-size:21px;line-height:1;cursor:pointer;-webkit-tap-highlight-color:transparent}.ph-tk-list{flex:1;min-height:0;display:grid;grid-template-rows:repeat(6,minmax(0,1fr));gap:5px}.ph-tk{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:2px 7px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);border-radius:11px;padding:4px 9px;min-height:0;overflow:hidden}.ph-tk em{font-style:normal;font-size:9.5px;font-weight:700;padding:2px 6px;border-radius:7px;background:#3f6f5a}.ph-tk.main em{background:#b8791f}.ph-tk p{margin:0;font-size:11.5px;line-height:1.25;min-width:0}.ph-tk strong{font-size:12px;color:#ffd76a;font-variant-numeric:tabular-nums}.ph-tk.done{opacity:.5}.ph-tk.done p{text-decoration:line-through}.ph-tk.done strong{color:#9fe0b0}.ph-tk.none{grid-template-columns:1fr;text-align:center;opacity:.45;font-size:11px;border-style:dashed}
 .ph-app>u{position:absolute;right:-5px;top:-6px;background:#fff;color:#111;font-size:8.5px;font-weight:700;border-radius:5px;padding:1px 4px;text-decoration:none;box-shadow:0 1px 3px rgba(0,0,0,.3)}.phone.ph-touch .ph-app>u{display:none}
 .ph-hs-tip{text-align:center;font-size:10px;opacity:.7;margin:7px 0 0;min-height:12px}.phone.ph-compact .ph-hs-time{display:none}.ph-hs-close{all:unset;display:none;align-self:center;margin:8px 0 2px;padding:7px 22px;border-radius:16px;background:rgba(255,255,255,.2);border:1px solid rgba(255,255,255,.28);color:#fff;font-size:12px;font-weight:600;-webkit-tap-highlight-color:transparent}.phone.ph-touch .ph-hs-close{display:block}.phone.ph-touch .ph-hs-tip{display:none}.phone.ph-touch .ph-app>i{width:46px;height:46px}`; document.head.append(s) }
   const hs = { time: el.querySelector('.ph-hs-time b'), part: el.querySelector('.ph-hs-time span'), wx: el.querySelector('.hs-wx'), wx2: el.querySelector('.hs-wx2'), money: el.querySelector('.hs-money'), seen: el.querySelector('.hs-seen'), quest: el.querySelector('.hs-quest'), tip: el.querySelector('.ph-hs-tip') }
@@ -292,8 +295,38 @@ export function createPhone({ world, camera, hud, state, presence, comm, getHour
     tkList.innerHTML = list.map((c) => `<div class="ph-tk ${c.kind}${c.done ? ' done' : ''}"><em>${tr(c.kind === 'main' ? '主線' : '每日')}</em><p>${esc(comm.condText(c))}</p><strong>${c.done ? '✓' : '$' + (c.reward ?? 0).toLocaleString()}</strong></div>`).join('')
       + Array.from({ length: 6 - list.length }, () => `<div class="ph-tk none">—</div>`).join('')
   }
-  function tasks(show = tk.hidden) { if (show && !home) { if (on) return; openHome() } if (show) fillTasks(); tk.hidden = !show; idle = 0 }
+  function tasks(show = tk.hidden) { if (show && !home) { if (on) return; openHome() } if (show) { fillTasks(); el.querySelector('.ph-dest').hidden = true } tk.hidden = !show; idle = 0 }
   el.querySelector('.ph-tk-back').addEventListener('click', () => tasks(false))
+  // 2026-12-18 手機導航（nav.js）：導航中拿起手機就是導航畫面（不是主畫面），可以邊走邊看、不會自己收起來。
+  // N／點「導航」＝目的地清單（相機行＋各分區，列出直線距離）；選了就出發。
+  const nvEl = el.querySelector('.ph-nav'), nvCv = nvEl.querySelector('canvas'), nvB = nvEl.querySelector('.ph-nv-top b'), nvS = nvEl.querySelector('.ph-nv-top span'), nvArrow = nvEl.querySelector('.ph-nv-arrow svg')
+  const dsEl = el.querySelector('.ph-dest'), dsList = el.querySelector('.ph-ds-list')
+  let navImg = null, dsItems = [], dsSel = 0
+  function fillDest() {
+    const p = camera.position
+    dsItems = (places?.() ?? []).map((d) => ({ ...d, dist: Math.hypot(d.x - p.x, d.z - p.z) }))
+    dsSel = Math.min(dsSel, Math.max(0, dsItems.length - 1))
+    dsList.innerHTML = dsItems.map((d, i) => `<button type="button" class="ph-ds ${d.kind}${!TOUCH_UI && i === dsSel ? ' sel' : ''}" data-i="${i}"><b>${esc(d.name)}</b><span>${d.dist < 1000 ? Math.round(d.dist / 5) * 5 + ' m' : (d.dist / 1000).toFixed(1) + ' km'}</span></button>`).join('')
+  }
+  function dest(show = dsEl.hidden) { if (show && !home) { if (on) return; openHome() } if (show) { tk.hidden = true; fillDest() } dsEl.hidden = !show; idle = 0 }
+  const go = (i) => { const d = dsItems[i]; if (!d) return; nav.start({ name: d.name, x: d.x, z: d.z, r: d.r, kind: d.kind }); dest(false) }
+  dsList.addEventListener('click', (e) => { const b = e.target.closest('.ph-ds'); if (b) go(+b.dataset.i) })
+  el.querySelector('.ph-ds-back').addEventListener('click', () => dest(false))
+  el.querySelector('.ph-nv-list').addEventListener('click', () => dest(true))
+  el.querySelector('.ph-nv-end').addEventListener('click', () => nav.cancel())
+  function drawNav() {
+    const show = !!nav?.active && dsEl.hidden && tk.hidden
+    if (nvEl.hidden === show) nvEl.hidden = !show
+    if (!show) return
+    const i = nav.info(); if (!i) { nvB.textContent = tr('規劃路線中…'); nvS.textContent = nav.dest?.name ?? ''; return }
+    if (nvB.textContent !== i.line1) nvB.textContent = i.line1
+    if (nvS.textContent !== i.line2) nvS.textContent = i.line2
+    nvArrow.style.transform = `rotate(${(i.ang * 180 / Math.PI).toFixed(0)}deg)`
+    if (!navImg && MAP) { navImg = new Image(); navImg.src = MAP.src }
+    const w = nvCv.clientWidth, h = nvCv.clientHeight; if (!w || !h) return
+    const dpr = Math.min(devicePixelRatio || 1, 2); if (nvCv.width !== Math.round(w * dpr)) { nvCv.width = Math.round(w * dpr); nvCv.height = Math.round(h * dpr) }
+    const c = nvCv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); nav.draw(c, w, h, navImg, MAP)
+  }
   function openHome() {
     if (on || home) return
     home = true; idle = 0; ending = false; clearTimeout(outT); el.classList.remove('ph-out'); el.classList.add('ph-homeon'); if (use3d) { el.style.transform = 'translate(-4000px, 0)'; lastT = '' } el.hidden = false; lift(); fillHome(); update(0)
@@ -303,6 +336,7 @@ export function createPhone({ world, camera, hud, state, presence, comm, getHour
     if (!home || on) return
     if (b.dataset.k === 'KeyP') return void call()
     if (b.dataset.k === 'KeyT') return void tasks(true)
+    if (b.dataset.k === 'KeyN') return void dest(true)
     hang(); setTimeout(() => dispatchEvent(new KeyboardEvent('keydown', { code: b.dataset.k, key: b.dataset.k === 'Tab' ? 'Tab' : b.dataset.k.slice(3).toLowerCase(), bubbles: true })), 60)   // 地圖／圖鑑／相簿：收起手機、送出原本的按鍵
   })
   const log = el.querySelector('.ph-log'), st = el.querySelector('.ph-st'), tEl = el.querySelector('.ph-t'), input = el.querySelector('.ph-in'), help = el.querySelector('.ph-help')
@@ -893,13 +927,19 @@ export function createPhone({ world, camera, hud, state, presence, comm, getHour
     window.gtag?.('event', 'phone_call', { sr: !!SR, ai: llm.status === 'ready' })
   }
   function hang(delay = 0) {
-    setTimeout(() => { on = false; home = false; tk.hidden = true; listening = false; busy = false; try { rec?.abort() } catch {} ; clearTimeout(ringing); try { ringGain?.disconnect() } catch {} ; ringGain = null; speechSynthesis?.cancel(); stopVoice(); input.hidden = true; input.blur()
+    setTimeout(() => { on = false; home = false; tk.hidden = true; dsEl.hidden = true; listening = false; busy = false; try { rec?.abort() } catch {} ; clearTimeout(ringing); try { ringGain?.disconnect() } catch {} ; ringGain = null; speechSynthesis?.cancel(); stopVoice(); input.hidden = true; input.blur()
       // 手機往下收（同時相機拿回來）。有 3D 的手時畫面跟著手下去，手出畫面才藏（place(null)）；1.2 秒是保險（畫面暫停、沒有人叫 place）
       if (!use3d) el.classList.add('ph-out'); clearTimeout(outT); outT = setTimeout(() => { if (on || home) return; el.hidden = true; el.classList.remove('ph-out'); lift() }, use3d ? 1200 : 240) }, delay * 1000)
   }
   function key(e) {
     if (input === document.activeElement) return false
-    if (e.code === 'KeyT' && !on) { tasks(); return true }   // T：任務列表（手機沒拿出來就先拿出來）；再按一次回主畫面
+    if (e.code === 'KeyN' && !on && nav) { dest(); return true }   // N：導航目的地清單
+    if (!dsEl.hidden) {   // 清單開著：上下選、Enter 出發、Backspace／Esc 返回
+      if (e.code === 'ArrowDown' || e.code === 'ArrowUp') { dsSel = (dsSel + (e.code === 'ArrowDown' ? 1 : dsItems.length - 1)) % Math.max(1, dsItems.length); fillDest(); return true }
+      if (e.code === 'Enter' || e.code === 'NumpadEnter') { go(dsSel); return true }
+      if (e.code === 'Backspace' || e.code === 'Escape') { dest(false); return true }
+    }
+    if (e.code === 'KeyT' && !on) { dsEl.hidden = true; tasks(); return true }   // T：任務列表（手機沒拿出來就先拿出來）；再按一次回主畫面
     if (!tk.hidden && (e.code === 'Backspace' || e.code === 'Escape')) { tasks(false); return true }
     if (e.code === 'KeyP' && !tk.hidden) tasks(false)
     if (e.code === 'KeyP') { if (!on && !home) openHome(); else if (!on) call(); else listen(); return true }   // 第一次 P＝主畫面，再按＝打給 Irene
@@ -972,7 +1012,7 @@ export function createPhone({ world, camera, hud, state, presence, comm, getHour
   addEventListener('resize', lift); lift()
   vv?.addEventListener('resize', lift); vv?.addEventListener('scroll', lift); input.addEventListener('focus', lift); input.addEventListener('blur', () => setTimeout(lift, 50))
   function update(dt) {
-    if (home && !on) { fillHome(); { const h = ((getHour?.() ?? 9) % 24 + 24) % 24; clockEl.textContent = `${Math.floor(h)}:${String(Math.floor((h % 1) * 60)).padStart(2, '0')}` } if ((idle += dt) > 45) hang(); return }   // 主畫面：資訊跟著遊戲走；45 秒沒動自己收起來
+    if (home && !on) { fillHome(); { const h = ((getHour?.() ?? 9) % 24 + 24) % 24; clockEl.textContent = `${Math.floor(h)}:${String(Math.floor((h % 1) * 60)).padStart(2, '0')}` } drawNav(); if (!nav?.active && (idle += dt) > 45) hang(); return }   // 主畫面：資訊跟著遊戲走；45 秒沒動自己收起來
     if (!on) return
     const s = Math.floor((performance.now() - t0) / 1000); tEl.textContent = !connected ? tr('撥號中…') : ending ? tr('通話結束') : `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
     { const h = ((getHour?.() ?? 9) % 24 + 24) % 24; clockEl.textContent = `${Math.floor(h)}:${String(Math.floor((h % 1) * 60)).padStart(2, '0')}` }
@@ -980,5 +1020,5 @@ export function createPhone({ world, camera, hud, state, presence, comm, getHour
     if (!busy && !listening && input.hidden && (idle += dt) > 30) hang()   // 30 秒沒講話自動掛斷
   }
   window.__phone = { answer, ask, understand, lineFor, nowLine, loadLines, scopeLine, get T() { return T }, T_FACT, get lines() { return LINES }, homophone, tile: (t) => tile(t), get segReady() { return segReady }, call, hang, regionOf, factsOf: (id) => { const b = world.birds.find((x) => x.def?.id === id); if (!b) return null; const { b: _b, ...f } = facts(b); const bt = birdText(b.def); return { id, ...f, intro: bt.intro, facts: bt.facts } }, ids: () => world.birds.filter((b) => b.def?.id).map((b) => b.def.id), get on() { return on } }
-  return { key, update, call, hang, tasks, target, place, setMask, get on() { return on || home }, get calling() { return on }, get home() { return home }, openHome, get cursor() { return !TOUCH_UI && on && (micAsk || !input.hidden) }, answer, chat }
+  return { key, update, call, hang, tasks, dest, target, place, setMask, get on() { return on || home }, get calling() { return on }, get home() { return home }, openHome, get cursor() { return !TOUCH_UI && on && (micAsk || !input.hidden) }, answer, chat }
 }

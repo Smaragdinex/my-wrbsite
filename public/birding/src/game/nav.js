@@ -1,0 +1,131 @@
+// 手機導航（2026-12-18）
+// 使用者：「可以加入手機會有導航功能嗎 問Irene 他跟你說老鷹在哪 會導航到那附近」「或者導航可以到各區域」
+//        「導航就是我們手機拿起來 他在手機上顯示」「代表玩家可以邊走邊看導航 跟我們真實一樣」「用 A* 演算法 最短路徑」
+// 路網：models/nav/navgraph.json（{ n: [[x, z]…], e: [[a, b]…] }，UE 版 Tools/nav/build.py 從 layout.js 的步道資料做的，
+//       每 3 m 一個節點，2,705 節點、3,990 條邊；網頁和 UE 用同一份）。
+// A*：g＝走過的步道長度、h＝到終點的直線距離。起點／終點取最近的節點；直線不到 30 m、或繞去步道反而更遠就直接連直線。
+// 畫面（phone.js 的 .ph-nav）：上面綠色橫幅＝轉彎提示＋目的地・剩餘公尺；下面地圖「前方朝上」，跟著玩家轉。
+// 注意：M 地圖是 x 朝右、z 朝上，但實際面向 +x 時右手邊是 +z（左右鏡像）——轉向一律用玩家的右手向量 (-fz, fx) 算，不用地圖角度相減。
+const GRAPH_URL = 'models/nav/navgraph.json?v=1'
+let G = null, loading = null
+function loadGraph() {
+  return loading ??= fetch(GRAPH_URL).then((r) => r.json()).then((d) => {
+    const N = d.n.length, adj = Array.from({ length: N }, () => [])
+    for (const [a, b] of d.e) { const w = Math.hypot(d.n[a][0] - d.n[b][0], d.n[a][1] - d.n[b][1]); adj[a].push([b, w]); adj[b].push([a, w]) }
+    G = { n: d.n, adj }
+    return G
+  }).catch((e) => { console.warn('nav graph', e); loading = null; return null })
+}
+function nearest(x, z) { let best = -1, bd = 1e18; for (let i = 0; i < G.n.length; i++) { const dx = G.n[i][0] - x, dz = G.n[i][1] - z, d = dx * dx + dz * dz; if (d < bd) { bd = d; best = i } } return [best, Math.sqrt(bd)] }
+// A*（二元堆）
+function astar(s, t) {
+  const N = G.n.length, g = new Float64Array(N).fill(Infinity), from = new Int32Array(N).fill(-1), done = new Uint8Array(N)
+  const [tx, tz] = G.n[t], h = (i) => Math.hypot(G.n[i][0] - tx, G.n[i][1] - tz)
+  const heap = [[h(s), s]]; g[s] = 0
+  const push = (it) => { heap.push(it); let i = heap.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p } }
+  const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = i * 2 + 1, r = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m } } return top }
+  while (heap.length) {
+    const [, u] = pop(); if (done[u]) continue; done[u] = 1
+    if (u === t) { const out = []; for (let k = t; k !== -1; k = from[k]) out.push(k); return { nodes: out.reverse(), len: g[t] } }
+    for (const [v, w] of G.adj[u]) { const ng = g[u] + w; if (ng < g[v]) { g[v] = ng; from[v] = u; push([ng + h(v), v]) } }
+  }
+  return null
+}
+// 從 (x, z) 到 (tx, tz) 的路線（折線，含頭尾）
+export function planRoute(x, z, tx, tz) {
+  const straight = Math.hypot(tx - x, tz - z), direct = [[x, z], [tx, tz]]
+  if (!G || straight < 30) return direct
+  const [s, ds] = nearest(x, z), [t, dt] = nearest(tx, tz)
+  if (ds + dt > straight) return direct   // 光是走去步道、再從步道走去目的地就比直線遠
+  const r = astar(s, t); if (!r) return direct
+  if (ds + r.len + dt > Math.max(straight * 4, straight + 150) && straight < 80) return direct   // 很近卻要繞一大圈：直接走
+  const pts = [[x, z], ...r.nodes.map((i) => G.n[i]), [tx, tz]]
+  // 開頭別往回走：玩家已經在路線中段旁邊的話，從最近的那一點接上去
+  let bi = 1, bd = 1e9; for (let i = 1; i < Math.min(pts.length - 1, 14); i++) { const d = Math.hypot(pts[i][0] - x, pts[i][1] - z); if (d < bd - 0.5) { bd = d; bi = i } }
+  return [[x, z], ...pts.slice(bi)]
+}
+const lenOf = (p) => { let L = 0; for (let i = 1; i < p.length; i++) L += Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]); return L }
+// 沿折線往前 d 公尺的點
+function along(p, d) { for (let i = 1; i < p.length; i++) { const L = Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]); if (d <= L || i === p.length - 1) { const t = L > 1e-6 ? Math.min(1, d / L) : 1; return [p[i - 1][0] + (p[i][0] - p[i - 1][0]) * t, p[i - 1][1] + (p[i][1] - p[i - 1][1]) * t] } d -= L } return p[p.length - 1] }
+
+export function createNav({ camera, tr, toast, onChange }) {
+  let dest = null, route = null, lastPlan = null, replanT = 0, arrived = 0
+  const me = () => { const p = camera.position, d = camera.getWorldDirection(p.clone()); const L = Math.hypot(d.x, d.z) || 1; return { x: p.x, z: p.z, fx: d.x / L, fz: d.z / L } }
+  const target = () => { const q = dest?.pos?.(); return q ? { x: q.x, z: q.z } : { x: dest.x, z: dest.z } }
+  function plan() { const m = me(), t = target(); route = planRoute(m.x, m.z, t.x, t.z); lastPlan = { x: t.x, z: t.z }; replanT = 0 }
+  // dest＝{ name, x, z, r, kind: 'zone' | 'shop' | 'bird', pos?: () => {x, z}（會動的目的地：Irene 圈的鳥）, alive?: () => 還要不要導航 }
+  async function start(d) {
+    dest = d; route = null; arrived = 0
+    await loadGraph(); if (dest !== d) return
+    plan(); onChange?.('start')
+  }
+  function cancel(why = 'cancel') { if (!dest) return; dest = null; route = null; onChange?.(why) }
+  function update(dt) {
+    if (!dest || !route) return
+    if (dest.alive && !dest.alive()) return cancel('gone')
+    const m = me(), t = target(), dd = Math.hypot(t.x - m.x, t.z - m.z)
+    if (dd < dest.r) {   // 抵達
+      toast?.(dest.kind === 'bird' ? tr('{b}就在這附近，找找看', { b: dest.name }) : tr('已抵達：{p}', { p: dest.name }))
+      return cancel('arrive')
+    }
+    // 走過的路線裁掉：在前面 40 m 的範圍裡找離自己最近的點
+    let bi = 0, bt = 0, bd = 1e9, acc = 0
+    for (let i = 1; i < route.length && acc < 40; i++) {
+      const [ax, az] = route[i - 1], [bx, bz] = route[i], dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz
+      const tt = L2 > 1e-9 ? Math.max(0, Math.min(1, ((m.x - ax) * dx + (m.z - az) * dz) / L2)) : 0, d = Math.hypot(m.x - ax - dx * tt, m.z - az - dz * tt)
+      if (d < bd) { bd = d; bi = i; bt = tt }
+      acc += Math.sqrt(L2)
+    }
+    if (bi > 0) { const [ax, az] = route[bi - 1], [bx, bz] = route[bi]; route = [[m.x, m.z], ...(bt >= 0.999 ? [] : [[ax + (bx - ax) * bt, az + (bz - az) * bt]]), ...route.slice(bi)]; if (route.length < 2) route.push([t.x, t.z]) }
+    replanT += dt
+    if (replanT > 1 && (bd > 20 || Math.hypot(t.x - lastPlan.x, t.z - lastPlan.z) > 12)) plan()   // 偏離路線、或目的地（鳥）移動了：重算
+    else if (!dest.pos) route[route.length - 1] = [t.x, t.z]
+  }
+  // 給手機畫面用：轉彎提示、剩餘距離、箭頭方向
+  function info() {
+    if (!dest || !route) return null
+    const m = me(), rest = Math.max(0, lenOf(route))
+    const a12 = along(route, 12), vx = a12[0] - m.x, vz = a12[1] - m.z
+    const ang = Math.atan2(vx * -m.fz + vz * m.fx, vx * m.fx + vz * m.fz)   // 正＝在右手邊
+    // 沿路線找第一個方向變化超過 50 度的地方（比較前後各 5 m 的方向）
+    let turn = null
+    { const total = Math.min(rest, 400)
+      for (let d = 4; d < total - 8; d += 2) {
+        const a = along(route, d - 8), b = along(route, d - 2), b2 = along(route, d + 2), c = along(route, d + 8), ux = b[0] - a[0], uz = b[1] - a[1], wx = c[0] - b2[0], wz = c[1] - b2[1]   // 轉角前後各取 6 m 的走向（跳過轉角本身，結果才不會隨取樣位置跳來跳去）
+        const lu = Math.hypot(ux, uz), lw = Math.hypot(wx, wz); if (lu < 1 || lw < 1) continue
+        const cos = (ux * wx + uz * wz) / lu / lw
+        if (cos < Math.cos(48 * Math.PI / 180)) { turn = { d, right: wx * -uz + wz * ux > 0 }; break }
+      } }
+    const r5 = (v) => Math.max(5, Math.round(v / 5) * 5)
+    let line1
+    if (Math.abs(ang) > 2.2) line1 = tr('請迴轉')
+    else if (turn && turn.d < 9) line1 = tr(turn.right ? '右轉' : '左轉')
+    else if (turn) line1 = tr(turn.right ? '{n} m 後右轉' : '{n} m 後左轉', { n: r5(turn.d) })
+    else line1 = rest < 35 ? tr('快到了') : tr('沿步道直走')
+    return { line1, line2: `${dest.name}・${r5(rest)} m`, ang, rest, turn, name: dest.name }
+  }
+  // 畫在手機上：前方朝上、玩家在下面三分之一處；img＝M 地圖的底圖、MAP＝它涵蓋的世界範圍
+  function draw(ctx, w, h, img, MAP, span = 170) {
+    const m = me(), s = w / span, cx = w / 2, cy = h * 0.68, rx = -m.fz, rz = m.fx
+    const X = (x, z) => cx + s * ((x - m.x) * rx + (z - m.z) * rz), Y = (x, z) => cy - s * ((x - m.x) * m.fx + (z - m.z) * m.fz)
+    ctx.fillStyle = '#20352b'; ctx.fillRect(0, 0, w, h)
+    if (img?.complete && img.naturalWidth) {
+      const k = img.naturalWidth / (MAP.X1 - MAP.X0), kz = img.naturalHeight / (MAP.Z1 - MAP.Z0)
+      ctx.save(); ctx.beginPath(); ctx.rect(0, 0, w, h); ctx.clip()
+      // 底圖像素 (u, v) → 世界 x = X0 + u / k、z = Z1 - v / kz → 畫面
+      ctx.transform(s * rx / k, -s * m.fx / k, -s * rz / kz, s * m.fz / kz, X(MAP.X0, MAP.Z1), Y(MAP.X0, MAP.Z1))
+      ctx.imageSmoothingQuality = 'high'; ctx.drawImage(img, 0, 0); ctx.restore()
+    }
+    if (route) {
+      ctx.lineJoin = ctx.lineCap = 'round'
+      for (const [lw, col] of [[9, 'rgba(255,255,255,.95)'], [5.5, '#2f7df6']]) { ctx.lineWidth = lw; ctx.strokeStyle = col; ctx.beginPath(); route.forEach(([x, z], i) => ctx[i ? 'lineTo' : 'moveTo'](X(x, z), Y(x, z))); ctx.stroke() }
+      const t = target(), tx = X(t.x, t.z), ty = Y(t.x, t.z)
+      if (dest.kind === 'bird') { ctx.beginPath(); ctx.arc(tx, ty, Math.max(8, dest.r * s), 0, Math.PI * 2); ctx.fillStyle = 'rgba(214,58,40,.2)'; ctx.fill(); ctx.lineWidth = 2.5; ctx.strokeStyle = '#d63a28'; ctx.stroke() }
+      ctx.beginPath(); ctx.arc(tx, ty, 6.5, 0, Math.PI * 2); ctx.fillStyle = '#e8402a'; ctx.fill(); ctx.lineWidth = 2.5; ctx.strokeStyle = '#fff'; ctx.stroke()
+    }
+    // 自己：藍色箭頭（永遠朝上）
+    ctx.save(); ctx.translate(cx, cy); ctx.beginPath(); ctx.arc(0, 0, 15, 0, Math.PI * 2); ctx.fillStyle = 'rgba(47,125,246,.22)'; ctx.fill()
+    ctx.beginPath(); ctx.moveTo(0, -11); ctx.lineTo(8, 8); ctx.lineTo(0, 4); ctx.lineTo(-8, 8); ctx.closePath(); ctx.fillStyle = '#2f7df6'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#fff'; ctx.stroke(); ctx.restore()
+  }
+  return { start, cancel, update, info, draw, get active() { return !!dest }, get dest() { return dest }, get route() { return route }, ready: loadGraph }
+}
