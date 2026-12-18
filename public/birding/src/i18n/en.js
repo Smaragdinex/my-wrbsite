@@ -246,6 +246,7 @@ export const UI = {
  "雨": "Rain",
  "雷雨": "Storm",
  "霧": "Fog",
+ "收起手機": "Put phone away",
  "已存入相簿": "Saved to album",
  "已擁有": "Owned",
  "園區有、還沒拍到": "In the park, not recorded yet",

@@ -250,6 +250,7 @@ export function createPhone({ world, camera, hud, state, presence, getHour, play
           <button type="button" class="ph-app album" data-k="Tab"><i>${IC.pic}</i><u>Tab</u>${tr('相簿')}</button>
         </div>
         <div class="ph-hs-tip"></div>
+        <button type="button" class="ph-hs-close">${tr('收起手機')}</button>
       </div>
       <i class="ph-home"></i>
     </div>`
@@ -263,7 +264,7 @@ export function createPhone({ world, camera, hud, state, presence, getHour, play
 .ph-app{all:unset;position:relative;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:10px;color:#fff;cursor:pointer;-webkit-tap-highlight-color:transparent}.ph-app>i{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;box-shadow:0 2px 6px rgba(0,0,0,.3)}.ph-app>i svg{width:23px;height:23px}.ph-app>i img{width:31px;height:31px}
 .ph-app.call>i{background:linear-gradient(#5ee27a,#1fb24a)}.ph-app.map>i{background:linear-gradient(#f4f1e6,#cdd8c0);color:#2f5d46}.ph-app.guide>i{background:linear-gradient(#7a2a22,#4a1612)}.ph-app.album>i{background:linear-gradient(#ffd76a,#f08a3c)}
 .ph-app>u{position:absolute;right:-5px;top:-6px;background:#fff;color:#111;font-size:8.5px;font-weight:700;border-radius:5px;padding:1px 4px;text-decoration:none;box-shadow:0 1px 3px rgba(0,0,0,.3)}.phone.ph-touch .ph-app>u{display:none}
-.ph-hs-tip{text-align:center;font-size:10px;opacity:.7;margin:7px 0 0;min-height:12px}.phone.ph-compact .ph-hs-time{display:none}`; document.head.append(s) }
+.ph-hs-tip{text-align:center;font-size:10px;opacity:.7;margin:7px 0 0;min-height:12px}.phone.ph-compact .ph-hs-time{display:none}.ph-hs-close{all:unset;display:none;align-self:center;margin:8px 0 2px;padding:7px 22px;border-radius:16px;background:rgba(255,255,255,.2);border:1px solid rgba(255,255,255,.28);color:#fff;font-size:12px;font-weight:600;-webkit-tap-highlight-color:transparent}.phone.ph-touch .ph-hs-close{display:block}.phone.ph-touch .ph-hs-tip{display:none}.phone.ph-touch .ph-app>i{width:46px;height:46px}`; document.head.append(s) }
   const hs = { time: el.querySelector('.ph-hs-time b'), part: el.querySelector('.ph-hs-time span'), wx: el.querySelector('.hs-wx'), wx2: el.querySelector('.hs-wx2'), money: el.querySelector('.hs-money'), seen: el.querySelector('.hs-seen'), quest: el.querySelector('.hs-quest'), tip: el.querySelector('.ph-hs-tip') }
   let home = false
   const WXN = { sunny: ['☀︎', '晴'], clear: ['☀︎', '晴'], cloudy: ['☁︎', '多雲'], overcast: ['☁︎', '陰'], rain: ['☂︎', '雨'], storm: ['☂︎', '雷雨'], fog: ['≋', '霧'] }
@@ -281,6 +282,7 @@ export function createPhone({ world, camera, hud, state, presence, getHour, play
     if (on || home) return
     home = true; idle = 0; ending = false; clearTimeout(outT); el.classList.remove('ph-out'); el.classList.add('ph-homeon'); if (use3d) { el.style.transform = 'translate(-4000px, 0)'; lastT = '' } el.hidden = false; lift(); fillHome(); update(0)
   }
+  el.querySelector('.ph-hs-close').addEventListener('click', () => { if (home && !on) hang() })   // iPad 沒有 Backspace：主畫面上有一顆「收起手機」
   for (const b of el.querySelectorAll('.ph-app')) b.addEventListener('click', () => {
     if (!home || on) return
     if (b.dataset.k === 'KeyP') return void call()
