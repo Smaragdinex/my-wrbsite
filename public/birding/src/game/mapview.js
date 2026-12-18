@@ -65,7 +65,7 @@ function place(m) {   // 圈的中心：離鳥最多 0.6 個半徑，隨機方�
   const a = Math.random() * Math.PI * 2, d = m.r * (0.2 + 0.4 * Math.random())
   m.x = m.bird.target.x + Math.cos(a) * d; m.z = m.bird.target.z + Math.sin(a) * d
 }
-export function createMapView({ camera, onClose, onMarks, onNav, getRoute }) {
+export function createMapView({ camera, onClose, onMarks, onNav, getRoute, getDest }) {
   const el = document.createElement('div')
   el.id = 'mapview'; el.hidden = true
   el.innerHTML = `<canvas></canvas>
@@ -164,6 +164,9 @@ export function createMapView({ camera, onClose, onMarks, onNav, getRoute }) {
       const s = tr('相機行'); ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(20,30,24,.75)'; ctx.strokeText(s, X, Y - 18); ctx.fillStyle = '#ffd98a'; ctx.fillText(s, X, Y - 18) }
     hitBox.push({ x: sx(STORE.CX), y: sy(0) - 10, hw: 40, hh: 22, d: shopDest() })
     { const rt = getRoute?.(); if (rt?.length > 1) { ctx.save(); ctx.lineJoin = ctx.lineCap = 'round'; for (const [lw, col] of [[8, 'rgba(255,255,255,.9)'], [4.5, '#2f7df6']]) { ctx.lineWidth = lw; ctx.strokeStyle = col; ctx.beginPath(); rt.forEach(([x, z], i) => ctx[i ? 'lineTo' : 'moveTo'](sx(x), sy(z))); ctx.stroke() } ctx.restore() } }   // 導航中的路線
+    { const d = getDest?.(); if (d && d.kind !== 'bird') {   // 2026-12-18 導航目的地：紅色圖釘（鳥的目的地就是那個紅圈，不另外畫）
+      const X = sx(d.x), Y = sy(d.z); ctx.save(); ctx.beginPath(); ctx.moveTo(X, Y); ctx.bezierCurveTo(X - 13, Y - 15, X - 11, Y - 31, X, Y - 31); ctx.bezierCurveTo(X + 11, Y - 31, X + 13, Y - 15, X, Y); ctx.closePath()
+      ctx.fillStyle = '#e8402a'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.5; ctx.shadowColor = 'rgba(0,0,0,.45)'; ctx.shadowBlur = 6; ctx.fill(); ctx.shadowBlur = 0; ctx.stroke(); ctx.beginPath(); ctx.arc(X, Y - 20, 4, 0, Math.PI * 2); ctx.fillStyle = '#fff'; ctx.fill(); ctx.restore() } }
     for (const m of marks) drawMark(m)
     // 你在這裡：脈動的圈＋面向箭頭
     const m = me(), X = sx(m.x), Y = sy(m.z), k = ((performance.now() - t0) / 1400) % 1

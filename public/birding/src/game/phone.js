@@ -230,6 +230,8 @@ export function createPhone({ world, camera, hud, state, presence, comm, nav, MA
       <div class="ph-sb"><span class="ph-clock"></span><span class="ph-ic">${IC.sig}${IC.bat}</span></div>
       <div class="ph-head"><div class="ph-av">I</div><b>Irene</b><span class="ph-sub">${tr('相機行')}</span><span class="ph-t"></span></div>
       <div class="ph-log"></div>
+      <div class="ph-offer" hidden><button type="button" class="ph-of-y">${tr('要')}${TOUCH_UI ? '' : '<u>Enter</u>'}</button><button type="button" class="ph-of-n">${tr('不用')}${TOUCH_UI ? '' : '<u>N</u>'}</button></div>
+      <button type="button" class="ph-tonav" hidden>${tr('導航中・看地圖')}${TOUCH_UI ? '' : '<u>N</u>'}</button>
       <div class="ph-st"></div>
       <input class="ph-in" hidden enterkeyhint="send" autocomplete="off" placeholder="${tr('打字問 Irene，Enter 送出')}">
       <div class="ph-ctl">
@@ -254,10 +256,10 @@ export function createPhone({ world, camera, hud, state, presence, comm, nav, MA
         </div>
         <div class="ph-hs-tip"></div>
         <div class="ph-dest" hidden><div class="ph-tk-h"><button type="button" class="ph-tk-back ph-ds-back" aria-label="${tr('返回')}">‹</button><b>${tr('導航到哪裡？')}</b></div><div class="ph-ds-list"></div></div>
-        <div class="ph-nav" hidden><div class="ph-nv-top"><i class="ph-nv-arrow"><svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M12 2.5 20 13h-5v8.5H9V13H4z"/></svg></i><div><b></b><span></span></div></div><canvas></canvas><div class="ph-nv-bot"><button type="button" class="ph-nv-list">${tr('換目的地')}</button><button type="button" class="ph-nv-end">${tr('結束導航')}</button></div></div>
         <div class="ph-tasks" hidden><div class="ph-tk-h"><button type="button" class="ph-tk-back" aria-label="${tr('返回')}">‹</button><b>${tr('任務')}</b><span></span></div><div class="ph-tk-list"></div></div>
         <button type="button" class="ph-hs-close">${tr('收起手機')}</button>
       </div>
+      <div class="ph-nav" hidden><canvas></canvas><div class="ph-nv-top"><i class="ph-nv-arrow"><svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M12 2.5 20 13h-5v8.5H9V13H4z"/></svg></i><div><b></b><span></span></div></div><button type="button" class="ph-pill" aria-label="${tr('回到通話')}"><i></i><b>Irene</b><span></span></button><div class="ph-nv-bot"><button type="button" class="ph-nv-list">${tr('換目的地')}</button><button type="button" class="ph-nv-end">${tr('結束導航')}</button></div></div>
       <i class="ph-home"></i>
     </div>`
   document.body.appendChild(el)
@@ -268,7 +270,7 @@ export function createPhone({ world, camera, hud, state, presence, comm, nav, MA
 .ph-hs-tile.wide{grid-column:1/-1;display:flex;align-items:center;gap:10px}.ph-hs-tile.wide>i{flex:none;width:34px;height:34px;border-radius:10px;background:#8a5518;display:grid;place-items:center}.ph-hs-tile.wide>i svg{width:19px;height:19px}.ph-hs-tile.wide b{font-size:13.5px;white-space:normal;line-height:1.25}
 .ph-hs-dock{margin-top:auto;display:flex;justify-content:space-between;background:rgba(10,24,22,.42);border:1px solid rgba(255,255,255,.12);border-radius:22px;padding:10px 12px 7px}
 .ph-app{all:unset;position:relative;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:10px;color:#fff;cursor:pointer;-webkit-tap-highlight-color:transparent}.ph-app>i{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;box-shadow:0 2px 6px rgba(0,0,0,.3)}.ph-app>i svg{width:23px;height:23px}.ph-app>i img{width:31px;height:31px}
-.ph-app.call>i{background:linear-gradient(#5ee27a,#1fb24a)}.ph-app.map>i{background:linear-gradient(#f4f1e6,#cdd8c0);color:#2f5d46}.ph-app.guide>i{background:linear-gradient(#7a2a22,#4a1612)}.ph-app.tasks>i{background:linear-gradient(#ffd76a,#f08a3c)}.ph-app.navi>i{background:linear-gradient(#5aa7ff,#2463e0)}.ph-hs-dock .ph-app>i{width:37px;height:37px;border-radius:11px}.ph-hs-dock .ph-app>i svg{width:21px;height:21px}.ph-hs-dock .ph-app>i img{width:28px;height:28px}.ph-hs-dock{padding:10px 8px 7px}.ph-dest,.ph-nav{position:absolute;inset:0;z-index:3;display:flex;flex-direction:column;background:#0c1c19;border-radius:14px;box-sizing:border-box;color:#fff;overflow:hidden}.ph-dest{padding:10px 10px 8px}.ph-dest[hidden],.ph-nav[hidden]{display:none}.ph-ds-list{flex:1;min-height:0;display:flex;flex-direction:column;gap:4px;overflow-y:auto;-webkit-overflow-scrolling:touch}.ph-ds{all:unset;display:flex;align-items:center;gap:8px;flex:1 0 24px;max-height:34px;padding:0 10px;border-radius:9px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);font-size:11.5px;cursor:pointer;-webkit-tap-highlight-color:transparent}.ph-ds b{flex:1;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ph-ds span{opacity:.75;font-variant-numeric:tabular-nums;font-size:10.5px}.ph-ds.sel{outline:2px solid #5aa7ff}.ph-ds.shop b{color:#ffd98a}.ph-nv-top{display:flex;align-items:center;gap:9px;background:#1d8a4c;padding:9px 11px 9px 9px}.ph-nv-arrow{flex:none;width:36px;height:36px;display:grid;place-items:center}.ph-nv-arrow svg{width:32px;height:32px;transition:transform .15s}.ph-nv-top div{min-width:0}.ph-nv-top b{display:block;font-size:15px;line-height:1.2}.ph-nv-top span{display:block;font-size:10.5px;opacity:.9;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ph-nav canvas{flex:1;min-height:0;width:100%;display:block}.ph-nv-bot{display:flex;gap:7px;padding:7px 8px 8px;background:#0c1c19}.ph-nv-bot button{all:unset;flex:1;text-align:center;padding:7px 0;border-radius:13px;font-size:11.5px;background:rgba(255,255,255,.14);cursor:pointer;-webkit-tap-highlight-color:transparent}.ph-nv-bot .ph-nv-end{background:#b93a2c}.phone.ph-homeon .ph-hs{position:relative}.ph-tasks{position:absolute;inset:0;z-index:3;display:flex;flex-direction:column;background:#0c1c19;border-radius:14px;padding:10px 10px 8px;box-sizing:border-box;color:#fff}.ph-tasks[hidden]{display:none}.ph-tk-h{display:flex;align-items:center;gap:8px;margin:0 2px 7px}.ph-tk-h b{font-size:15px;flex:1}.ph-tk-h span{font-size:10.5px;opacity:.7}.ph-tk-back{all:unset;width:30px;height:30px;border-radius:50%;background:rgba(255,255,255,.16);display:grid;place-items:center;font-size:21px;line-height:1;cursor:pointer;-webkit-tap-highlight-color:transparent}.ph-tk-list{flex:1;min-height:0;display:grid;grid-template-rows:repeat(6,minmax(0,1fr));gap:5px}.ph-tk{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:2px 7px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);border-radius:11px;padding:4px 9px;min-height:0;overflow:hidden}.ph-tk em{font-style:normal;font-size:9.5px;font-weight:700;padding:2px 6px;border-radius:7px;background:#3f6f5a}.ph-tk.main em{background:#b8791f}.ph-tk p{margin:0;font-size:11.5px;line-height:1.25;min-width:0}.ph-tk strong{font-size:12px;color:#ffd76a;font-variant-numeric:tabular-nums}.ph-tk.done{opacity:.5}.ph-tk.done p{text-decoration:line-through}.ph-tk.done strong{color:#9fe0b0}.ph-tk.none{grid-template-columns:1fr;text-align:center;opacity:.45;font-size:11px;border-style:dashed}
+.ph-app.call>i{background:linear-gradient(#5ee27a,#1fb24a)}.ph-app.map>i{background:linear-gradient(#f4f1e6,#cdd8c0);color:#2f5d46}.ph-app.guide>i{background:linear-gradient(#7a2a22,#4a1612)}.ph-app.tasks>i{background:linear-gradient(#ffd76a,#f08a3c)}.ph-app.navi>i{background:linear-gradient(#5aa7ff,#2463e0)}.ph-hs-dock .ph-app>i{width:37px;height:37px;border-radius:11px}.ph-hs-dock .ph-app>i svg{width:21px;height:21px}.ph-hs-dock .ph-app>i img{width:28px;height:28px}.ph-hs-dock{padding:10px 8px 7px}.ph-dest{position:absolute;inset:0;z-index:3;display:flex;flex-direction:column;background:#0c1c19;border-radius:14px;box-sizing:border-box;color:#fff;overflow:hidden}.ph-dest{padding:10px 10px 8px}.ph-dest[hidden],.ph-nav[hidden]{display:none}.ph-ds-list{flex:1;min-height:0;display:flex;flex-direction:column;gap:4px;overflow-y:auto;-webkit-overflow-scrolling:touch}.ph-ds{all:unset;display:flex;align-items:center;gap:8px;flex:1 0 24px;max-height:34px;padding:0 10px;border-radius:9px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);font-size:11.5px;cursor:pointer;-webkit-tap-highlight-color:transparent}.ph-ds b{flex:1;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ph-ds span{opacity:.75;font-variant-numeric:tabular-nums;font-size:10.5px}.ph-ds.sel{outline:2px solid #5aa7ff}.ph-ds.shop b{color:#ffd98a}.phone .ph-nav{position:absolute;inset:0;z-index:4;color:#fff;overflow:hidden;background:#20352b}.phone .ph-nav::before{content:"";position:absolute;left:0;right:0;top:0;height:78px;z-index:1;background:linear-gradient(rgba(0,0,0,.62),rgba(0,0,0,0));pointer-events:none}.phone .ph-sb{position:relative;z-index:5}.phone .ph-island,.phone .ph-home{z-index:6}.ph-nav canvas{position:absolute;inset:0;width:100%;height:100%;display:block}.ph-nv-top{position:absolute;z-index:2;left:8px;right:8px;top:44px;display:flex;align-items:center;gap:9px;background:#1d8a4c;padding:8px 11px 8px 8px;border-radius:15px;box-shadow:0 4px 14px rgba(0,0,0,.38)}.ph-nv-arrow{flex:none;width:36px;height:36px;display:grid;place-items:center}.ph-nv-arrow svg{width:32px;height:32px;transition:transform .15s}.ph-nv-top div{min-width:0}.ph-nv-top b{display:block;font-size:15px;line-height:1.2}.ph-nv-top span{display:block;font-size:10.5px;opacity:.9;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ph-nv-bot{position:absolute;z-index:2;left:8px;right:8px;bottom:19px;display:flex;gap:7px}.ph-nv-bot button{all:unset;flex:1;text-align:center;padding:8px 0;border-radius:15px;font-size:11.5px;background:rgba(18,30,26,.86);box-shadow:0 2px 10px rgba(0,0,0,.32);cursor:pointer;-webkit-tap-highlight-color:transparent}.ph-nv-bot .ph-nv-end{background:#b93a2c}.ph-pill{all:unset;display:none;position:absolute;z-index:2;left:8px;top:106px;align-items:center;gap:6px;padding:4px 11px 4px 4px;border-radius:17px;background:#1fb24a;box-shadow:0 3px 12px rgba(0,0,0,.4);font-size:11.5px;color:#fff;cursor:pointer;-webkit-tap-highlight-color:transparent}.phone.ph-mini .ph-pill{display:flex}.ph-pill i{width:24px;height:24px;border-radius:50%;background:#8a96a0 url(irene-avatar.jpg?v=1) 50% 30%/cover;box-shadow:0 0 0 1.5px rgba(255,255,255,.5)}.ph-pill b{font-weight:600}.ph-pill span{font-variant-numeric:tabular-nums;opacity:.95}.phone.ph-mini :is(.ph-head,.ph-log,.ph-st,.ph-in,.ph-ctl,.ph-help,.ph-offer,.ph-tonav),.phone.ph-homeon :is(.ph-offer,.ph-tonav),.phone.ph-mini .ph-nv-list{display:none}.ph-offer{flex:none;display:flex;gap:8px;padding:7px 2px 2px}.ph-offer[hidden],.ph-tonav[hidden]{display:none}.ph-offer button{all:unset;flex:1;text-align:center;padding:9px 0;border-radius:17px;font-size:13.5px;font-weight:600;cursor:pointer;-webkit-tap-highlight-color:transparent}.ph-offer .ph-of-y{background:#2463e0}.ph-offer .ph-of-n{background:rgba(255,255,255,.17)}.ph-offer u,.ph-tonav u{text-decoration:none;font-size:9.5px;font-weight:500;opacity:.7;margin-left:5px;padding:1px 4px;border:1px solid rgba(255,255,255,.45);border-radius:4px}.ph-tonav{all:unset;flex:none;align-self:center;margin-top:5px;padding:5px 13px;border-radius:14px;background:#2463e0;font-size:11.5px;cursor:pointer;-webkit-tap-highlight-color:transparent}.phone.ph-homeon .ph-hs{position:relative}.ph-tasks{position:absolute;inset:0;z-index:3;display:flex;flex-direction:column;background:#0c1c19;border-radius:14px;padding:10px 10px 8px;box-sizing:border-box;color:#fff}.ph-tasks[hidden]{display:none}.ph-tk-h{display:flex;align-items:center;gap:8px;margin:0 2px 7px}.ph-tk-h b{font-size:15px;flex:1}.ph-tk-h span{font-size:10.5px;opacity:.7}.ph-tk-back{all:unset;width:30px;height:30px;border-radius:50%;background:rgba(255,255,255,.16);display:grid;place-items:center;font-size:21px;line-height:1;cursor:pointer;-webkit-tap-highlight-color:transparent}.ph-tk-list{flex:1;min-height:0;display:grid;grid-template-rows:repeat(6,minmax(0,1fr));gap:5px}.ph-tk{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:2px 7px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);border-radius:11px;padding:4px 9px;min-height:0;overflow:hidden}.ph-tk em{font-style:normal;font-size:9.5px;font-weight:700;padding:2px 6px;border-radius:7px;background:#3f6f5a}.ph-tk.main em{background:#b8791f}.ph-tk p{margin:0;font-size:11.5px;line-height:1.25;min-width:0}.ph-tk strong{font-size:12px;color:#ffd76a;font-variant-numeric:tabular-nums}.ph-tk.done{opacity:.5}.ph-tk.done p{text-decoration:line-through}.ph-tk.done strong{color:#9fe0b0}.ph-tk.none{grid-template-columns:1fr;text-align:center;opacity:.45;font-size:11px;border-style:dashed}
 .ph-app>u{position:absolute;right:-5px;top:-6px;background:#fff;color:#111;font-size:8.5px;font-weight:700;border-radius:5px;padding:1px 4px;text-decoration:none;box-shadow:0 1px 3px rgba(0,0,0,.3)}.phone.ph-touch .ph-app>u{display:none}
 .ph-hs-tip{text-align:center;font-size:10px;opacity:.7;margin:7px 0 0;min-height:12px}.phone.ph-compact .ph-hs-time{display:none}.ph-hs-close{all:unset;display:none;align-self:center;margin:8px 0 2px;padding:7px 22px;border-radius:16px;background:rgba(255,255,255,.2);border:1px solid rgba(255,255,255,.28);color:#fff;font-size:12px;font-weight:600;-webkit-tap-highlight-color:transparent}.phone.ph-touch .ph-hs-close{display:block}.phone.ph-touch .ph-hs-tip{display:none}.phone.ph-touch .ph-app>i{width:46px;height:46px}`; document.head.append(s) }
   const hs = { time: el.querySelector('.ph-hs-time b'), part: el.querySelector('.ph-hs-time span'), wx: el.querySelector('.hs-wx'), wx2: el.querySelector('.hs-wx2'), money: el.querySelector('.hs-money'), seen: el.querySelector('.hs-seen'), quest: el.querySelector('.hs-quest'), tip: el.querySelector('.ph-hs-tip') }
@@ -302,6 +304,17 @@ export function createPhone({ world, camera, hud, state, presence, comm, nav, MA
   const nvEl = el.querySelector('.ph-nav'), nvCv = nvEl.querySelector('canvas'), nvB = nvEl.querySelector('.ph-nv-top b'), nvS = nvEl.querySelector('.ph-nv-top span'), nvArrow = nvEl.querySelector('.ph-nv-arrow svg')
   const dsEl = el.querySelector('.ph-dest'), dsList = el.querySelector('.ph-ds-list')
   let navImg = null, dsItems = [], dsSel = 0
+  // 2026-12-18 使用者：「打電話中 irene 給你 應該讓電話是縮小視窗跟我們真實一樣 irene 會問需要導航嗎」
+  // offer＝Irene 剛問「需要幫你導航嗎？」等玩家回答的目的地；mini＝通話還在、畫面切到導航（通話縮成小膠囊）
+  const pill = nvEl.querySelector('.ph-pill'), pillT = pill.querySelector('span'), offEl = el.querySelector('.ph-offer'), toNav = el.querySelector('.ph-tonav')
+  let offer = null, mini = false, navCall = false
+  const NAV_NO = /^(不|別|免|n$|no\b|nope|nah|not\b)/i, NAV_YES = /^(要|好|可以|嗯|對|麻煩|行|y$|ok|okay|yes|yeah|yep|sure|please|go\b)/i
+  const setOffer = (d) => { offer = d || null; offEl.hidden = !offer }
+  const setMini = (v) => { mini = !!v && on; el.classList.toggle('ph-mini', mini); idle = 0; if (mini) { try { rec?.abort() } catch {} ; input.hidden = true; input.blur() } update(0) }
+  function navYes(said) { if (!offer || !on) return; const d = offer; setOffer(null); line('me', said || tr('要')); navCall = true; nav.start(d); setMini(true) }
+  function navNo(said) { if (!offer) return; setOffer(null); line('me', said || tr('不用')); idle = 0 }
+  offEl.querySelector('.ph-of-y').addEventListener('click', () => navYes()); offEl.querySelector('.ph-of-n').addEventListener('click', () => navNo())
+  pill.addEventListener('click', () => setMini(false)); toNav.addEventListener('click', () => setMini(true))
   function fillDest() {
     const p = camera.position
     dsItems = (places?.() ?? []).map((d) => ({ ...d, dist: Math.hypot(d.x - p.x, d.z - p.z) }))
@@ -315,7 +328,7 @@ export function createPhone({ world, camera, hud, state, presence, comm, nav, MA
   el.querySelector('.ph-nv-list').addEventListener('click', () => dest(true))
   el.querySelector('.ph-nv-end').addEventListener('click', () => nav.cancel())
   function drawNav() {
-    const show = !!nav?.active && dsEl.hidden && tk.hidden
+    const show = !!nav?.active && (on ? mini : home && dsEl.hidden && tk.hidden)
     if (nvEl.hidden === show) nvEl.hidden = !show
     if (!show) return
     const i = nav.info(); if (!i) { nvB.textContent = tr('規劃路線中…'); nvS.textContent = nav.dest?.name ?? ''; return }
@@ -872,6 +885,7 @@ export function createPhone({ world, camera, hud, state, presence, comm, nav, MA
   }
   async function ask(text, alts = []) {
     if (!on) return
+    if (offer) { const t = text.trim(); if (t.length <= (LANG === 'en' ? 24 : 6)) { if (NAV_NO.test(t)) return navNo(text); if (NAV_YES.test(t)) return navYes(text) } setOffer(null) }   // 用講的／打字回答「要不要導航」；問別的就當作不用
     busy = true; line('me', text); status(tr('老闆在想…'))
     let a = answer(text)
     if (a.kind === 'huh') for (const t of alts) { if (t === text) continue; const b = answer(t); if (b.kind !== 'huh') { a = b; text = t; break } }
@@ -898,15 +912,18 @@ export function createPhone({ world, camera, hud, state, presence, comm, nav, MA
     if (['here', 'later', 'away', 'rec', 'shop'].includes(a.kind) && Math.random() < 0.6) { const f = pick(FL[0]); if (voiced(f)) await say(f) }
     if (a.kind === 'fact' && Math.random() < 0.5) { const f = pick(FL[1]); if (voiced(f)) await say(f) }
     if (!on) return
-    if (a.f?.b && ['here', 'later', 'rec'].includes(a.kind)) onSpot?.({ id: a.f.b.def.id, name: a.f.name, bird: a.f.b, rare: a.f.rare, when: a.kind === 'later' ? (LANG === 'zh' ? a.f.label : LANG === 'en' ? a.f.labelEn : tr('晚點')) : '' })   // 講的同時在地圖上圈起來
+    const navTo = !(a.f?.b && ['here', 'later', 'rec'].includes(a.kind)) ? null : onSpot?.({ id: a.f.b.def.id, name: a.f.name, bird: a.f.b, rare: a.f.rare, when: a.kind === 'later' ? (LANG === 'zh' ? a.f.label : LANG === 'en' ? a.f.labelEn : tr('晚點')) : '' })   // 講的同時在地圖上圈起來
     await say(out, out === a.text ? a.clip : null)
-    if (on && ['here', 'rec', 'shop'].includes(a.kind) && out === a.text && Math.random() < 0.35) { const f = pick(FL[2]); if (voiced(f)) await say(f) }
+    // 已經在圈裡／圈旁邊（Irene 會說「你已經在附近了」）就不問
+    if (on && navTo && nav && !(nav.active && nav.dest?.id === navTo.id) && Math.hypot(navTo.x - camera.position.x, navTo.z - camera.position.z) > navTo.r + 20) { line('boss', tr('需要幫你導航嗎？')); setOffer(navTo) }   // 報完位置先問，玩家說要才開始導航（語音 id 預留 ask，Lucy 還沒錄 → 先只有字）
+    else if (on && ['here', 'rec', 'shop'].includes(a.kind) && out === a.text && Math.random() < 0.35) { const f = pick(FL[2]); if (voiced(f)) await say(f) }
     busy = false; idle = 0
     if (a.kind === 'bye') return hang(0.4)
     status('')
   }
   input.addEventListener('keydown', (e) => {
     e.stopPropagation()
+    if (offer && !input.value.trim() && e.key === 'Enter') { e.preventDefault(); return navYes() }   // Irene 在等「要不要導航」：輸入框空的直接按 Enter＝要
     if (e.key === 'Enter' && input.value.trim()) { const v = input.value.trim(); input.value = ''; input.hidden = true; ask(v) }
     if (e.key === 'Escape') { input.hidden = true; status('') }
   })
@@ -914,7 +931,7 @@ export function createPhone({ world, camera, hud, state, presence, comm, nav, MA
   // ---------- 撥號、掛斷 ----------
   async function call() {
     if (on) return
-    home = false; el.classList.remove('ph-homeon')
+    home = false; el.classList.remove('ph-homeon'); navCall = false; mini = false; el.classList.remove('ph-mini'); setOffer(null)
     on = true; ending = false; clearTimeout(outT); el.classList.remove('ph-out'); if (use3d) { el.style.transform = 'translate(-4000px, 0)'; lastT = '' } el.hidden = false; lift(); log.textContent = ''; t0 = performance.now(); idle = 0; help.textContent = ''; update(0)
     busy = true; connected = false; told = []; loadLines()
     const mic = SR ? ensureMic() : null   // 趁按 P 的當下先問麥克風（響鈴時同時等玩家按允許）
@@ -927,12 +944,15 @@ export function createPhone({ world, camera, hud, state, presence, comm, nav, MA
     window.gtag?.('event', 'phone_call', { sr: !!SR, ai: llm.status === 'ready' })
   }
   function hang(delay = 0) {
-    setTimeout(() => { on = false; home = false; tk.hidden = true; dsEl.hidden = true; listening = false; busy = false; try { rec?.abort() } catch {} ; clearTimeout(ringing); try { ringGain?.disconnect() } catch {} ; ringGain = null; speechSynthesis?.cancel(); stopVoice(); input.hidden = true; input.blur()
+    setTimeout(() => { const keepNav = navCall && !!nav?.active; navCall = false; mini = false; el.classList.remove('ph-mini'); setOffer(null); on = false; home = false; tk.hidden = true; dsEl.hidden = true; listening = false; busy = false; try { rec?.abort() } catch {} ; clearTimeout(ringing); try { ringGain?.disconnect() } catch {} ; ringGain = null; speechSynthesis?.cancel(); stopVoice(); input.hidden = true; input.blur()
       // 手機往下收（同時相機拿回來）。有 3D 的手時畫面跟著手下去，手出畫面才藏（place(null)）；1.2 秒是保險（畫面暫停、沒有人叫 place）
+      if (keepNav) { home = true; ending = false; idle = 0; el.classList.add('ph-homeon'); fillHome(); update(0); return }
       if (!use3d) el.classList.add('ph-out'); clearTimeout(outT); outT = setTimeout(() => { if (on || home) return; el.hidden = true; el.classList.remove('ph-out'); lift() }, use3d ? 1200 : 240) }, delay * 1000)
   }
   function key(e) {
     if (input === document.activeElement) return false
+    if (on && offer) { if (e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'KeyY') { navYes(); return true } if (e.code === 'KeyN') { navNo(); return true } }   // Irene 問要不要導航：Enter／Y＝要、N＝不用
+    if (on && e.code === 'KeyN' && nav?.active) { setMini(!mini); return true }   // 通話中 N：導航畫面 ↔ 通話畫面
     if (e.code === 'KeyN' && !on && nav) { dest(); return true }   // N：導航目的地清單
     if (!dsEl.hidden) {   // 清單開著：上下選、Enter 出發、Backspace／Esc 返回
       if (e.code === 'ArrowDown' || e.code === 'ArrowUp') { dsSel = (dsSel + (e.code === 'ArrowDown' ? 1 : dsItems.length - 1)) % Math.max(1, dsItems.length); fillDest(); return true }
@@ -942,7 +962,7 @@ export function createPhone({ world, camera, hud, state, presence, comm, nav, MA
     if (e.code === 'KeyT' && !on) { dsEl.hidden = true; tasks(); return true }   // T：任務列表（手機沒拿出來就先拿出來）；再按一次回主畫面
     if (!tk.hidden && (e.code === 'Backspace' || e.code === 'Escape')) { tasks(false); return true }
     if (e.code === 'KeyP' && !tk.hidden) tasks(false)
-    if (e.code === 'KeyP') { if (!on && !home) openHome(); else if (!on) call(); else listen(); return true }   // 第一次 P＝主畫面，再按＝打給 Irene
+    if (e.code === 'KeyP') { if (!on && !home) openHome(); else if (!on) call(); else if (mini) setMini(false); else listen(); return true }   // 第一次 P＝主畫面，再按＝打給 Irene
     if (on && e.code === 'Backspace') { bye(); return true }
     if (home && e.code === 'Backspace') { hang(); return true }
     return false
@@ -1016,9 +1036,11 @@ export function createPhone({ world, camera, hud, state, presence, comm, nav, MA
     if (!on) return
     const s = Math.floor((performance.now() - t0) / 1000); tEl.textContent = !connected ? tr('撥號中…') : ending ? tr('通話結束') : `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
     { const h = ((getHour?.() ?? 9) % 24 + 24) % 24; clockEl.textContent = `${Math.floor(h)}:${String(Math.floor((h % 1) * 60)).padStart(2, '0')}` }
+    if (mini) { if (!nav?.active) setMini(false); else if (pillT.textContent !== tEl.textContent) pillT.textContent = tEl.textContent }   // 導航結束（到了／按結束）：回到通話畫面
+    drawNav(); toNav.hidden = !(nav?.active && !offer)
     micBtn.classList.toggle('on', listening); kbBtn.classList.toggle('on', !input.hidden); micBtn.classList.toggle('dim', busy); kbBtn.classList.toggle('dim', busy)
-    if (!busy && !listening && input.hidden && (idle += dt) > 30) hang()   // 30 秒沒講話自動掛斷
+    if (!busy && !listening && input.hidden && (idle += dt) > (mini ? 90 : 30)) hang()   // 30 秒沒講話自動掛斷
   }
   window.__phone = { answer, ask, understand, lineFor, nowLine, loadLines, scopeLine, get T() { return T }, T_FACT, get lines() { return LINES }, homophone, tile: (t) => tile(t), get segReady() { return segReady }, call, hang, regionOf, factsOf: (id) => { const b = world.birds.find((x) => x.def?.id === id); if (!b) return null; const { b: _b, ...f } = facts(b); const bt = birdText(b.def); return { id, ...f, intro: bt.intro, facts: bt.facts } }, ids: () => world.birds.filter((b) => b.def?.id).map((b) => b.def.id), get on() { return on } }
-  return { key, update, call, hang, tasks, dest, target, place, setMask, get on() { return on || home }, get calling() { return on }, get home() { return home }, openHome, get cursor() { return !TOUCH_UI && on && (micAsk || !input.hidden) }, answer, chat }
+  return { key, update, call, hang, tasks, dest, target, place, setMask, get on() { return on || home }, get calling() { return on }, get mini() { return mini }, get busy() { return busy }, get offer() { return offer }, navYes, navNo, setMini, get home() { return home }, openHome, get cursor() { return !TOUCH_UI && on && (micAsk || !input.hidden) }, answer, chat }
 }

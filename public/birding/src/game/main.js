@@ -161,9 +161,9 @@ const mapView = createMapView({ camera, onMarks: (m) => {
   mapTip.hidden = !m; mapTipT = m ? 40 : 0; if (!m) return
   mapTip.innerHTML = (TOUCH_UI ? '' : '<kbd>M</kbd>') + '<span></span>'; mapTip.lastChild.textContent = tr(TOUCH_UI ? '點這裡看地圖：{b}的大概位置圈好了' : '打開地圖：{b}的大概位置圈好了', { b: m.name })
 }, onClose: (why) => why === 'esc' ? player.controls.dispatchEvent({ type: 'unlock' }) : relock(),
-  onNav: (d) => { nav.start(d); mapView.close('m') }, getRoute: () => nav.route })
+  onNav: (d) => { nav.start(d); mapView.close('m') }, getRoute: () => nav.route, getDest: () => nav.active ? nav.dest : null })
 // 2026-12-18 手機導航（nav.js）：A* 沿步道找最短路，畫在手機上；目的地＝Irene 圈的鳥、相機行、各分區
-const nav = createNav({ camera, tr, lang: LANG, busy: () => !!window.__phoneObj?.calling, toast: (s) => hud.toast(s, 4), onChange: (why) => { if (why === 'start') hud.toast(tr(TOUCH_UI ? '開始導航：{p}（點手機看路線）' : '開始導航：{p}（按 P 拿起手機看路線）', { p: nav.dest.name }), 4) } }); window.__nav = nav
+const nav = createNav({ camera, tr, lang: LANG, busy: () => { const p = window.__phoneObj; return !!p?.calling && (!p.mini || p.busy) }, toast: (s) => hud.toast(s, 4), onChange: (why) => { if (why === 'start' && !window.__phoneObj?.on) hud.toast(tr(TOUCH_UI ? '開始導航：{p}（點手機看路線）' : '開始導航：{p}（按 P 拿起手機看路線）', { p: nav.dest.name }), 4) } }); window.__nav = nav
 const panelOpen = () => !!window.__phoneObj?.cursor || otherPanel()
 const otherPanel = () => mapView.isOpen || album.isOpen || shop.isOpen || product.isOpen || cam.panelOpen || guide.isOpen || appraisal.watching
 const openPanel = (pnl) => { pnl.open(); player.controls.unlock() }
@@ -403,8 +403,8 @@ function frame() {
 const presence = createPresence({ world, camera, flight, hud, state, save, rec: REC })
 let phoneWas = false
 const phone = createPhone({ world, camera, hud, state, presence, comm, nav, MAP, places: () => mapView.places(), getHour: () => hour, player, onSpot: (o) => { mapView.mark(o)
-  // 問 Irene 鳥在哪：圈好之後自動導航到那個圈（圈跟著鳥移、拍到就結束；現在不在的鳥不導航）
-  const m = mapView.marks.find((x) => x.id === o.id); if (m && !o.when) nav.start({ name: o.name, kind: 'bird', x: m.x, z: m.z, r: m.r, pos: () => m, alive: () => mapView.marks.includes(m) }) } }); window.__phoneObj = phone   // 2026-11-27 P：打電話問老闆鳥在哪
+  // 問 Irene 鳥在哪：圈好之後把那個圈當成導航目的地交回去（圈跟著鳥移、拍到就結束；現在不在的鳥不導航）。2026-12-18 不再直接開始導航：Irene 先問、玩家說要才導（phone.js navYes）
+  const m = mapView.marks.find((x) => x.id === o.id); return m && !o.when ? { id: o.id, name: o.name, kind: 'bird', x: m.x, z: m.z, r: m.r, pos: () => m, alive: () => mapView.marks.includes(m) } : null } }); window.__phoneObj = phone   // 2026-11-27 P：打電話問老闆鳥在哪
 // 串流載入：還沒有模型的鳥在背景由近到遠補上；補上一隻就接上驚飛和出沒時段
 // 2026-11-12 使用者：稀有的鳥讀完再讓牠飛入——稀有、非常稀有的排到最後才載（進場時先把常見的載完，畫面比較快齊）；
 // 載好的時候玩家在附近（6～130 m）就從遠處飛進來降落，不是憑空出現
