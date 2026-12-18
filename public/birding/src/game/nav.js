@@ -6,7 +6,7 @@
 // A*：g＝走過的步道長度、h＝到終點的直線距離。起點／終點取最近的節點；直線不到 30 m、或繞去步道反而更遠就直接連直線。
 // 畫面（phone.js 的 .ph-nav）：上面綠色橫幅＝轉彎提示＋目的地・剩餘公尺；下面地圖「前方朝上」，跟著玩家轉。
 // 注意：M 地圖是 x 朝右、z 朝上，但實際面向 +x 時右手邊是 +z（左右鏡像）——轉向一律用玩家的右手向量 (-fz, fx) 算，不用地圖角度相減。
-const GRAPH_URL = 'models/nav/navgraph.json?v=2'   // v2（12-18）：睡蓮園改走橋和島上石板路，舊步道穿過湖面的點拿掉（使用者：「他卡在橋下」）
+const GRAPH_URL = 'models/nav/navgraph.json?v=3'   // v2（12-18）：睡蓮園改走橋和島上石板路，舊步道穿過湖面的點拿掉（使用者：「他卡在橋下」）
 let G = null, loading = null
 function loadGraph() {
   return loading ??= fetch(GRAPH_URL).then((r) => r.json()).then((d) => {
