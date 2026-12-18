@@ -12,7 +12,7 @@ import { createShadowCache } from './shadowcache.js'
 import { createCoast } from './coast.js'
 import { buildOutside } from './outside.js'
 import { createWestSea } from './westsea.js'
-import { setTideHour } from './layout.js'
+import { g8Cover, pondR, setTideHour } from './layout.js'
 import { createWeather } from './weather.js'
 import { wetify } from './structures.js'
 import { elevationOf, climateAt } from './climate.js'
@@ -28,7 +28,7 @@ import { loadAnimalModels, placeAnimal, REAL_CM, gameLen, ensureModel, modelsFor
 import { BIRDS } from './birdinfo.js'
 import { foliageTime } from './fju-foliage.js'
 import { windUniforms } from './wind.js'
-import { XG_ON, xgK, xgDomain, demoOn, demoClosed, yieldPaint, STORE, inStoreXZ, SPAWN, MTN, POOL, terrainHeight, poolQ, mtnR, insideGarden, COAST_ON, inAlpine, alpineHeight, ALP_POND, PATHS, alpineTrailDist, addCollider, pathClearAt, FIG_FORCED, EAST, wetSD , walkAt, deckAt, BURROW, FARM_ON } from './layout.js'
+import { G8, XG_ON, xgK, xgDomain, demoOn, demoClosed, yieldPaint, STORE, inStoreXZ, SPAWN, MTN, POOL, terrainHeight, poolQ, mtnR, insideGarden, COAST_ON, inAlpine, alpineHeight, ALP_POND, PATHS, alpineTrailDist, addCollider, pathClearAt, FIG_FORCED, EAST, wetSD , walkAt, deckAt, BURROW, FARM_ON } from './layout.js'
 const FOG_D0 = 0.0034   // 白天的霧（2026-11-08 拿掉溫室：0.0052→0.0034，看得到遠景）；晚上、清晨照 mistLevel 加濃（setTime）
 import { softDotTex } from './textures.js'
 import { createCloudSea } from './cloudsea.js'
@@ -40,6 +40,7 @@ import { buildCamp } from './camp.js'
 import { buildPondLife } from './pondlife.js'
 import { buildYosemite } from './yosemite.js'
 import { loadXiangu, buildXiangu } from './xiangu.js'
+import { loadGarden8, buildGarden8 } from './garden8.js'
 import { buildGiants, giantSpots } from './giants.js'
 import { occUpdate, occObjects, occ } from './occlude.js'
 import { loadWalkwayKit, buildWalkways } from './walkway.js'
@@ -160,16 +161,20 @@ export async function buildWorld(canvas, { onProgress, extraReserve = [], extraM
   createWestSea({ scene, sun })   // 2026-12-01 西海岸的外海
   const outsideG = buildOutside(renderer); scene.add(outsideG)   // 公園外面：圍籬、草地、樹林帶、遠山（2026-11-08 拿掉溫室）
   buildGround(scene)
-  const mountain = buildMountain(scene)
-  const water = buildWater(scene)
-  buildRamp(scene)
+  // 2026-12-18 睡蓮園：舊的雲霧山、水池＋瀑布、螺旋步道不放進場景（新的在 garden8.js）；?g8=0 看舊的
+  const g8Old = G8.on ? new THREE.Group() : scene
+  const mountain = buildMountain(g8Old)
+  const water = buildWater(g8Old); if (G8.on) water.reflect = () => {}
+  if (!G8.on) buildRamp(scene)
   // 2026-11-11 串流載入（stream：遊戲用；導覽頁照舊全部載完）：進場前只載入口 NEAR 公尺內的鳥，其餘進場後由近到遠在背景載（下面 streamBirds）
   const NEAR = 70
+  // 2026-12-18 睡蓮園：湖變大之後，原本站的地方變成水的鳥跟 UE 一樣搬家（UE birdmove.json：白頭翁那棵樹往東 17 m、竹雞往西北）
+  if (G8.on) for (const [id, from, to] of [['bulbul', [42, 8], [59, 9]], ['bamboo', [47, -29], [31, -39]]]) { const d = BIRDS.find((q) => q.id === id); if (d && d.spot[0] === from[0] && d.spot[1] === from[1]) d.spot = to }
   const nearIds = stream ? BIRDS.filter((d) => Math.hypot(d.spot[0] - SPAWN.x, d.spot[1] - SPAWN.z) < NEAR).map((d) => d.id).concat('mikado') : null   // 帝雉：圖鑑扉頁的插圖一打開就要
   // 下載進度：植物（檔案大）佔 75%、鳥 25%
   let pF = 0, bF = 0
   const prog = () => onProgress?.(pF * 0.75 + bF * 0.25, 'load')
-  const [plantLib, , walkKit, wetKit, sumKit, caveKit, hideKit, savKit, xgData] = await Promise.all([loadPlants((f) => { pF = f; prog() }), loadAnimalModels(extraModels, (f) => { bF = f; prog() }, nearIds), loadWalkwayKit(), loadWetlandKit(), loadSummitKit(), loadCaveKit(), loadHideKit(), loadSavannaKit().catch((e) => { console.warn('savanna kit', e); return null }), XG_ON ? loadXiangu() : null])
+  const [plantLib, , walkKit, wetKit, sumKit, caveKit, hideKit, savKit, xgData, g8Data] = await Promise.all([loadPlants((f) => { pF = f; prog() }), loadAnimalModels(extraModels, (f) => { bF = f; prog() }, nearIds), loadWalkwayKit(), loadWetlandKit(), loadSummitKit(), loadCaveKit(), loadHideKit(), loadSavannaKit().catch((e) => { console.warn('savanna kit', e); return null }), XG_ON ? loadXiangu() : null, loadGarden8()])
   // 2026-12-04 蓋公園這段（約 20 秒）以前一路算到底，讀取條停在 70% 不動像當掉 → 大段之間讓出一下、更新進度（內容、順序不變）
   const step = async (f) => { onProgress?.(f, 'build'); await yieldPaint() }
   await step(0)
@@ -180,9 +185,10 @@ export async function buildWorld(canvas, { onProgress, extraReserve = [], extraM
     const d = { ...def, y: def.y ?? groundH(...def.spot), groundAt: def.groundFn ?? (def.water == null && !def.cliffRay ? groundH : null) }   // groundFn：自己的地面（河烏走在水面下一點點＝涉水）   // 岩壁上的鳥不照地形（不然會掉到岩壁腳下）
     // 游泳的鳥只在開闊水面：離池邊（石頭）和山腳都要留距離
     const nearBoard = (x, z) => { for (const [dx, dz] of [[0, 0], [1.5, 0], [-1.5, 0], [0, 1.5], [0, -1.5], [1.1, 1.1], [-1.1, 1.1], [1.1, -1.1], [-1.1, -1.1]]) if (walkAt(x + dx, z + dz) != null || deckAt(x + dx, z + dz) != null) return true; return false }
-    if (def.swim === 'alpPond') d.swimOK = (x, z) => Math.hypot(x - ALP_POND.x, z - ALP_POND.z) < ALP_POND.r * 0.78   // 山區入口的湖（鴛鴦、花嘴鴨）
+    if (def.swim === 'alpPond') d.swimOK = (x, z) => pondR(x, z) < ALP_POND.r * 0.78 && !(G8.on && (g8Cover(x, z, 1.4) || Math.hypot(x - def.spot[0], z - def.spot[1]) > 34))   // 山區入口的湖（鴛鴦、花嘴鴨）
     else if (def.swim === 'eastWet') d.swimOK = (x, z) => wetSD(x, z) < -2.5 && alpineHeight(x, z) < EAST.W - 0.3 && !nearBoard(x, z)   // 東部人工濕地（黃麻鴨、鸊鷉）：開闊、夠深的水面；2026-11-13 使用者：鸊鷉游到木棧道底下穿過去 → 離棧道、觀景台 1.5 m 以內不去
     else if (typeof def.swim === 'function') d.swimOK = def.swim   // 2026-11-15 丑鴨：自己給能游的範圍（瀑布湖）
+    else if (def.swim && G8.on) d.swimOK = (x, z) => G8.dist(x, z) < -2 && !g8Cover(x, z, 1.5) && Math.hypot(x - def.spot[0], z - def.spot[1]) < 30   // 睡蓮園：開闊水面，不鑽橋下、不貼岩石
     else if (def.swim) d.swimOK = (x, z) => poolQ(x, z) < 0.7 && Math.hypot(x - MTN.x, z - MTN.z) > mtnR(Math.atan2(z - MTN.z, x - MTN.x), 0) + 4
     // 沒指定方位就讓鏡頭站在「鳥背對山」那一側，背景是雲霧山
     if (d.view == null) d.view = THREE.MathUtils.radToDeg(Math.atan2(def.spot[0] - MTN.x, def.spot[1] - MTN.z))
@@ -278,6 +284,7 @@ export async function buildWorld(canvas, { onProgress, extraReserve = [], extraM
   // 2026-11-13 使用者「把這裡的營區暫時都移除，讓進入瀑布步道更順暢」：帳篷、柴堆、營火、冰桶都不擺（buildCamp 留著，要放回來把這行換回去）
   const camp = { tick() {} }   // buildCamp(scene)
   const pondLife = buildPondLife(scene, { lib: plantLib })   // 2026-11-10 山下湖：荷花、錦鯉
+  const garden8 = buildGarden8(scene, g8Data)   // 2026-12-18 睡蓮園：岩石小山、螺旋木道、綠橋、瀑布
   const xiangu = xgData ? buildXiangu(scene, xgData, { lib: plantLib, kit: sumKit }) : null   // 2026-12-17 仙谷：整座瀑布山（跟 UE 同一份模型）
   const yose = buildYosemite(scene, { lib: plantLib })   // 2026-11-10 帳篷區後面的花崗岩壁、瀑布、西黃松
   // 2026-11-17 紅杉屏障種到柵欄外：地面高度從外圍地面、山區地形網格往下打射線（取最高的那個面）
@@ -839,7 +846,7 @@ export async function buildWorld(canvas, { onProgress, extraReserve = [], extraM
     cloudSea.tick(t, camera, { day: dayLight.value, fog: fogIn })
     camp.tick(t, dt, { day: dayLight.value })
     pondLife.tick(t, dt, camera)
-    yose.tick(t); xiangu?.tick(t, camera)
+    yose.tick(t); xiangu?.tick(t, camera); garden8?.tick(t, camera)
     streambedTick(t)
     giants.tick(t, camera, { day: dayLight.value })
     weather.tick(t, dt)

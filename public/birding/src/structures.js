@@ -6,7 +6,7 @@ import { t as tr, FONT_SANS } from './i18n.js'
 import {
   TAU, DOME, MTN, POOL, RAMP, DECK, PATHS, clamp, smoothstep, lerp, angDiff,
   domeRho, domeB, inAlpine, alpineHeight, terrainHeight, mtnR, rampSample, rampHeights, rampInner, poolQ, addCollider, G, pathClear, pathClearAt,
-  CCORR, COAST_ON, gardenRho,
+  CCORR, COAST_ON, gardenRho, G8,
 } from './layout.js'
 import { fbm3, noise3, mulberry32 } from './noise.js'
 import * as T from './textures.js'
@@ -473,6 +473,7 @@ export function buildDome(scene) {
 }
 
 /* ---------- 地面與步道 ---------- */
+export let PATH_MAT = null   // 石板路的材質（garden8.js 島上那段石板路共用）
 export function buildGround(scene) {
   const W = 168, D = 124, nx = 336, nz = 248
   const g = new THREE.PlaneGeometry(W, D, nx, nz).rotateX(-Math.PI / 2)
@@ -494,7 +495,8 @@ export function buildGround(scene) {
     const ko = smoothstep(0.95, 0.995, rho)
     if (ko > 0) { const n2 = fbm3(x * 0.03, 0, z * 0.03, 3); c.lerp(new THREE.Color(0.42 + n2 * 0.12, 0.52 + n2 * 0.12, 0.3 + n2 * 0.08), ko) }
     const q = poolQ(x, z)
-    if (q < 1.3) c.lerp(new THREE.Color(0.35, 0.3, 0.22), smoothstep(1.3, 0.8, q))
+    if (G8.on) { const d8 = G8.dist(x, z); if (d8 < 4.5) c.lerp(new THREE.Color(0.35, 0.3, 0.22), smoothstep(-0.36, -0.58, h + 0.05 * Math.sin(x * 2.1) * Math.sin(z * 1.7))) }   // 2026-12-18 睡蓮園：水面下的池底是泥色（照 UE gen_ground.py）
+    else if (q < 1.3) c.lerp(new THREE.Color(0.35, 0.3, 0.22), smoothstep(1.3, 0.8, q))
     col.push(c.r, c.g, c.b)
   }
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3))
@@ -615,9 +617,11 @@ export function buildGround(scene) {
         U.push((s / 4) * p.w / 3, dist / 3)
       }
     }
+    const bad8 = (a, b, c2) => G8.on && G8.badPath((P[a * 3] + P[b * 3] + P[c2 * 3]) / 3, (P[a * 3 + 2] + P[b * 3 + 2] + P[c2 * 3 + 2]) / 3)   // 2026-12-18 睡蓮園：湖蓋過去、換成橋的那幾段不鋪（照 UE gen_ground.py badp）
     for (let k = 0; k < pts.length - 1; k++) for (let s = 0; s < 4; s++) {
       const a = k * 5 + s, b = a + 1, c2 = a + 5, d = c2 + 1
-      I.push(a, b, c2, b, d, c2)
+      if (!bad8(a, b, c2)) I.push(a, b, c2)
+      if (!bad8(b, d, c2)) I.push(b, d, c2)
     }
     const geo = new THREE.BufferGeometry()
     geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3))
@@ -626,7 +630,8 @@ export function buildGround(scene) {
     geo.computeVertexNormals()
     geos.push(geo)
   })
-  const paths = new THREE.Mesh(mergeGeometries(geos), pathMat)
+  PATH_MAT = pathMat
+  const paths = new THREE.Mesh(mergeGeometries(geos), pathMat); paths.name = 'parkPaths'
   paths.receiveShadow = true
   scene.add(paths)
 }

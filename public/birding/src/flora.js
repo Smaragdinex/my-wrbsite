@@ -2,10 +2,10 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import {
+import { pondR,
   TAU, MTN, PATHS, RAMP, DOME, POOL, DECK, clamp, lerp,
   domeY, terrainHeight, pathClearAt, poolQ, mtnR, rampSample, rampHeights, rampInner, insideGarden, distToMtn,
-  colliders, addCollider, inAlpine, alpineHeight, ALP_POND,
+  colliders, addCollider, inAlpine, alpineHeight, ALP_POND, G8, g8Cover,
 } from './layout.js'
 import { mulberry32, fbm2 } from './noise.js'
 import { sunDirU, duskLight } from './structures.js'
@@ -48,7 +48,12 @@ function leafBlade() {
 }
 /* ---------- 擺放輔助 ---------- */
 // lod：多高（公尺），矮的東西（花）越遠越稀；不填當成 10 公尺＝只做視野外不畫（長椅、路燈不會遠了就消失）
+// 2026-12-18 睡蓮園：舊小山上的（山壁植物、岩塊、垂藤、蘭花）、新湖裡的、新岩石／橋／木道佔住的，都不放
+const g8Gone = (p, r = 0) => G8.on && ((p.y > 1.2 && distToMtn(p.x, p.z) < 26) || G8.dist(p.x, p.z) < 0.6 || g8Cover(p.x, p.z, r))
+// 照 UE（Tools/garden8/ue_garden.py 的 TROP）：園裡的熱帶觀葉植物、蕨、藤、岩塊全部拿掉（園子改成睡蓮園），大樹和棕櫚留著
+const g8Trop = (name, p) => G8.on && Math.abs(p.x) <= 62 && Math.abs(p.z) <= 52 && (/^(fern|anthurium|calathea|pachira|monstera|banana|brom|mrock)/.test(name) || (/^(rock|boulder)/.test(name) && G8.dist(p.x, p.z) < 4.2))
 function makeInst(geo, mat, list, { cast = true, receive = true, colors = null, lod = 10 } = {}) {
+  if (G8.on) list = list.filter((it) => !g8Gone(it.p))
   const m = new THREE.InstancedMesh(geo, mat, Math.max(1, list.length))
   list.forEach((it, i) => {
     _m.compose(it.p, it.q, it.s)
@@ -76,6 +81,7 @@ function groundOK(x, z, { clear = 1, mtnPad = 1.2, pool = 1.3, rho = 0.94 } = {}
   // 鳥活動的範圍（停棲樹、走路的草地）不種東西
   for (const r of reserved) if ((x - r.x) ** 2 + (z - r.z) ** 2 < r.r * r.r) return false
   if (pathClearAt(x, z) < clear) return false
+  if (G8.on) return G8.dist(x, z) > 1.2 && !g8Cover(x, z, clear)
   if (poolQ(x, z) < pool) return false
   const d = distToMtn(x, z)
   if (d < mtnR(Math.atan2(z - MTN.z, x - MTN.x), 0) + mtnPad) return false
@@ -197,6 +203,7 @@ export function buildFlora(scene, lib, { stopsFor, reserve = [], woodKit = null 
 
   /* --- 步道邊的長椅、路燈、解說牌 --- */
   const benches = [], lamps = [], signs = []
+  if (G8.on) for (const [x, z] of G8.lamps) lamps.push({ p: v3(x, inAlpine(x, z) ? alpineHeight(x, z) : terrainHeight(x, z), z), q: qY(0), s: sc(1) })   // 2026-12-18 睡蓮園：橋頭、島上的路燈（跟 UE 同位置）
   // 鳥的活動範圍（和鏡頭那一側）不放長椅、路燈，不然會剛好擋在鳥前面
   // 岔路口：每條支線的頭尾（接到別條步道的地方）；環狀的 loop、ring 沒有頭尾
   const crossings = PATHS.filter((q) => q.name !== 'loop' && q.name !== 'ring').flatMap((q) => [q.points[0], q.points[q.points.length - 1]])
@@ -213,7 +220,7 @@ export function buildFlora(scene, lib, { stopsFor, reserve = [], woodKit = null 
       const side = (k / every) % 2 < 1 ? 1 : -1
       const off = p.w / 2 + 0.9
       const x = pts[k].x + nx * off * side, z = pts[k].z + nz * off * side
-      if (!insideGarden(x, z, 0.92) || poolQ(x, z) < 1.4 || nearBird(x, z)) continue
+      if (!insideGarden(x, z, 0.92) || poolQ(x, z) < 1.4 || nearBird(x, z) || (G8.on && (G8.badPath(pts[k].x, pts[k].z) || g8Cover(x, z, 1)))) continue
       if (distToMtn(x, z) < mtnR(Math.atan2(z - MTN.z, x - MTN.x), 0) + 2) continue
       const face = Math.atan2(-nx * side, -nz * side)
       // 岔路口（支線接到別條步道的地方，7 公尺內）不放長椅（會擋路、也不好看），改放解說牌；不多抽亂數，其他位置的擺設才不會全部跑掉
@@ -235,7 +242,7 @@ export function buildFlora(scene, lib, { stopsFor, reserve = [], woodKit = null 
       if (pathClearAt(x, z) <= 0.4) continue
       if (benches.some((b) => Math.hypot(b.p.x - x, b.p.z - z) < 3)) continue   // 不要貼著長椅
       if (lamps.some((l) => Math.hypot(l.p.x - x, l.p.z - z) < 12)) continue   // 2026-11-10 兩條步道並排的地方，兩邊的路燈會擠在一起：12 公尺內只留一盞
-      if (!insideGarden(x, z, 0.92) || poolQ(x, z) < 1.3 || !freeOfColliders(x, z, 0.6) || nearBird(x, z)) continue
+      if (!insideGarden(x, z, 0.92) || poolQ(x, z) < 1.3 || !freeOfColliders(x, z, 0.6) || nearBird(x, z) || (G8.on && (G8.badPath(pts[k].x, pts[k].z) || g8Cover(x, z, 1)))) continue
       if (distToMtn(x, z) < mtnR(Math.atan2(z - MTN.z, x - MTN.x), 0) + 1.5) continue
       lamps.push({ p: v3(x, terrainHeight(x, z), z), q: qY(0), s: sc(1) })
       addCollider(x, z, 0.18, terrainHeight(x, z) + 4)
@@ -562,8 +569,9 @@ export function buildFlora(scene, lib, { stopsFor, reserve = [], woodKit = null 
   for (const [name, list] of Object.entries(lists)) {
     if (!lib[name]) { console.warn('缺模型', name); continue }
     const small = /^(fern|anthurium|calathea|brom)/.test(name)
-    scatter(scene, lib[name], list, { wind: windOf(name), cast: !small })
-    counts[name] = list.length
+    const keep = G8.on ? list.filter((it) => !g8Gone(it.p, 0.5) && !g8Trop(name, it.p)) : list
+    if (keep.length) scatter(scene, lib[name], keep, { wind: windOf(name), cast: !small })
+    counts[name] = keep.length
   }
 
   /* --- 花：四種常見的花（花瓣、花心、莖、基部葉片），花瓣顏色每朵不一樣 --- */
@@ -776,7 +784,7 @@ export function buildFlora(scene, lib, { stopsFor, reserve = [], woodKit = null 
         const x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r
         if (rnd() > 1.15 - r / R) continue                                   // 中間密、外圍漸漸稀
         if (TURF && !alp && r < 4.6) continue   // 鋪了狗牙根草皮的地方不種程式草葉（近看是倒三角）
-        if (alp ? (!inAlpine(x, z) || Math.hypot(x - ALP_POND.x, z - ALP_POND.z) < ALP_POND.r + 1) : (pathClearAt(x, z) < 0.05 || poolQ(x, z) < 1.15 || !insideGarden(x, z, 0.97))) continue
+        if (alp ? (!inAlpine(x, z) || pondR(x, z) < ALP_POND.r + 1) : (pathClearAt(x, z) < 0.05 || poolQ(x, z) < 1.15 || !insideGarden(x, z, 0.97))) continue
         const n = fbm2(x * 0.9, z * 0.9)
         if (LAWN2 && !alp) base.setHSL(0.25 + n * 0.04 + (rnd() - 0.5) * 0.04, 0.6 + n * 0.1, 0.15 + rnd() * 0.07)   // v2：深一點、飽和一點（舊的在線性色彩空間顯得很淡）
         else base.setHSL(0.24 + n * 0.04 + (rnd() - 0.5) * 0.03, 0.5 + n * 0.1, (alp ? 0.31 : 0.24) + rnd() * 0.06)

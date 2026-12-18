@@ -4,7 +4,7 @@
 // 樹冠縫隙有一束束斜射的陽光（跟著太陽方向和時間變，晚上沒有）。
 // 全部用 InstancedMesh：一份樹幹、一份樹冠、一份光束，記憶體只多一點（學校電腦）。
 import * as THREE from 'three'
-import { xgK, ALP_TRAIL, ALP_BRIDGE, BRIDGE_DIM, ALP_POND, ALP_SPURS, CABIN, CAMP, AF_WALL, inAlpine, alpineHeight, alpineTrailDist, alpineStreamDist, domeY, domeRho, addCollider, SACRED, xgDomain } from './layout.js'
+import { pondR, xgK, ALP_TRAIL, ALP_BRIDGE, BRIDGE_DIM, ALP_POND, ALP_SPURS, CABIN, CAMP, AF_WALL, inAlpine, alpineHeight, alpineTrailDist, alpineStreamDist, domeY, domeRho, addCollider, SACRED, xgDomain } from './layout.js'
 import { mulberry32 } from './noise.js'
 import { coniferGeo, needleMaterial } from './alpine.js'
 import { lodRegister } from './lod.js'
@@ -90,7 +90,7 @@ export function giantSpots(avoid = []) {
     if (!inAlpine(x, z, 4) || domeRho(x, z) > 0.9) continue
     const D = 1.8 + Math.pow(rnd(), 1.6) * 1.8   // 樹幹直徑（多半 2 公尺上下，偶爾一棵特別粗）
     if (alpineTrailDist(x, z) < 3.2 + D * 0.9 || bridgeDist(x, z) < 6 + D || alpineStreamDist(x, z) < 3 + D * 0.6) continue
-    if (Math.hypot(x - CABIN.x, z - CABIN.z) < CABIN.R + 6 || Math.hypot(x - CAMP.x, z - CAMP.z) < CAMP.R + 6 || Math.hypot(x - ALP_POND.x, z - ALP_POND.z) < ALP_POND.r + 4) continue
+    if (Math.hypot(x - CABIN.x, z - CABIN.z) < CABIN.R + 6 || Math.hypot(x - CAMP.x, z - CAMP.z) < CAMP.R + 6 || pondR(x, z) < ALP_POND.r + 4) continue
     if (avoid.some((b) => Math.hypot(x - b.x, z - b.z) < 4 + D)) continue
     if (list.some((g) => Math.hypot(g.x - x, g.z - z) < (g.sacred ? g.fenceR + D * 0.5 + 2 : 3.6 + (g.D + D) * 0.6))) continue
     const y = alpineHeight(x, z)

@@ -110,6 +110,7 @@ const waterMat = (g) => {
   return m
 }
 
+export const xgKit = { common, withUV, mats, fallMat, T3, UVP, uT }   // 2026-12-18 睡蓮園（garden8.js）共用同一套木頭、金屬、瀑布材質
 const FAR = { wood: 170, stone: 220, metal: 90, paint: 110, rope: 110, lantern: 190, drip: 130, tile: 260 }   // 遠到看不出來的小東西不畫
 export function buildXiangu(scene, { bin, idx, place }, { lib, kit } = {}) { xgPause(true); try { return build(scene, { bin, idx, place }, { lib, kit }) } finally { xgPause(false) } }
 function build(scene, { bin, idx, place }, { lib, kit }) {

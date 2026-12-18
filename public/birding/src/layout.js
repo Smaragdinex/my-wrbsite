@@ -248,7 +248,8 @@ function stampPaths() {
   }
 }
 
-function poolQ(x, z) { return ((x - POOL.x) / POOL.rx) ** 2 + ((z - POOL.z) / POOL.rz) ** 2 }
+let G8Q = null   // 睡蓮園載好之後指到 G8：水池改用新湖的岸線
+function poolQ(x, z) { if (G8Q) { const d = G8Q.dist(x, z); return d < 12 ? 1 + d / 6 : 3 } return ((x - POOL.x) / POOL.rx) ** 2 + ((z - POOL.z) / POOL.rz) ** 2 }
 export { poolQ }
 
 // 攤平的圓：鳥的活動範圍（x, z, 半徑, 高度）
@@ -357,7 +358,9 @@ export const RIVER_BRIDGES = []
 // 吊橋底下是一道峽谷：溪在橋的上游掉下一道瀑布，橋面離水面 6～7 公尺
 export const ALP_GORGE = { x: AM(124.5, 0)[0], z: -12.8 * AS, depth: 8.5, r: 7 * AS }
 export const BRIDGE_DIM = { hw: 1.6, sag: 0.8 }   // 2026-11-07 加大：寬 3.2 公尺   // 吊橋半寬、中間下垂（alpine.js 畫橋、bridgeAt 走路都用）
-export const ALP_POND = { x: AM(88, 0)[0], z: -17 * AS, r: 9.5 * AS, water: -0.08 }   // 2026-11-10 使用者：湖的水太少（一大圈泥灘、荷花顯得太高）→ 水面 -0.45 → -0.08（湖邊最低的地方約 0.05，不會溢出去）   // 2026-11-09 湖放大（半徑 7→9.5 設計單位）：鴛鴦、花嘴鴨在這裡游
+// 2026-12-18 睡蓮園（garden8，跟 UE 同一份）：?g8=0 看舊的植物園。資料 models/g8/（tools/garden8-web 產生），畫在 src/garden8.js
+export const G8_ON = typeof location === 'undefined' || !/[?&]g8=0/.test(location.search)
+export const ALP_POND = { x: AM(88, 0)[0], z: -17 * AS, r: 9.5 * AS, water: G8_ON ? -0.55 : -0.08 }   // 2026-11-10 使用者：湖的水太少（一大圈泥灘、荷花顯得太高）→ 水面 -0.45 → -0.08（湖邊最低的地方約 0.05，不會溢出去）   // 2026-11-09 湖放大（半徑 7→9.5 設計單位）：鴛鴦、花嘴鴨在這裡游
 const ALP_TRAIL_D = [[76, 0], [86, 3], [97, 9], [108, 12], [116, 5], [118.5, -1], [124, -12], [129.5, -22.5], [137, -26], [147, -21], [157, -15], [163, -4], [161, 8], [154, 16], [146, 15], [145, 9]]
 export const ALP_TRAIL = ALP_TRAIL_D.map(([x, z]) => AM(x, z))
 // 支線小路（2026-11-07）：從主步道岔出去，走到底是一小塊林間空地，稀有的鳥在那裡（from：接在主步道第幾個點）
@@ -1681,6 +1684,65 @@ const agrid = (arr, x, z) => {
 }
 export const inAlpine = (x, z, m = 0) => (x > 30 || farmIn(x, z, 2) || (x < WEST.X + 2 && z > -268 && z < 268) || (x < -40 && z > -75 && z < 268) || lobeSweep(LOBES.grass, x, z) < 1.3 || lobeSweep(LOBES.wet, x, z) < 1.3 || lobeSweep(LOBES.lagoon, x, z) < 1.9) && x > ALP.X0 + 1 && gardenRho(x, z) > 1.03 + m / 60 && x < ALP.X1 && Math.abs(z) < ALP.HZ   /* 2026-12-03 使用者截圖「移除障礙、讓地形平順下坡」：x -50 改 -40──花園西北角外面（x -50～-44、z 44～54）有一塊三角形不算山區，照花園地面（1.3～1.9 m）畫，旁邊山區地形只有 0.3～0.6 m → 一道草皮直牆 */
 export const alpineHeight = (x, z) => inAlpine(x, z) ? agrid(aHeight, x, z) : 0
+// ---------- 2026-12-18 睡蓮園：地形換成 UE 挖好的（兩座湖連成一座、水位 -0.55、過橋後的小島）----------
+// h.bin.gz：0.25 m 格；P＝公園地面、A＝山區換掉的地形磚（-32768＝沒換）、D＝離水岸幾公寸（負＝水裡）
+export const G8 = { lamps: [[19.6, 15.6], [33.6, -33.9], [55.9, 5.2], [79.6, -4.4], [79.2, -54.2]],   // 橋頭、島上新立的路燈（UE place.json）
+  on: false, WY: -0.55, CX: 12, CZ: -6, x0: 0, z0: 0, nx: 0, nz: 0, D: null, B: null,
+  // 舊的石板路在這裡被拿掉了（湖蓋過去、換成橋）
+  badPath(x, z) { if (!G8.B) return false; const i = Math.round((x - G8.x0) * 4), j = Math.round((z - G8.z0) * 4); return i >= 0 && j >= 0 && i < G8.nx && j < G8.nz && G8.B[j * G8.nx + i] === 1 },
+  // 離水岸幾公尺（負＝水裡；範圍外回傳 99）
+  dist(x, z) { if (!G8.D) return 99; const u = (x - G8.x0) * 4, v = (z - G8.z0) * 4; if (u < 0 || v < 0 || u >= G8.nx - 1 || v >= G8.nz - 1) return 99
+    const i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j, k = j * G8.nx + i, D = G8.D; return ((D[k] * (1 - fu) + D[k + 1] * fu) * (1 - fv) + (D[k + G8.nx] * (1 - fu) + D[k + G8.nx + 1] * fu) * fv) / 10 } }
+async function applyG8() {
+  if (!G8_ON || typeof fetch === 'undefined') return
+  try {
+    const v = new URL(import.meta.url).searchParams.get('v') ?? '', r = await fetch(new URL(`../models/g8/h.bin.gz?v=${v}`, import.meta.url)); if (!r.ok) return
+    let b = await r.arrayBuffer(); const m = new Uint8Array(b, 0, 2); if (m[0] === 0x1f && m[1] === 0x8b) b = await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
+    const [x4, z4, nx, nz] = new Int32Array(b, 0, 4), n = nx * nz, P = new Int16Array(b, 16, n), A = new Int16Array(b, 16 + n * 2, n); G8.D = new Int8Array(b, 16 + n * 4, n); G8.B = new Uint8Array(b, 16 + n * 5, n); G8.x0 = x4 / 4; G8.z0 = z4 / 4; G8.nx = nx; G8.nz = nz
+    const at = (x, z) => { const i = Math.round((x - G8.x0) * 4), j = Math.round((z - G8.z0) * 4); return i < 0 || j < 0 || i >= nx || j >= nz ? -1 : j * nx + i }
+    for (let j = 0; j < G.nz; j++) for (let i = 0; i < G.nx; i++) { const x = G.x0 + i * G.cell, z = G.z0 + j * G.cell, k = at(x, z); if (k < 0 || P[k] === -32768) continue
+      const y = P[k] / 1000, q = j * G.nx + i; if (gardenRho(x, z) < 0.97 || y < height[q] - 0.03) height[q] = y }
+    const i0 = Math.max(0, Math.ceil((G8.x0 - AG.x0) / AG.cell)), i1 = Math.min(AG.nx - 1, Math.floor((G8.x0 + (nx - 1) / 4 - AG.x0) / AG.cell)), j0 = Math.max(0, Math.ceil((G8.z0 - AG.z0) / AG.cell)), j1 = Math.min(AG.nz - 1, Math.floor((G8.z0 + (nz - 1) / 4 - AG.z0) / AG.cell))
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const k = at(AG.x0 + i * AG.cell, AG.z0 + j * AG.cell); if (k >= 0 && A[k] !== -32768) aHeight[j * AG.nx + i] = A[k] / 1000 }
+    for (let j = 0; j < G.nz; j++) for (let i = 0; i < G.nx; i++) { const k = at(G.x0 + i * G.cell, G.z0 + j * G.cell); if (k >= 0 && G8.B[k]) pathClear[j * G.nx + i] = Math.max(pathClear[j * G.nx + i], 2) }   // 拿掉的舊步道：不再算步道
+    G8.on = true; G8Q = G8
+  } catch (e) { console.warn('g8 terrain', e) }
+}
+await applyG8()
+// 新的岩石小山、橋、木道、島上石板路佔住的地方（garden8.js 載入後填；r＝往外多留幾公尺）：舊的植物、長椅、路燈不放
+let G8C = null
+export const setG8Cover = (c) => { G8C = c }
+export const g8Cover = (x, z, r = 0) => { if (!G8C) return false; const i = Math.round((x - G8C.x0) / G8C.c), j = Math.round((z - G8C.z0) / G8C.c); if (i < 0 || j < 0 || i >= G8C.nx || j >= G8C.nz) return false; return G8C.d[j * G8C.nx + i] / 10 < r + 0.01 }
+// 離山下湖中心多遠（舊：圓形的湖）。換成睡蓮園之後湖不是圓的：回傳「離岸幾公尺＋舊半徑」，原本寫 < ALP_POND.r + 幾公尺 的判斷照樣能用
+export const pondR = (x, z) => G8.on ? G8.dist(x, z) + ALP_POND.r : Math.hypot(x - ALP_POND.x, z - ALP_POND.z)
+// 可走面（models/g8/walk.bin.gz：螺旋木道、山頂平台、橋面；0.25 m 格、可上下好幾層）、岩石（nav.bin.gz：每 0.5 m 格岩石最低／最高面）
+let G8W = null, G8S = null
+export const setG8Walk = (w) => { G8W = w }
+export const setG8Solid = (s) => { G8S = s }
+// 腳下那一層木道／橋面的高度（四格內插）；不在上面回傳 null
+export function g8Layer(x, z, feet, up = 0.5) {
+  const W = G8W; if (!W) return null
+  const fx = (x - W.X0) / W.C, fz = (z - W.Z0) / W.C, ci = Math.floor(fx), cj = Math.floor(fz); if (ci < 0 || cj < 0 || ci >= W.NX || cj >= W.NZ) return null
+  const k = cj * W.NX + ci; if (!W.n[k]) return null
+  let h0 = null; for (let a = W.at[k]; a < W.at[k + 1]; a++) { const h = W.H[a] / 200; if (h <= feet + up && (h0 == null || h > h0)) h0 = h }
+  if (h0 == null) return null
+  const u = fx - 0.5, v = fz - 0.5, i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j; let s = 0, w = 0
+  for (let b = 0; b < 2; b++) for (let a = 0; a < 2; a++) {
+    const I = i + a, J = j + b; if (I < 0 || J < 0 || I >= W.NX || J >= W.NZ) continue
+    const q = J * W.NX + I, ww = (a ? fu : 1 - fu) * (b ? fv : 1 - fv); let best = null
+    for (let e = W.at[q]; e < W.at[q + 1]; e++) { const h = W.H[e] / 200; if (Math.abs(h - h0) < 0.46 && (best == null || Math.abs(h - h0) < Math.abs(best - h0))) best = h }
+    if (best != null) { s += best * ww; w += ww }
+  }
+  return w > 1e-3 ? s / w : h0
+}
+// 岩石擋人：這格的岩石從 lo 到 hi，人（腳 feet、高 1.7）跟它重疊就過不去
+export function g8Rock(x, z, feet) {
+  const S = G8S; if (!S) return false
+  const i = Math.round((x - S.x0) * 2), j = Math.round((z - S.z0) * 2); if (i < 0 || j < 0 || i >= S.nx || j >= S.nz) return false
+  const k = j * S.nx + i, lo = S.lo[k]; return lo !== -32768 && lo / 100 < feet + 1.7 && S.hi[k] / 100 > feet + 0.45
+}
+// 新湖裡（水深超過 12 公分）不能走進去；橋、木道另外算（garden8 的可走面）
+export const g8Wet = (x, z, h) => G8.on && h < G8.WY - 0.12 && G8.dist(x, z) < 0
 export const alpineTrailDist = (x, z) => agrid(aTrail, x, z)
 export const alpineStreamDist = (x, z) => agrid(aStream, x, z)
 export const ALP_GRID = AG
@@ -2041,6 +2103,7 @@ export function supportAt(x, z, feet) {
     if (swk != null && swk <= feet + 0.5 && swk > y) { y = swk; owner = 5 }
     const ty = XGW ? null : YOSE.topAt(x, z)     // 岩壁頂上
     if (ty != null && ty <= feet + 0.5 && ty > y) { y = ty; owner = 5 }
+    if (G8.on) { const w8 = g8Layer(x, z, feet); if (w8 != null && w8 > y - 0.3) { y = w8; owner = 3 } }   // 睡蓮園的橋（東半邊在山區地形上）
     const rb = riverBridgeAt(x, z)  // 河上的石橋
     if (rb != null && rb <= feet + 0.5 && rb > y - 3) { y = rb; owner = 3 }
     return { y, owner }
@@ -2053,6 +2116,7 @@ export function supportAt(x, z, feet) {
   }
   if (COAST_ON && z < CCORR.Z0 + 2 && z >= CST.Z0 && Math.abs(x) < CCORR.W) return { y: 0, owner: 0 }   // 南邊通道地板
   let y = terrainHeight(x, z), owner = 0
+  if (G8.on) { const w8 = g8Layer(x, z, feet); if (w8 != null && w8 > y - 0.3) { y = w8; owner = 3 } return { y, owner } }
   for (const h of rampHeights(x, z)) if (h <= feet + 0.5 && h > y) { y = h; owner = 1 }
   if (onDeck(x, z) && DECK.y <= feet + 0.5 && DECK.y > y) { y = DECK.y; owner = 2 }
   return { y, owner }
@@ -2119,8 +2183,8 @@ export function blocked(x, z, feet, ref = feet) {
     // 2026-11-11 地面＝supportAt（石階、岩壁頂也算）；以前只看地形，石階上每一步都當成懸崖，走不上去
     const sup = supportAt(x, z, feet), h = sup.y
     // 步道上（本來就平緩）一步可以高到 0.35：吊橋兩端的橋面跟地面差 20～30 公分，不然會卡在橋頭；石階一階 0.2
-    if (h > feet + (sup.owner === 5 ? 0.3 : alpineTrailDist(x, z) < 1.5 ? 0.35 : 0.13) || h < ref - 0.9) return true   // 往下一步掉超過 0.9 公尺＝懸崖邊，不能走下去（原本 2.5，會走下爬不回來的地方）
-    if (h < ALP_POND.water + 0.05 && Math.hypot(x - ALP_POND.x, z - ALP_POND.z) < ALP_POND.r + 1) return true   // 水池不能走進去
+    if (h > feet + (sup.owner === 5 ? 0.3 : sup.owner === 3 || alpineTrailDist(x, z) < 1.5 ? 0.35 : 0.13) || h < ref - 0.9) return true   // 往下一步掉超過 0.9 公尺＝懸崖邊，不能走下去（原本 2.5，會走下爬不回來的地方）
+    if (G8.on && sup.owner === 3 && g8Layer(x, z, feet, 0.46) != null) { /* 橋上：不看湖水 */ } else if (G8.on ? g8Wet(x, z, h) : h < ALP_POND.water + 0.05 && Math.hypot(x - ALP_POND.x, z - ALP_POND.z) < ALP_POND.r + 1) return true   // 水池不能走進去
     if (sup.owner !== 5 && sup.owner !== 3 && alpineStreamDist(x, z) < 3.5) for (const st of ALP_STREAMS) { const sq = st.sAt(x, z); if (st.dist(x, z) < (st.wide ? st.halfAt(sq) + 0.4 : 3.5) && st.water(sq) - h > 0.3) return true }   // 河只看水道裡（河靠步道很近，岸上不算）
     if (sup.owner !== 5 && YOSE.inLake(x, z, 0.3) && YOSE.lake.water - h > 0.05) return true   // 瀑布湖不能走進去   // 溪裡的潭（水深超過 0.3）不能走進去：潭壁陡，走進去爬不出來
     for (const c of colliders) { if (feet > c.top || feet < c.bottom - 0.3 || (SG && c.sg)) continue; const ddx = x - c.x, ddz = z - c.z, rr = c.r + PLAYER_R; if (ddx * ddx + ddz * ddz < rr * rr) return true }
@@ -2142,16 +2206,16 @@ export function blocked(x, z, feet, ref = feet) {
   }
   if (inCoast(x, z)) return true
   if (domeRho(x, z) > 0.955 && !inStore(x, z)) return true
-  if (feet < 0.6 && poolQ(x, z) < 1.12) return true
   const dx = x - MTN.x, dz = z - MTN.z
   const r = Math.hypot(dx, dz)
-  if (r < 17 && r < mtnR(Math.atan2(dz, dx), feet + 0.9) + PLAYER_R) return true
+  if (G8.on) { const w8 = g8Layer(x, z, feet, 0.46); if (w8 != null && w8 > feet - 0.9) { if (railHit(x, z, feet)) return true } else if (g8Wet(x, z, terrainHeight(x, z)) || g8Rock(x, z, feet) || railHit(x, z, feet)) return true }   // 木道、橋上只看護欄；地面看湖水和岩石
+  else if ((feet < 0.6 && poolQ(x, z) < 1.12) || (r < 17 && r < mtnR(Math.atan2(dz, dx), feet + 0.9) + PLAYER_R)) return true
   for (const c of colliders) {
     if (feet > c.top || feet < c.bottom - 0.3 || (SG && c.sg)) continue
     const ddx = x - c.x, ddz = z - c.z, rr = c.r + PLAYER_R
     if (ddx * ddx + ddz * ddz < rr * rr) return true
   }
-  return ceilingHit(x, z, feet)
+  return G8.on ? false : ceilingHit(x, z, feet)
 }
 
 /* ---------- 擺放用 ---------- */

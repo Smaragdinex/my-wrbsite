@@ -11,7 +11,7 @@ import { canopyGeometry, canopyBump, leafify, barkify, leafCardGeometry, leafCar
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { buildSummit } from './summit.js'
 import { WATER_FX } from './waterfx.js'
-import { TERRAIN_COL, freeTerrainCol, ALP_WALKS, AS, CABIN, CAMP, ALP, ALP_S, savK, DELTA, deltaK, LOBES, lobeSweep, ALP_STREAM, ALP_STREAMS, RIVER_BRIDGES, bridgeLanterns, ALP_POND, ALP_TRAIL, ALP_BRIDGE, ALP_GRID, ALP_HEIGHTS, ALP_PEAK, BRIDGE_DIM, alpineHeight, alpineTrailDist, alpineStreamDist, alpineStreamS, streamWater, streamLatOff, inAlpine, domeY, domeRho, outerR, addCollider, gardenRho, pathClearAt, terrainHeight, YOSE, FIG_FORCED, eastZone, EAST, wetSD, inLagoon, grassSD, WEST, westBarX, westH, westWaterSD, westMudSD, tideU, TIDE, inStoreXZ , FARM, FARM_ON, farmIn, farmPlot, farmRoadD, farmDitchD } from './layout.js'
+import { pondR, G8, TERRAIN_COL, freeTerrainCol, ALP_WALKS, AS, CABIN, CAMP, ALP, ALP_S, savK, DELTA, deltaK, LOBES, lobeSweep, ALP_STREAM, ALP_STREAMS, RIVER_BRIDGES, bridgeLanterns, ALP_POND, ALP_TRAIL, ALP_BRIDGE, ALP_GRID, ALP_HEIGHTS, ALP_PEAK, BRIDGE_DIM, alpineHeight, alpineTrailDist, alpineStreamDist, alpineStreamS, streamWater, streamLatOff, inAlpine, domeY, domeRho, outerR, addCollider, gardenRho, pathClearAt, terrainHeight, YOSE, FIG_FORCED, eastZone, EAST, wetSD, inLagoon, grassSD, WEST, westBarX, westH, westWaterSD, westMudSD, tideU, TIDE, inStoreXZ , FARM, FARM_ON, farmIn, farmPlot, farmRoadD, farmDitchD } from './layout.js'
 import { scatter, parts, thinCards } from './plants.js'
 import { lampLit, LAMP_U } from './walkway.js'
 import { nearGiant, forestK } from './giants.js'
@@ -374,7 +374,7 @@ function buildInterior(lib, avoid = []) {
         dirt.lerp(new THREE.Color().setHSL(0.09, 0.2, 0.42), er * 0.35)
         c.lerp(dirt, tr * 0.9) }
       // 溪床、池底：濕的深色石頭和砂（水是透明的，看得到底下）；岸上一圈濕地
-      const sd = alpineStreamDist(x, z), dp = Math.hypot(x - ALP_POND.x, z - ALP_POND.z) - ALP_POND.r
+      const sd = alpineStreamDist(x, z), dp = pondR(x, z) - ALP_POND.r
       const wet = Math.max(ss(4.5, 1.2, sd), ss(3, 0, dp))
       const stone = fbm2(x * 1.3, z * 1.3, 2)
       c.lerp(new THREE.Color().setHSL(0.11 + stone * 0.04, 0.16, 0.1 + stone * 0.07), wet)
@@ -875,6 +875,13 @@ function buildInterior(lib, avoid = []) {
   {
     // 水池：一片比池子大一點的平面，每點的水深照地形算（沒水的地方深度 < 0 → 透明）
     const R = ALP_POND.r + 3, NR = 28, NA = 64, pos = [], uv = [], dep = [], slo = [], idx = []
+    if (G8.on) {
+      // 2026-12-18 睡蓮園：兩座湖連成一座（水岸＝G8.dist），一片 0.5 m 方格水面，水深照新地形算
+      const x0 = -30, z0 = -68, cs = 0.5, nx = 326, nz = 204, id = new Int32Array((nx + 1) * (nz + 1)).fill(-1), gh = (x, z) => inAlpine(x, z) ? alpineHeight(x, z) : terrainHeight(x, z)
+      const ok = (i, j) => { const x = x0 + i * cs, z = z0 + j * cs; return G8.dist(x, z) < 1.2 && Math.hypot(x - G8.CX, z - G8.CZ) > 10 }
+      const vert = (i, j) => { const k = j * (nx + 1) + i; if (id[k] < 0) { const x = x0 + i * cs, z = z0 + j * cs; id[k] = pos.length / 3; pos.push(x, G8.WY, z); uv.push(x * 0.35, z * 0.35); dep.push(G8.WY - gh(x, z)); slo.push(0) } return id[k] }
+      for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) if (ok(i, j) && ok(i + 1, j) && ok(i, j + 1) && ok(i + 1, j + 1)) { const A = vert(i, j), B = vert(i + 1, j), C = vert(i, j + 1), D = vert(i + 1, j + 1); idx.push(A, C, B, B, C, D) }
+    } else
     for (let i = 0; i <= NR; i++) for (let j = 0; j <= NA; j++) {
       const r = R * i / NR, a = j / NA * TAU, x = ALP_POND.x + Math.cos(a) * r, z = ALP_POND.z + Math.sin(a) * r
       pos.push(x, ALP_POND.water, z); uv.push(x * 0.35, z * 0.35); dep.push(ALP_POND.water - alpineHeight(x, z)); slo.push(0)
@@ -1022,7 +1029,7 @@ function buildInterior(lib, avoid = []) {
     for (let i = 0; i <= N; i++) {
       const p = curve.getPointAt(i / N), tg = curve.getTangentAt(i / N), side = V(-tg.z, 0, tg.x).normalize()
       // 2026-11-10 河口：河面延伸進湖約 3.5 m 就停（ChatGPT 3～5 m）；再往裡是湖面自己（以前一路鋪進湖裡，湖中間一圈河面的邊）
-      if (st.wide && Math.hypot(p.x - ALP_POND.x, p.z - ALP_POND.z) < ALP_POND.r - 3.5) break
+      if (st.wide && pondR(p.x, p.z) < ALP_POND.r - 3.5) break
       if (prev) acc += p.distanceTo(prev); prev = p
       // 門檻是斜的、彎的（layout.js streamLatOff）：每一排頂點沿水流方向錯開 off，整排剛好落在同一條「等高線」上，
       // 一排的水面高度都一樣——網格不會被斜的門檻切成鋸齒（第一版每個頂點各查各的，跌水那面全是 V 字摺痕）
@@ -1185,7 +1192,7 @@ function buildInterior(lib, avoid = []) {
         fLast = bk
         const id = j * nx + i
         fx[id] = tx; fz[id] = tz
-        sa[id] = Math.hypot(x - ALP_POND.x, z - ALP_POND.z) < ALP_POND.r + 2 ? 40 : 255   // 水池裡流得慢
+        sa[id] = pondR(x, z) < ALP_POND.r + 2 ? 40 : 255   // 水池裡流得慢
       }
       // 冒出水面的石頭（scatter 的原點在模型底部中心）
       const sizeOf = {}
@@ -1651,7 +1658,7 @@ function buildInterior(lib, avoid = []) {
     for (let k = 0; k < 20000 && FIGPOS.length < 18; k++) {
       const x = ALP_S.X0 + rnd() * (ALP_S.X1 - ALP_S.X0), z = -ALP_S.HZ + rnd() * ALP_S.HZ * 2, td = alpineTrailDist(x, z)
       if (td < 5 || td > 12 || x > 230 || !inAlpine(x, z, 2) || domeRho(x, z) > 0.93 || alpineHeight(x, z) > 18 || eastZone(x, z)) continue   // 2026-11-11 濕地、草原搬到西邊之後雀榕會長進濕地的水裡
-      if (alpineStreamDist(x, z) < 3 || bridgeDist(x, z) < 10 || (Math.hypot(x - CABIN.x, z - CABIN.z) < CABIN.R + 4 || Math.hypot(x - CAMP.x, z - CAMP.z) < CAMP.R + 4) || Math.hypot(x - ALP_POND.x, z - ALP_POND.z) < ALP_POND.r + 3 || nearBird(avoid, x, z, 5, 2.5)) continue
+      if (alpineStreamDist(x, z) < 3 || bridgeDist(x, z) < 10 || (Math.hypot(x - CABIN.x, z - CABIN.z) < CABIN.R + 4 || Math.hypot(x - CAMP.x, z - CAMP.z) < CAMP.R + 4) || pondR(x, z) < ALP_POND.r + 3 || nearBird(avoid, x, z, 5, 2.5)) continue
       if (FIGPOS.some((f) => Math.hypot(f.x - x, f.z - z) < 16) || nearGiant(x, z, 8)) continue
       FIGPOS.push({ x, z, H: 7 + rnd() * 3.5 })
     }
@@ -1667,7 +1674,7 @@ function buildInterior(lib, avoid = []) {
       if (YOSE.behind(x, z) || YOSE.inArch(x, z, 1.5) || YOSE.inEastLake(x, z, 0.4) || YOSE.inOutlet(x, z, 0.5)) continue
         const inB = BAND(x, z)
         if ((!inAlpine(x, z, 3) && !inB) || domeRho(x, z) > 0.94 || (Math.hypot(x - CABIN.x, z - CABIN.z) < CABIN.R + 4.4 || Math.hypot(x - CAMP.x, z - CAMP.z) < CAMP.R + 4.4)) continue
-        if (alpineTrailDist(x, z) < 3.2 || alpineStreamDist(x, z) < 2.5 || Math.hypot(x - ALP_POND.x, z - ALP_POND.z) < ALP_POND.r + 2.5) continue
+        if (alpineTrailDist(x, z) < 3.2 || alpineStreamDist(x, z) < 2.5 || pondR(x, z) < ALP_POND.r + 2.5) continue
         if (YOSE.inside(x, z) || YOSE.inEastLake(x, z, 0.6) || YOSE.inOutlet(x, z, 0.5)) continue   // 2026-11-10 優勝美地區：這裡種西黃松（yosemite.js），不種冷杉、鐵杉
         if (eastZone(x, z)) continue   // 2026-11-10 東部濕地、草原：不長針葉林（east.js 種草、蘆葦）
         const hgt = GY(x, z)
@@ -1957,7 +1964,7 @@ function buildInterior(lib, avoid = []) {
     const figM = leafMat(figLeafT, { roughness: 0.4, color: 0xdfe8d8 }), coreM = new THREE.MeshStandardMaterial({ color: 0x3d6234, roughness: 1, vertexColors: true })
     const fruitM = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.38, vertexColors: true })
     const FIG = [], SCH = [], FLW = { lily: [], hyper: [], gent: [] }
-    const okHere = (x, z, trail, r) => inAlpine(x, z, 2) && !eastZone(x, z) && domeRho(x, z) < 0.93 && trail >= r && alpineStreamDist(x, z) > 2.5 && bridgeDist(x, z) > 3 && Math.hypot(x - CABIN.x, z - CABIN.z) > CABIN.R + 3 && Math.hypot(x - CAMP.x, z - CAMP.z) > CAMP.R + 4 && Math.hypot(x - ALP_POND.x, z - ALP_POND.z) > ALP_POND.r + 2 && !nearBird(avoid, x, z, 4, 2)
+    const okHere = (x, z, trail, r) => inAlpine(x, z, 2) && !eastZone(x, z) && domeRho(x, z) < 0.93 && trail >= r && alpineStreamDist(x, z) > 2.5 && bridgeDist(x, z) > 3 && Math.hypot(x - CABIN.x, z - CABIN.z) > CABIN.R + 3 && Math.hypot(x - CAMP.x, z - CAMP.z) > CAMP.R + 4 && pondR(x, z) > ALP_POND.r + 2 && !nearBird(avoid, x, z, 4, 2)
     for (const f of FIGPOS) {
       const y = alpineHeight(f.x, f.z), H = f.H
       FIG.push({ p: V(f.x, y - 0.15, f.z), q: new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), rnd() * TAU), s: V(H * (1 + rnd() * 0.2), H, H * (1 + rnd() * 0.2)), H })
@@ -2124,7 +2131,7 @@ function buildInterior(lib, avoid = []) {
       { const ez0 = eastZone(x, z); if (ez0 === 'wet' || ez0 === 'hide' || ez0 === 'westc') continue }   // 濕地、觀察屋旁不放山區的石頭（草原留著零星的）
       if (!inAlpine(x, z, 2) || domeRho(x, z) > 0.95 || (Math.hypot(x - CABIN.x, z - CABIN.z) < CABIN.R + 2.4 || Math.hypot(x - CAMP.x, z - CAMP.z) < CAMP.R + 2.4) || alpineTrailDist(x, z) < 2.2 || bridgeDist(x, z) < 2.5 || nearBird(avoid, x, z, 3, 1.5)) continue
       const h = alpineHeight(x, z), slope = Math.hypot(alpineHeight(x + 1, z) - h, alpineHeight(x, z + 1) - h)
-      if (h < ALP_POND.water - 0.2 && Math.hypot(x - ALP_POND.x, z - ALP_POND.z) < ALP_POND.r + 0.5) continue   // 2026-11-10 檢查員：河口挖深後一顆苔石留在湖底、像一團褐色珊瑚 → 湖裡（水深 > 0.2）不放
+      if (h < ALP_POND.water - 0.2 && pondR(x, z) < ALP_POND.r + 0.5) continue   // 2026-11-10 檢查員：河口挖深後一顆苔石留在湖底、像一團褐色珊瑚 → 湖裡（水深 > 0.2）不放
       const sd = alpineStreamDist(x, z)
       if (sd > 1.4 && sd < 4 && rnd() < 0.25) put(pick(moss), { p: V(x, footMin(x, z, 0.8, alpineHeight) - 0.15, z), q: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, rnd() * TAU, 0)), s: V(1, 1, 1).multiplyScalar(0.8 + rnd() * 1.2), c: new THREE.Color().setHSL(0.25, 0.12, 0.85 + rnd() * 0.1) })
       else if (slope > 0.55 && rnd() < 0.06) {
@@ -2141,7 +2148,7 @@ function buildInterior(lib, avoid = []) {
       if (YOSE.behind(x, z) || YOSE.inArch(x, z, 1.5) || YOSE.inEastLake(x, z, 0.4) || YOSE.inOutlet(x, z, 0.5)) continue
       if (!inAlpine(x, z, 1) || domeRho(x, z) > 0.95 || eastZone(x, z)) continue
       if (YOSE.inLake?.(x, z, 0.8) || YOSE.inRecessWater?.(x, z)) continue   // 2026-11-14 使用者（西岸照片，紅圈）：瀑布湖裡長出蕨類 → 湖面內、岸邊 0.8 m 不長
-      const sd = alpineStreamDist(x, z), dp = Math.hypot(x - ALP_POND.x, z - ALP_POND.z)
+      const sd = alpineStreamDist(x, z), dp = pondR(x, z)
       if (!((sd > 1.3 && sd < 4.5) || (dp > ALP_POND.r + 0.8 && dp < ALP_POND.r + 3.5)) || alpineTrailDist(x, z) < 1.6) continue
       if (dp < ALP_POND.r + 0.5 && alpineHeight(x, z) < ALP_POND.water + 0.15) continue   // 2026-11-10 河口挖深之後：湖裡不長蕨
       ferns.push({ p: V(x, alpineHeight(x, z) - 0.05, z), q: new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), rnd() * TAU), s: V(1, 1, 1).multiplyScalar(0.7 + rnd() * 0.5), c: new THREE.Color().setHSL(0.25, 0.15, 0.9) })
@@ -2178,7 +2185,7 @@ function buildInterior(lib, avoid = []) {
             if (groundClear(avoid, x, z, 1.6)) continue   // 地上的鳥走動的地方、到鏡頭那條線：不長
             if (bridgeDist(x, z) < BRIDGE_DIM.hw + 0.8 || nearGiant(x, z, 0.1)) continue   // 吊橋兩端橋面貼近地面：箭竹會從木板縫長出來（2026-11-09）；巨木樹幹裡不長
       if ((Math.hypot(x - CABIN.x, z - CABIN.z) < CABIN.R || Math.hypot(x - CAMP.x, z - CAMP.z) < CAMP.R)) continue   // 小木屋裡面不長
-      if (alpineTrailDist(x, z) < 1.5 || alpineStreamDist(x, z) < 1.4 || Math.hypot(x - ALP_POND.x, z - ALP_POND.z) < ALP_POND.r + 0.6) continue
+      if (alpineTrailDist(x, z) < 1.5 || alpineStreamDist(x, z) < 1.4 || pondR(x, z) < ALP_POND.r + 0.6) continue
       const h = GY(x, z)
       const patch = fbm2(x * 0.07, z * 0.07, 3)
       if (rnd() > 0.55 + 0.6 * patch) continue
@@ -2261,7 +2268,7 @@ function buildInterior(lib, avoid = []) {
       if ((!inAlpine(x, z, 1) && !BAND(x, z)) || domeRho(x, z) > 0.955 || eastZone(x, z)) continue
       if (groundClear(avoid, x, z, 1.8) || bridgeDist(x, z) < BRIDGE_DIM.hw + 0.8 || nearGiant(x, z, 0.2)) continue
       if ((Math.hypot(x - CABIN.x, z - CABIN.z) < CABIN.R + 0.2 || Math.hypot(x - CAMP.x, z - CAMP.z) < CAMP.R + 0.2)) continue
-      if (alpineTrailDist(x, z) < 1.7 || alpineStreamDist(x, z) < 1.6 || Math.hypot(x - ALP_POND.x, z - ALP_POND.z) < ALP_POND.r + 0.8) continue
+      if (alpineTrailDist(x, z) < 1.7 || alpineStreamDist(x, z) < 1.6 || pondR(x, z) < ALP_POND.r + 0.8) continue
       const patch = fbm2(x * 0.07, z * 0.07, 3)
       if (rnd() > 0.5 + 0.7 * patch) continue
       const hh = GY(x, z), tone = fbm2(x * 0.11 + 31, z * 0.11 - 17, 2), dry = ss(0.62, 0.8, tone)
