@@ -155,5 +155,22 @@ function build(scene, { bin, idx, place }, { lib, kit }) {
   for (const [n, l] of Object.entries(gl)) { const im = new THREE.InstancedMesh(kit.geo[n], kit.grassM, l.length); l.forEach((mm, i) => im.setMatrixAt(i, mm)); im.receiveShadow = true; im.computeBoundingSphere(); im.name = 'xgGrass'; g.add(im) }
   for (const [x, y, z] of place.lamps) EXTRA_LAMPS.push([x, y, z, 0, 0])
   const halo = lampHalo(place.lamps); g.add(halo)   // 2026-12-18 燈籠光暈
+  // 2026-12-18 使用者：「加入光源照進峽谷瀑布」→ 天坑（瀑布潭，中心約 204, 165、水面高 35、崖頂 75）上方斜斜射下來的幾道光束。
+  // 不是真的光源：每道兩片交叉的半透明片（加色混合、不寫深度），邊緣柔、有細條紋、慢慢晃；白天才有，晚上淡掉。平板一樣只多 1 次繪製
+  { const L = V(0.2, -1, -0.14).normalize(), s1 = V().crossVectors(L, V(1, 0, 0)).normalize(), s2 = V().crossVectors(L, s1).normalize(), pos = [], uv = [], sd = [], idx = []
+    const SH = [[199.5, 159.5, 7.5, 47, 0.1], [207.5, 168, 6, 45, 0.37], [195.5, 170, 5, 44, 0.62], [211, 160.5, 4.5, 46, 0.85], [203, 175.5, 6.5, 43, 0.5]]   // 落在水面的點 x, z、寬、長、亂數
+    for (const [hx, hz, w, len, seed] of SH) for (const sv of [s1, s2]) { const B = V(hx, 34.6, hz), A = B.clone().addScaledVector(L, -len), k = pos.length / 3
+      for (const [P, v] of [[A, 0], [B, 1]]) for (const u of [0, 1]) { const q = P.clone().addScaledVector(sv, (u - 0.5) * w * (0.75 + 0.25 * v)); pos.push(q.x, q.y, q.z); uv.push(u, v); sd.push(seed) }
+      idx.push(k, k + 2, k + 1, k + 1, k + 2, k + 3) }
+    const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); sg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); sg.setAttribute('aSeed', new THREE.Float32BufferAttribute(sd, 1)); sg.setIndex(idx); sg.computeBoundingSphere()
+    const sm = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false, uniforms: { uT, uDay: dayLight },
+      vertexShader: 'attribute float aSeed; varying vec2 vU; varying float vS; void main() { vU = uv; vS = aSeed; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: `uniform float uT, uDay; varying vec2 vU; varying float vS;
+        void main() { float e = sin(vU.x * 3.14159); e *= e;
+          float st = 0.62 + 0.2 * sin(vU.x * 23.0 + vS * 40.0 + 1.3 * sin(uT * 0.11 + vS * 9.0)) + 0.18 * sin(vU.x * 61.0 - vS * 17.0 + uT * 0.07);
+          float al = smoothstep(0.0, 0.2, vU.y) * (1.0 - smoothstep(0.82, 1.0, vU.y)) * (0.75 + 0.25 * sin(uT * 0.23 + vS * 12.0));
+          float a = e * st * al * 0.27 * smoothstep(0.25, 0.9, uDay);
+          gl_FragColor = vec4(vec3(1.0, 0.93, 0.74), a); if (a < 0.003) discard;\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}` })
+    const shafts = new THREE.Mesh(sg, sm); shafts.name = 'xgShafts'; shafts.renderOrder = 7; shafts.userData.noMerge = true; g.add(shafts) }
   return { group: g, tick(t, camera) { uT.value = t % 3600; halo.userData.night(dayLight.value); const p = camera.position; for (const o of parts) if (o.far) o.m.visible = p.distanceTo(o.c) - o.r < o.far } }
 }

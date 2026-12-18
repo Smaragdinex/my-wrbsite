@@ -1926,8 +1926,14 @@ export function buildYosemite(scene, { lib } = {}) {
   {
     const sp = ALP_SPURS.find((s) => s.name === 'cave')
     if (sp) {
-      const woodM = new THREE.MeshStandardMaterial({ color: 0x2b3033, roughness: 0.42, metalness: 0.65 }), parts2 = []   // 2026-11-11 改成跟石階一樣的深色鐵欄杆（濕的）
-      const post = new THREE.CylinderGeometry(0.035, 0.035, 1, 8), bar = new THREE.CylinderGeometry(0.028, 0.028, 1, 8).rotateZ(Math.PI / 2)
+      // 2026-12-18 使用者：「瀑布洞那邊 有進去那個是原本黑色 欄杆是嗎 把他統一都是木欄杆」→ 細黑鐵桿＋垂鍊換成跟仙谷一樣的原木欄杆（粗木柱、上下兩根橫木）。柱子位置、碰撞都沒動
+      const woodM = new THREE.MeshStandardMaterial({ color: 0x8a6746, roughness: 0.86, metalness: 0 }), parts2 = []
+      woodM.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRwP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRwP = position;')
+        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vRwP;\nfloat rwH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }')
+          .replace('#include <color_fragment>', '#include <color_fragment>\n{ float g = rwH(floor(vec2(vRwP.x * 9.0 + vRwP.z * 7.0, vRwP.y * 60.0))) * 0.5 + rwH(floor(vRwP.xz * 3.0)) * 0.5; diffuseColor.rgb *= mix(0.72, 1.12, g); }') }   // 一點木紋深淺
+      const post = new THREE.CylinderGeometry(0.052, 0.06, 1, 8), bar = new THREE.CylinderGeometry(0.036, 0.036, 1, 7)
+      const _up = V(0, 1, 0), _q = new THREE.Quaternion(), _m = new THREE.Matrix4()
+      const beam = (a, b, drop) => { const A = V(a[0], a[1] - drop, a[2]), B = V(b[0], b[1] - drop, b[2]), d = B.clone().sub(A), L = d.length(); _q.setFromUnitVectors(_up, d.clone().divideScalar(L)); parts2.push(bar.clone().applyMatrix4(_m.compose(A.add(B).multiplyScalar(0.5), _q, V(1, L + 0.1, 1)))) }
       // 2026-11-13 使用者（沿步道逐幀看）「欄杆錯誤」：舊版是「每一段各自往外偏 1.2 m」。轉角處相鄰兩段的偏移點會互相擠進走道，
       // 被擠到的柱子就整根不立，但 prev 沒有跟著清掉，橫桿還是硬連到下一根（距離 >2.2 m 就乾脆不畫）→ 欄杆變成一截一截。
       // 而且柱子高度取腳下地形，路肩的地會往下掉，柱子就忽高忽低、看起來懸空。
@@ -1974,7 +1980,7 @@ export function buildYosemite(scene, { lib } = {}) {
         const gy = Math.min(alpineHeight(x, z), top - 0.75)   // 柱腳踩到地：路肩比路面低就把柱子加長
         const len = top - gy + 0.06
         parts2.push(post.clone().scale(1, len, 1).translate(x, top - len / 2, z))
-        if (prev && Math.hypot(prev[0] - x, prev[2] - z) < 2.2) CHAIN.segs.push([V(prev[0], prev[1] - 1.1, prev[2]), V(x, top - 1.1, z)])   // 2026-11-14 使用者「都改鐵鍊」：橫桿換成垂鍊（鍊子掛在柱頂下 0.18 m）
+        if (prev && Math.hypot(prev[0] - x, prev[2] - z) < 2.2) { beam(prev, [x, top, z], 0.14); beam(prev, [x, top, z], 0.58); addRailSeg(prev[0], prev[2], x, z, Math.min(prev[1], top) - 1.1) }   // 2026-12-18 垂鍊 → 兩根橫木（柱子之間整段照舊擋住）
         prev = [x, top, z]
         addCollider(x, z, 0.12, top + 0.1)
       }
@@ -1997,7 +2003,7 @@ export function buildYosemite(scene, { lib } = {}) {
           if (drop < 0.9 || onStairs(x, z)) { pv = null; continue }
           const top = py + 1.1, gy = Math.min(alpineHeight(x, z), top - 0.75), len = top - gy + 0.06
           parts2.push(post.clone().scale(1, len, 1).translate(x, top - len / 2, z))
-          if (pv && Math.hypot(pv[0] - x, pv[2] - z) < 2.2) CHAIN.segs.push([V(pv[0], pv[1] - 1.1, pv[2]), V(x, top - 1.1, z)])
+          if (pv && Math.hypot(pv[0] - x, pv[2] - z) < 2.2) { beam(pv, [x, top, z], 0.14); beam(pv, [x, top, z], 0.58); addRailSeg(pv[0], pv[2], x, z, Math.min(pv[1], top) - 1.1) }
           pv = [x, top, z]
           addCollider(x, z, 0.12, top + 0.1)
         }
