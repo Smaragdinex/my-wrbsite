@@ -45,14 +45,16 @@ function astar(starts, ends, tx, tz) {
   return { nodes: out, len: best, s: out[0] }   // len＝含兩端離路那一段（×1.3）
 }
 // 從 (x, z) 到 (tx, tz) 的路線（折線，含頭尾）
-export function planRoute(x, z, tx, tz, feet = null) {
+// oneEnd：目的地是分區／相機行（一個範圍的中心，可能在湖心）→ 終點只用最近的步道點；多候選只給鳥用。
+// 不然荷花湖會從橋中段直接拉線到湖心，線畫在水面上（沿路 60 m 的限制擋不住：橋中段和橋頭是同一條路）
+export function planRoute(x, z, tx, tz, feet = null, oneEnd = false) {
   const straight = Math.hypot(tx - x, tz - z), direct = [[x, z], [tx, tz]]
   if (!G || straight < 30) return direct
   const [s, ds] = nearest(x, z, feet), [t, dt] = nearest(tx, tz); if (s < 0 || t < 0) return direct
   const high = G.h.has(s)
   if (!high && ds + dt > straight) return direct   // 光是走去步道、再從步道走去目的地就比直線遠
   const starts = high || ds <= 2.5 ? [[s, high ? ds : ds * OFF]] : around(x, z, ds + 8, s).map(([i, d]) => [i, d * OFF])
-  const ends = dt <= 2.5 ? [[t, dt * OFF]] : around(tx, tz, dt + 12, t).map(([i, d]) => [i, d * OFF])
+  const ends = oneEnd || dt <= 2.5 ? [[t, dt * OFF]] : around(tx, tz, dt + 12, t).map(([i, d]) => [i, d * OFF])
   const r = astar(starts, ends, tx, tz); if (!r) return direct
   if (!high && r.len > Math.max(straight * 4, straight + 150) && straight < 80) return direct   // 很近卻要繞一大圈：直接走
   const pts = [[x, z], ...r.nodes.map((i) => G.n[i]), [tx, tz]]
@@ -89,7 +91,7 @@ export function createNav({ camera, tr, toast, onChange, lang = 'zh', busy }) {
   const turnKey = (t) => { const q = along(route, t.d); return `${Math.round(q[0] / 8)},${Math.round(q[1] / 8)},${t.right ? 'r' : 'l'}` }
   const me = () => { const p = camera.position, d = camera.getWorldDirection(p.clone()); const L = Math.hypot(d.x, d.z) || 1; return { x: p.x, z: p.z, fx: d.x / L, fz: d.z / L } }
   const target = () => { const q = dest?.pos?.(); return q ? { x: q.x, z: q.z } : { x: dest.x, z: dest.z } }
-  function plan() { const m = me(), t = target(); route = planRoute(m.x, m.z, t.x, t.z, camera.position.y - 1.6); lastPlan = { x: t.x, z: t.z }; replanT = 0 }
+  function plan() { const m = me(), t = target(); route = planRoute(m.x, m.z, t.x, t.z, camera.position.y - 1.6, dest.kind !== 'bird'); lastPlan = { x: t.x, z: t.z }; replanT = 0 }
   // dest＝{ name, x, z, r, kind: 'zone' | 'shop' | 'bird', pos?: () => {x, z}（會動的目的地：Irene 圈的鳥）, alive?: () => 還要不要導航 }
   async function start(d) {
     dest = d; route = null; arrived = 0
