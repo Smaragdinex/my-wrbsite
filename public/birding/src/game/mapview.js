@@ -81,9 +81,9 @@ export function createMapView({ camera, onClose, onMarks, onNav, getRoute }) {
   let raf = 0, t0 = performance.now()
   let marks = [], fresh = null   // fresh＝剛圈好、玩家還沒打開地圖看過的那個
   const hitBox = []
-  const shopDest = () => ({ name: tr('相機行'), x: STORE.X0 + 2.8, z: 0, r: 8, kind: 'shop' })
+  const shopDest = () => ({ name: tr('相機行'), k: 'shop', x: STORE.X0 + 2.8, z: 0, r: 8, kind: 'shop' })
   // 導航目的地清單：相機行＋各分區（Demo 關閉的區不列）
-  const places = () => { LABELS ??= computeLabels(); return [shopDest(), ...LABELS.filter((L) => !(demoOn() && demoClosed(L.x, L.z))).map((L) => ({ name: nm(L.k), x: L.x, z: L.z, r: 18, kind: 'zone' }))] }
+  const places = () => { LABELS ??= computeLabels(); return [shopDest(), ...LABELS.filter((L) => !(demoOn() && demoClosed(L.x, L.z))).map((L) => ({ name: nm(L.k), k: L.k, x: L.x, z: L.z, r: 18, kind: 'zone' }))] }
   function mark({ id, name, bird, when = '', rare = false }) {
     let m = marks.find((x) => x.id === id)
     if (m) { marks.splice(marks.indexOf(m), 1); m.bird = bird } else { m = { id, bird, r: MARK_R * (rare ? 1.3 : 1), seed: Math.random() * 6.28 }; place(m) }
@@ -154,7 +154,7 @@ export function createMapView({ camera, onClose, onMarks, onNav, getRoute }) {
       if (hit) { const r = Math.max(hit.r * view.s, 22); Y = sy(hit.z) + r + (sy(hit.z) - r - 22 > 70 ? 24 : 54) }   // 跟圈、鳥名疊到：地名移到圈下面
       ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(20,30,24,.75)'; ctx.strokeText(s, X, Y)
       ctx.fillStyle = '#fbf6e9'; ctx.fillText(s, X, Y)
-      hitBox.push({ x: X, y: Y, hw: hw + 10, hh: fs * 0.8, d: { name: s, x: L.x, z: L.z, r: 18, kind: 'zone' } })   // 2026-12-18 點分區名稱＝導航到那一區
+      hitBox.push({ x: X, y: Y, hw: hw + 10, hh: fs * 0.8, d: { name: s, k: L.k, x: L.x, z: L.z, r: 18, kind: 'zone' } })   // 2026-12-18 點分區名稱＝導航到那一區
     }
     // 相機行
     { const X = sx(STORE.CX), Y = sy(0)

@@ -163,7 +163,7 @@ const mapView = createMapView({ camera, onMarks: (m) => {
 }, onClose: (why) => why === 'esc' ? player.controls.dispatchEvent({ type: 'unlock' }) : relock(),
   onNav: (d) => { nav.start(d); mapView.close('m') }, getRoute: () => nav.route })
 // 2026-12-18 手機導航（nav.js）：A* 沿步道找最短路，畫在手機上；目的地＝Irene 圈的鳥、相機行、各分區
-const nav = createNav({ camera, tr, toast: (s) => hud.toast(s, 4), onChange: (why) => { if (why === 'start') hud.toast(tr(TOUCH_UI ? '開始導航：{p}（點手機看路線）' : '開始導航：{p}（按 P 拿起手機看路線）', { p: nav.dest.name }), 4) } }); window.__nav = nav
+const nav = createNav({ camera, tr, lang: LANG, busy: () => !!window.__phoneObj?.calling, toast: (s) => hud.toast(s, 4), onChange: (why) => { if (why === 'start') hud.toast(tr(TOUCH_UI ? '開始導航：{p}（點手機看路線）' : '開始導航：{p}（按 P 拿起手機看路線）', { p: nav.dest.name }), 4) } }); window.__nav = nav
 const panelOpen = () => !!window.__phoneObj?.cursor || otherPanel()
 const otherPanel = () => mapView.isOpen || album.isOpen || shop.isOpen || product.isOpen || cam.panelOpen || guide.isOpen || appraisal.watching
 const openPanel = (pnl) => { pnl.open(); player.controls.unlock() }

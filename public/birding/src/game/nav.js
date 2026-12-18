@@ -6,7 +6,7 @@
 // A*：g＝走過的步道長度、h＝到終點的直線距離。起點／終點取最近的節點；直線不到 30 m、或繞去步道反而更遠就直接連直線。
 // 畫面（phone.js 的 .ph-nav）：上面綠色橫幅＝轉彎提示＋目的地・剩餘公尺；下面地圖「前方朝上」，跟著玩家轉。
 // 注意：M 地圖是 x 朝右、z 朝上，但實際面向 +x 時右手邊是 +z（左右鏡像）——轉向一律用玩家的右手向量 (-fz, fx) 算，不用地圖角度相減。
-const GRAPH_URL = 'models/nav/navgraph.json?v=1'
+const GRAPH_URL = 'models/nav/navgraph.json?v=2'   // v2（12-18）：睡蓮園改走橋和島上石板路，舊步道穿過湖面的點拿掉（使用者：「他卡在橋下」）
 let G = null, loading = null
 function loadGraph() {
   return loading ??= fetch(GRAPH_URL).then((r) => r.json()).then((d) => {
@@ -48,8 +48,29 @@ const lenOf = (p) => { let L = 0; for (let i = 1; i < p.length; i++) L += Math.h
 // 沿折線往前 d 公尺的點
 function along(p, d) { for (let i = 1; i < p.length; i++) { const L = Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]); if (d <= L || i === p.length - 1) { const t = L > 1e-6 ? Math.min(1, d / L) : 1; return [p[i - 1][0] + (p[i][0] - p[i - 1][0]) * t, p[i - 1][1] + (p[i][1] - p[i - 1][1]) * t] } d -= L } return p[p.length - 1] }
 
-export function createNav({ camera, tr, toast, onChange }) {
+export function createNav({ camera, tr, toast, onChange, lang = 'zh', busy }) {
   let dest = null, route = null, lastPlan = null, replanT = 0, arrived = 0
+  // 導航語音（2026-12-18 使用者：「並且有導航語音」）：Lucy 錄的 26 句（audio/irene/nav/，中文以外都用英文）。
+  // 一次只念一句、前一句念完隔 0.4 秒；Irene 電話還在講（busy()）就先排著。iPad Safari 要在手勢當下先放一段無聲才准之後出聲。
+  const VL = lang === 'zh' ? 'zh' : 'en', au = new Audio(); au.preload = 'auto'; au.setAttribute('playsinline', '')
+  let queue = [], playing = false, gapT = 0, unlocked = false
+  { const n = 400, b = new Uint8Array(44 + n), d = new DataView(b.buffer), w = (o, t) => { for (let i = 0; i < t.length; i++) b[o + i] = t.charCodeAt(i) }
+    w(0, 'RIFF'); d.setUint32(4, 36 + n, true); w(8, 'WAVEfmt '); d.setUint32(16, 16, true); d.setUint16(20, 1, true); d.setUint16(22, 1, true); d.setUint32(24, 8000, true); d.setUint32(28, 8000, true); d.setUint16(32, 1, true); d.setUint16(34, 8, true); w(36, 'data'); d.setUint32(40, n, true); b.fill(128, 44)
+    const silent = URL.createObjectURL(new Blob([b], { type: 'audio/wav' }))
+    const unlock = () => { if (unlocked || playing) return; unlocked = true; au.src = silent; au.play().catch((e) => { if (e.name === 'NotAllowedError') unlocked = false }) }
+    for (const t of ['touchend', 'click', 'keydown']) addEventListener(t, unlock, { capture: true, passive: true }) }
+  const done = () => { if (!playing) return; playing = false; gapT = 0.4 }
+  au.addEventListener('ended', done); au.addEventListener('error', done)
+  const said = []   // 測試用：念過的 id
+  function say(id, { flush = false } = {}) { if (flush) queue = []; if (queue[queue.length - 1] !== id) queue.push(id); if (queue.length > 3) queue.splice(0, queue.length - 3) }
+  function voiceTick(dt) {
+    if (playing) { if (au.paused && au.ended) done(); return }
+    if ((gapT -= dt) > 0 || !queue.length || busy?.()) return
+    const id = queue.shift(); said.push(id); if (said.length > 60) said.shift()
+    playing = true; au.src = `audio/irene/nav/${VL}_${id}.mp3?v=1`; au.play().catch(() => { playing = false })
+  }
+  let vs = null   // 這一趟念過什麼：{ ahead: 轉角 key、now: 轉角 key、near、back: 背對路線累計秒、backCd、px、pz }
+  const turnKey = (t) => { const q = along(route, t.d); return `${Math.round(q[0] / 8)},${Math.round(q[1] / 8)},${t.right ? 'r' : 'l'}` }
   const me = () => { const p = camera.position, d = camera.getWorldDirection(p.clone()); const L = Math.hypot(d.x, d.z) || 1; return { x: p.x, z: p.z, fx: d.x / L, fz: d.z / L } }
   const target = () => { const q = dest?.pos?.(); return q ? { x: q.x, z: q.z } : { x: dest.x, z: dest.z } }
   function plan() { const m = me(), t = target(); route = planRoute(m.x, m.z, t.x, t.z); lastPlan = { x: t.x, z: t.z }; replanT = 0 }
@@ -58,9 +79,12 @@ export function createNav({ camera, tr, toast, onChange }) {
     dest = d; route = null; arrived = 0
     await loadGraph(); if (dest !== d) return
     plan(); onChange?.('start')
+    vs = { ahead: '', now: '', near: lenOf(route) < 50, back: 0, backCd: 0, px: camera.position.x, pz: camera.position.z }
+    say(d.kind === 'bird' ? 'bird' : `to_${d.k}`, { flush: true })
   }
-  function cancel(why = 'cancel') { if (!dest) return; dest = null; route = null; onChange?.(why) }
+  function cancel(why = 'cancel') { if (!dest) return; const kind = dest.kind; dest = null; route = null; say(why === 'arrive' ? (kind === 'bird' ? 'here' : 'arrive') : 'end', { flush: true }); onChange?.(why) }
   function update(dt) {
+    voiceTick(dt)
     if (!dest || !route) return
     if (dest.alive && !dest.alive()) return cancel('gone')
     const m = me(), t = target(), dd = Math.hypot(t.x - m.x, t.z - m.z)
@@ -78,7 +102,17 @@ export function createNav({ camera, tr, toast, onChange }) {
     }
     if (bi > 0) { const [ax, az] = route[bi - 1], [bx, bz] = route[bi]; route = [[m.x, m.z], ...(bt >= 0.999 ? [] : [[ax + (bx - ax) * bt, az + (bz - az) * bt]]), ...route.slice(bi)]; if (route.length < 2) route.push([t.x, t.z]) }
     replanT += dt
-    if (replanT > 1 && (bd > 20 || Math.hypot(t.x - lastPlan.x, t.z - lastPlan.z) > 12)) plan()   // 偏離路線、或目的地（鳥）移動了：重算
+    if (replanT > 1 && (bd > 20 || Math.hypot(t.x - lastPlan.x, t.z - lastPlan.z) > 12)) { if (bd > 20) say('reroute'); plan() }   // 偏離路線、或目的地（鳥）移動了：重算
+    // 語音：同一個轉彎剩 35 m 內念一次「前方右轉」、到轉角 9 m 內再念一次「右轉」；剩 35 m 念「快到了」；背對路線還在走超過 3 秒念「請迴轉」（之後 15 秒不再念）
+    if (vs && dt > 0) {
+      const i = info(), sp = Math.hypot(m.x - vs.px, m.z - vs.pz) / dt; vs.px = m.x; vs.pz = m.z
+      if (i?.turn && i.turn.d < 35) { const k = turnKey(i.turn)
+        if (i.turn.d < 9) { if (vs.now !== k) { vs.now = vs.ahead = k; say(i.turn.right ? 'right' : 'left') } }
+        else if (vs.ahead !== k) { vs.ahead = k; say(i.turn.right ? 'ahead_r' : 'ahead_l') } }
+      if (i && !vs.near && i.rest < 35) { vs.near = true; say('near') }
+      vs.backCd -= dt
+      if (i && Math.abs(i.ang) > 2.2 && sp > 0.5 && sp < 30) { if ((vs.back += dt) > 3 && vs.backCd <= 0) { vs.back = 0; vs.backCd = 15; say('uturn') } } else vs.back = 0
+    }
     else if (!dest.pos) route[route.length - 1] = [t.x, t.z]
   }
   // 給手機畫面用：轉彎提示、剩餘距離、箭頭方向
@@ -127,5 +161,5 @@ export function createNav({ camera, tr, toast, onChange }) {
     ctx.save(); ctx.translate(cx, cy); ctx.beginPath(); ctx.arc(0, 0, 15, 0, Math.PI * 2); ctx.fillStyle = 'rgba(47,125,246,.22)'; ctx.fill()
     ctx.beginPath(); ctx.moveTo(0, -11); ctx.lineTo(8, 8); ctx.lineTo(0, 4); ctx.lineTo(-8, 8); ctx.closePath(); ctx.fillStyle = '#2f7df6'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#fff'; ctx.stroke(); ctx.restore()
   }
-  return { start, cancel, update, info, draw, get active() { return !!dest }, get dest() { return dest }, get route() { return route }, ready: loadGraph }
+  return { start, cancel, update, info, draw, said, get active() { return !!dest }, get dest() { return dest }, get route() { return route }, ready: loadGraph }
 }

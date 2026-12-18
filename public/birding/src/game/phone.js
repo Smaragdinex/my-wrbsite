@@ -309,7 +309,7 @@ export function createPhone({ world, camera, hud, state, presence, comm, nav, MA
     dsList.innerHTML = dsItems.map((d, i) => `<button type="button" class="ph-ds ${d.kind}${!TOUCH_UI && i === dsSel ? ' sel' : ''}" data-i="${i}"><b>${esc(d.name)}</b><span>${d.dist < 1000 ? Math.round(d.dist / 5) * 5 + ' m' : (d.dist / 1000).toFixed(1) + ' km'}</span></button>`).join('')
   }
   function dest(show = dsEl.hidden) { if (show && !home) { if (on) return; openHome() } if (show) { tk.hidden = true; fillDest() } dsEl.hidden = !show; idle = 0 }
-  const go = (i) => { const d = dsItems[i]; if (!d) return; nav.start({ name: d.name, x: d.x, z: d.z, r: d.r, kind: d.kind }); dest(false) }
+  const go = (i) => { const d = dsItems[i]; if (!d) return; nav.start({ name: d.name, k: d.k, x: d.x, z: d.z, r: d.r, kind: d.kind }); dest(false) }
   dsList.addEventListener('click', (e) => { const b = e.target.closest('.ph-ds'); if (b) go(+b.dataset.i) })
   el.querySelector('.ph-ds-back').addEventListener('click', () => dest(false))
   el.querySelector('.ph-nv-list').addEventListener('click', () => dest(true))
