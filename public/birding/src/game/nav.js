@@ -6,17 +6,19 @@
 // A*：g＝走過的步道長度、h＝到終點的直線距離。起點／終點取最近的節點；直線不到 30 m、或繞去步道反而更遠就直接連直線。
 // 畫面（phone.js 的 .ph-nav）：上面綠色橫幅＝轉彎提示＋目的地・剩餘公尺；下面地圖「前方朝上」，跟著玩家轉。
 // 注意：M 地圖是 x 朝右、z 朝上，但實際面向 +x 時右手邊是 +z（左右鏡像）——轉向一律用玩家的右手向量 (-fz, fx) 算，不用地圖角度相減。
-const GRAPH_URL = 'models/nav/navgraph.json?v=3'   // v2（12-18）：睡蓮園改走橋和島上石板路，舊步道穿過湖面的點拿掉（使用者：「他卡在橋下」）
+const GRAPH_URL = 'models/nav/navgraph.json?v=4'   // v2（12-18）：睡蓮園改走橋和島上石板路，舊步道穿過湖面的點拿掉（使用者：「他卡在橋下」）
 let G = null, loading = null
 function loadGraph() {
   return loading ??= fetch(GRAPH_URL).then((r) => r.json()).then((d) => {
     const N = d.n.length, adj = Array.from({ length: N }, () => [])
     for (const [a, b] of d.e) { const w = Math.hypot(d.n[a][0] - d.n[b][0], d.n[a][1] - d.n[b][1]); adj[a].push([b, w]); adj[b].push([a, w]) }
-    G = { n: d.n, adj }
+    G = { n: d.n, adj, h: new Map(d.h ?? []) }   // h：螺旋木道離地 1.5 m 以上的節點 → 高度
     return G
   }).catch((e) => { console.warn('nav graph', e); loading = null; return null })
 }
-function nearest(x, z) { let best = -1, bd = 1e18; for (let i = 0; i < G.n.length; i++) { const dx = G.n[i][0] - x, dz = G.n[i][1] - z, d = dx * dx + dz * dz; if (d < bd) { bd = d; best = i } } return [best, Math.sqrt(bd)] }
+// 2026-12-18（跟 UE 同規則）：Irene 圈的翠鳥在池邊，路線卻被帶上螺旋木道（平面最近的點在山上那層）→ 目的地不選高處的點（feet 不給）；
+// 起點只有玩家真的站在木道上（4 m 內、高度差 2.5 m 內）才用高處的點，否則只選地面的點
+function nearest(x, z, feet = null) { let best = -1, bd = 1e18; for (let i = 0; i < G.n.length; i++) { const dx = G.n[i][0] - x, dz = G.n[i][1] - z, d = dx * dx + dz * dz; if (d >= bd) continue; const hh = G.h.get(i); if (hh != null && !(feet != null && d < 16 && Math.abs(hh - feet) < 2.5)) continue; bd = d; best = i } return [best, Math.sqrt(bd)] }
 // A*（二元堆）
 function astar(s, t) {
   const N = G.n.length, g = new Float64Array(N).fill(Infinity), from = new Int32Array(N).fill(-1), done = new Uint8Array(N)
@@ -32,13 +34,13 @@ function astar(s, t) {
   return null
 }
 // 從 (x, z) 到 (tx, tz) 的路線（折線，含頭尾）
-export function planRoute(x, z, tx, tz) {
+export function planRoute(x, z, tx, tz, feet = null) {
   const straight = Math.hypot(tx - x, tz - z), direct = [[x, z], [tx, tz]]
   if (!G || straight < 30) return direct
-  const [s, ds] = nearest(x, z), [t, dt] = nearest(tx, tz)
-  if (ds + dt > straight) return direct   // 光是走去步道、再從步道走去目的地就比直線遠
+  const [s, ds] = nearest(x, z, feet), [t, dt] = nearest(tx, tz)
+  if (!G.h.has(s) && ds + dt > straight) return direct   // 光是走去步道、再從步道走去目的地就比直線遠
   const r = astar(s, t); if (!r) return direct
-  if (ds + r.len + dt > Math.max(straight * 4, straight + 150) && straight < 80) return direct   // 很近卻要繞一大圈：直接走
+  if (!G.h.has(s) && ds + r.len + dt > Math.max(straight * 4, straight + 150) && straight < 80) return direct   // 很近卻要繞一大圈：直接走
   const pts = [[x, z], ...r.nodes.map((i) => G.n[i]), [tx, tz]]
   // 開頭別往回走：玩家已經在路線中段旁邊的話，從最近的那一點接上去
   let bi = 1, bd = 1e9; for (let i = 1; i < Math.min(pts.length - 1, 14); i++) { const d = Math.hypot(pts[i][0] - x, pts[i][1] - z); if (d < bd - 0.5) { bd = d; bi = i } }
@@ -73,7 +75,7 @@ export function createNav({ camera, tr, toast, onChange, lang = 'zh', busy }) {
   const turnKey = (t) => { const q = along(route, t.d); return `${Math.round(q[0] / 8)},${Math.round(q[1] / 8)},${t.right ? 'r' : 'l'}` }
   const me = () => { const p = camera.position, d = camera.getWorldDirection(p.clone()); const L = Math.hypot(d.x, d.z) || 1; return { x: p.x, z: p.z, fx: d.x / L, fz: d.z / L } }
   const target = () => { const q = dest?.pos?.(); return q ? { x: q.x, z: q.z } : { x: dest.x, z: dest.z } }
-  function plan() { const m = me(), t = target(); route = planRoute(m.x, m.z, t.x, t.z); lastPlan = { x: t.x, z: t.z }; replanT = 0 }
+  function plan() { const m = me(), t = target(); route = planRoute(m.x, m.z, t.x, t.z, camera.position.y - 1.6); lastPlan = { x: t.x, z: t.z }; replanT = 0 }
   // dest＝{ name, x, z, r, kind: 'zone' | 'shop' | 'bird', pos?: () => {x, z}（會動的目的地：Irene 圈的鳥）, alive?: () => 還要不要導航 }
   async function start(d) {
     dest = d; route = null; arrived = 0

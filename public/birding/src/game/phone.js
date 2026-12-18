@@ -915,7 +915,7 @@ export function createPhone({ world, camera, hud, state, presence, comm, nav, MA
     const navTo = !(a.f?.b && ['here', 'later', 'rec'].includes(a.kind)) ? null : onSpot?.({ id: a.f.b.def.id, name: a.f.name, bird: a.f.b, rare: a.f.rare, when: a.kind === 'later' ? (LANG === 'zh' ? a.f.label : LANG === 'en' ? a.f.labelEn : tr('晚點')) : '' })   // 講的同時在地圖上圈起來
     await say(out, out === a.text ? a.clip : null)
     // 已經在圈裡／圈旁邊（Irene 會說「你已經在附近了」）就不問
-    if (on && navTo && nav && !(nav.active && nav.dest?.id === navTo.id) && Math.hypot(navTo.x - camera.position.x, navTo.z - camera.position.z) > navTo.r + 20) { line('boss', tr('需要幫你導航嗎？')); setOffer(navTo) }   // 報完位置先問，玩家說要才開始導航（語音 id 預留 ask，Lucy 還沒錄 → 先只有字）
+    if (on && navTo && nav && !(nav.active && nav.dest?.id === navTo.id) && Math.hypot(navTo.x - camera.position.x, navTo.z - camera.position.z) > navTo.r + 20) { line('boss', tr('需要幫你導航嗎？')); setOffer(navTo); if (LANG === 'zh' || LANG === 'en') { stopVoice(); speechSynthesis?.cancel(); await playUrl(`audio/irene/nav/${LANG}_ask.mp3?v=1`, voiceGen) } }   // 報完位置先問，玩家說要才開始導航（Lucy 錄的 ask；這句在通話裡播，不走導航語音的排隊）
     else if (on && ['here', 'rec', 'shop'].includes(a.kind) && out === a.text && Math.random() < 0.35) { const f = pick(FL[2]); if (voiced(f)) await say(f) }
     busy = false; idle = 0
     if (a.kind === 'bye') return hang(0.4)
