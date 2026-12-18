@@ -200,13 +200,19 @@ function onLoop(a) {
   for (const q of LOOP_PTS) { const d = (q.x - x) ** 2 + (q.z - z) ** 2; if (d < bd) { bd = d; best = q } }
   return [best.x, best.z]
 }
+export const G8_ON = typeof location === 'undefined' || !/[?&]g8=0/.test(location.search)
+// 2026-12-18 睡蓮園南邊路口（使用者在 UE 截圖畫線）：主路往環湖路改成一條圓弧彎過去，斜的岔路拿掉、環湖路 x>4.6 那一小段也拿掉。
+// 中線照 UE gen_ground.py 的 SCV：主路邊 (6.09,36.79) 直直往北北東到 (8.77,29.5)，半徑 4.1 m 的圓弧左轉，在 (4.3,24.02) 接環湖路往西
+const SCV = (() => { const B = [[8.77, 29.5], [9.954, 26.524], [7.453, 23.476], [4.3, 24.02]], o = [[5.9, 37.3], [6.09, 36.79], [7.4, 33.2]]
+  for (let i = 0; i <= 14; i++) { const u = i / 14, a = (1 - u) ** 3, b = 3 * (1 - u) ** 2 * u, c = 3 * (1 - u) * u * u, d = u ** 3; o.push([a * B[0][0] + b * B[1][0] + c * B[2][0] + d * B[3][0], a * B[0][1] + b * B[1][1] + c * B[2][1] + d * B[3][1]]) }
+  o.push([3.2, 24.15]); return o })()
 export const PATHS = [
   ...[
   { name: 'entry', w: 4.2, curve: curve([[-72.75, 0], [-66, 0], [-58, 0], loopPt(Math.PI)]) },   // 2026-11-11 起點從 -74 移到 -72.75：相機行門口的石磚地板到 -72.9，以前石頭路疊在磚上面閃爍
   { name: 'loop', w: 3.4, curve: LOOP },
   { name: 'ring', w: 3.2, curve: curve(ringPoints(), true) },
   { name: 'west', w: 3.0, curve: curve([loopPt(Math.PI), [-38, 3], ringPt(Math.PI - 0.12)]) },
-  { name: 'south', w: 2.6, curve: curve([loopPt(Math.PI / 2), [6, 30], [11, 22.5], ringPt(Math.PI / 2)]) },
+  G8_ON ? { name: 'south', w: 3.2, curve: curve(SCV) } : { name: 'south', w: 2.6, curve: curve([loopPt(Math.PI / 2), [6, 30], [11, 22.5], ringPt(Math.PI / 2)]) },
   { name: 'east', w: 2.6, curve: curve([loopPt(0), [44, -3], ringPt(-0.12)]) },
   { name: 'north', w: 2.6, curve: curve([loopPt(-Math.PI / 2), [1, -36], ringPt(-1.85)]) },
   { name: 'sw', w: 2.4, curve: curve([onLoop(2.3), [-29, 20], ringPt(2.3)]) },
@@ -214,7 +220,7 @@ export const PATHS = [
   { name: 'spur', w: 2.6, curve: curve([ringPt(1.0), [19.5, 11.6], [14.6, 10.45]]) },
   { name: 'alpine', w: 3.0, curve: curve([loopPt(0), [62, 0.5], [76.6, 0]]) },   // 往高山館的東門（2026-11-09 73.5→76.6：跟山區泥土步道接上，中間不再空一段草地）
   { name: 'coast', w: 3.0, curve: curve([loopPt(-Math.PI / 2), [0.5, -46], [0, -53.6]]) },
-  { name: 'meadow', w: 2.6, curve: curve([ringPt(Math.PI / 2), [2, 50], [2, 58.5]]) },   // 2026-11-11 往西北的新草原（接山區步道 meadow）   // 往海岸館的南門
+  { name: 'meadow', w: 2.6, curve: curve(G8_ON ? [[6.2, 37.0], [5.5, 38.9], [4.5, 41.5], [2, 50], [2, 58.5]] : [ringPt(Math.PI / 2), [2, 50], [2, 58.5]]) },   // 睡蓮園：主路以北那段併進上面的圓弧   // 2026-11-11 往西北的新草原（接山區步道 meadow）   // 往海岸館的南門
   ].filter((p) => COAST_ON || p.name !== 'coast'),
 ]
 
@@ -359,7 +365,6 @@ export const RIVER_BRIDGES = []
 export const ALP_GORGE = { x: AM(124.5, 0)[0], z: -12.8 * AS, depth: 8.5, r: 7 * AS }
 export const BRIDGE_DIM = { hw: 1.6, sag: 0.8 }   // 2026-11-07 加大：寬 3.2 公尺   // 吊橋半寬、中間下垂（alpine.js 畫橋、bridgeAt 走路都用）
 // 2026-12-18 睡蓮園（garden8，跟 UE 同一份）：?g8=0 看舊的植物園。資料 models/g8/（tools/garden8-web 產生），畫在 src/garden8.js
-export const G8_ON = typeof location === 'undefined' || !/[?&]g8=0/.test(location.search)
 export const ALP_POND = { x: AM(88, 0)[0], z: -17 * AS, r: 9.5 * AS, water: G8_ON ? -0.55 : -0.08 }   // 2026-11-10 使用者：湖的水太少（一大圈泥灘、荷花顯得太高）→ 水面 -0.45 → -0.08（湖邊最低的地方約 0.05，不會溢出去）   // 2026-11-09 湖放大（半徑 7→9.5 設計單位）：鴛鴦、花嘴鴨在這裡游
 const ALP_TRAIL_D = [[76, 0], [86, 3], [97, 9], [108, 12], [116, 5], [118.5, -1], [124, -12], [129.5, -22.5], [137, -26], [147, -21], [157, -15], [163, -4], [161, 8], [154, 16], [146, 15], [145, 9]]
 export const ALP_TRAIL = ALP_TRAIL_D.map(([x, z]) => AM(x, z))
@@ -1689,6 +1694,7 @@ export const alpineHeight = (x, z) => inAlpine(x, z) ? agrid(aHeight, x, z) : 0
 export const G8 = { lamps: [[19.6, 15.6], [33.6, -33.9], [55.9, 5.2], [79.6, -4.4], [79.2, -54.2]],   // 橋頭、島上新立的路燈（UE place.json）
   on: false, WY: -0.55, CX: 12, CZ: -6, x0: 0, z0: 0, nx: 0, nz: 0, D: null, B: null,
   // 舊的石板路在這裡被拿掉了（湖蓋過去、換成橋）
+  ringCut: (x, z) => x > 4.6 && x < 13.6 && z > 19.5 && z < 26.5,   // 環湖路在這一塊拿掉（圓弧路接過來之後往東那小段不要了）
   badPath(x, z) { if (!G8.B) return false; const i = Math.round((x - G8.x0) * 4), j = Math.round((z - G8.z0) * 4); return i >= 0 && j >= 0 && i < G8.nx && j < G8.nz && G8.B[j * G8.nx + i] === 1 },
   // 離水岸幾公尺（負＝水裡；範圍外回傳 99）
   dist(x, z) { if (!G8.D) return 99; const u = (x - G8.x0) * 4, v = (z - G8.z0) * 4; if (u < 0 || v < 0 || u >= G8.nx - 1 || v >= G8.nz - 1) return 99
@@ -1705,6 +1711,8 @@ async function applyG8() {
     const i0 = Math.max(0, Math.ceil((G8.x0 - AG.x0) / AG.cell)), i1 = Math.min(AG.nx - 1, Math.floor((G8.x0 + (nx - 1) / 4 - AG.x0) / AG.cell)), j0 = Math.max(0, Math.ceil((G8.z0 - AG.z0) / AG.cell)), j1 = Math.min(AG.nz - 1, Math.floor((G8.z0 + (nz - 1) / 4 - AG.z0) / AG.cell))
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const k = at(AG.x0 + i * AG.cell, AG.z0 + j * AG.cell); if (k >= 0 && A[k] !== -32768) aHeight[j * AG.nx + i] = A[k] / 1000 }
     for (let j = 0; j < G.nz; j++) for (let i = 0; i < G.nx; i++) { const k = at(G.x0 + i * G.cell, G.z0 + j * G.cell); if (k >= 0 && G8.B[k]) pathClear[j * G.nx + i] = Math.max(pathClear[j * G.nx + i], 2) }   // 拿掉的舊步道：不再算步道
+    { const sp = PATHS.find((p) => p.name === 'south').points   // 環湖路拿掉的那一塊：只剩圓弧路算步道（草才會長回來）
+      for (let j = 0; j < G.nz; j++) for (let i = 0; i < G.nx; i++) { const x = G.x0 + i * G.cell, z = G.z0 + j * G.cell; if (!G8.ringCut(x, z)) continue; let d = 1e9; for (const q of sp) d = Math.min(d, Math.hypot(q.x - x, q.z - z)); pathClear[j * G.nx + i] = d - 1.6 } }
     G8.on = true; G8Q = G8
   } catch (e) { console.warn('g8 terrain', e) }
 }

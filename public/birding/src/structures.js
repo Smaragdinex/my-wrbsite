@@ -617,7 +617,7 @@ export function buildGround(scene) {
         U.push((s / 4) * p.w / 3, dist / 3)
       }
     }
-    const bad8 = (a, b, c2) => G8.on && G8.badPath((P[a * 3] + P[b * 3] + P[c2 * 3]) / 3, (P[a * 3 + 2] + P[b * 3 + 2] + P[c2 * 3 + 2]) / 3)   // 2026-12-18 睡蓮園：湖蓋過去、換成橋的那幾段不鋪（照 UE gen_ground.py badp）
+    const bad8 = (a, b, c2) => { if (!G8.on) return false; const cx = (P[a * 3] + P[b * 3] + P[c2 * 3]) / 3, cz = (P[a * 3 + 2] + P[b * 3 + 2] + P[c2 * 3 + 2]) / 3; return G8.badPath(cx, cz) || (p.name === 'ring' && G8.ringCut(cx, cz)) }   // 2026-12-18 睡蓮園：湖蓋過去、換成橋的那幾段不鋪（照 UE gen_ground.py badp）
     for (let k = 0; k < pts.length - 1; k++) for (let s = 0; s < 4; s++) {
       const a = k * 5 + s, b = a + 1, c2 = a + 5, d = c2 + 1
       if (!bad8(a, b, c2)) I.push(a, b, c2)
