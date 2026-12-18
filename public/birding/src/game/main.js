@@ -28,7 +28,7 @@ import { createViewmodel } from './viewmodel.js'
 import { createUiFx } from './ui-fx.js'
 import { controlsSvg, TOUCH_UI } from './controls-help.js'
 import { MENU_VIEW, terrainHeight, supportAt, ALP_TRAIL, ALP_SPURS, ALP_WALKS, inStoreXZ, demoClosed } from '../layout.js'
-import { t as tr, LANG, LANGS, setLang } from '../i18n.js'
+import { t as tr, LANG, LANGS, setLang, birdName } from '../i18n.js'
 import { summitRests } from '../summit.js'
 import { createShopProxy } from './shopproxy.js'
 
@@ -114,7 +114,14 @@ const cam = createCamera({ world, camera, controls: player.controls, hud, gear, 
   if (isNew) { state.seen.push(...fresh); save(); hud.setGuideNew(unreadN()) }
   // 拍的當下不顯示分數、評語、價錢（使用者要求）：要到相簿或相機行老闆那裡才知道拍得怎樣——新鳥種只說「圖鑑多了一筆」
   const hit = comm.matchFor(p)
-  hud.toast((fresh.length > 1 ? tr('已存入相簿\n圖鑑新增 {n} 筆紀錄！', { n: fresh.length }) : isNew ? tr('已存入相簿\n圖鑑新增一筆紀錄！') : tr('已存入相簿')) + (hit ? '\n' + tr('這張符合老闆的委託！拿去相機行') : ''), isNew || hit ? 3.2 : 2.2)
+  // 2026-12-18 使用者：拍到鳥的提示要明顯、要有聲音、要寫「你發現了某某鳥」；原本的白字和「已存入相簿」拿掉（沒拍到鳥就不出字）
+  if (p.subject) {
+    const nameOf = (id) => id === p.subject.id ? birdName(id, p.subject.name) : birdName(id, world.birds.find((b) => b.def.id === id)?.def.name ?? id)
+    const quest = hit ? tr('這張符合老闆的委託！拿去相機行') : ''
+    if (isNew) hud.found(fresh.length > 3 ? tr('你發現了 {n} 種新的鳥！', { n: fresh.length }) : tr('你發現了 {name}！', { name: fresh.map(nameOf).join(tr('、')) }), tr('★ 圖鑑新紀錄！') + (quest ? '\n' + quest : ''), true, 5)
+    else hud.found(tr('拍到 {name}', { name: nameOf(p.subject.id) }), quest, false, hit ? 4 : 3)
+    setTimeout(() => uiFx?.play(isNew ? 'found-new' : 'found'), 280)   // 快門聲之後才響
+  }
 } })
 
 // 面板（相簿、相機行）開著的時候放開滑鼠；關掉再鎖回去

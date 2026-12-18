@@ -41,6 +41,17 @@ export function createUiFx({ getSound }) {
     if (ac.state === 'suspended') ac.resume()
     const t = ac.currentTime
     const out = ac.createGain(); out.connect(ac.destination)
+    if (kind === 'found' || kind === 'found-new') {
+      // 2026-12-18 拍到鳥的鈴聲：拍到＝兩個音；第一次發現＝往上四個音。每個音是基音＋幾個泛音、慢慢消掉
+      const nw = kind === 'found-new'; out.gain.value = nw ? 0.2 : 0.13
+      for (const [f, at, dur] of nw ? [[1046.5, 0, .7], [1318.5, .11, .7], [1568, .22, .8], [2093, .34, 1.3]] : [[1318.5, 0, .5], [1760, .09, .6]])
+        for (const [h, k, d] of [[1, 1, 5], [2, .35, 8], [3.01, .16, 12]]) {
+          const o = ac.createOscillator(), g = ac.createGain(); o.type = 'sine'; o.frequency.value = f * h
+          g.gain.setValueAtTime(0.0001, t + at); g.gain.exponentialRampToValueAtTime(k * 0.5, t + at + 0.005); g.gain.exponentialRampToValueAtTime(0.0001, t + at + Math.min(dur, 6 / d))
+          o.connect(g); g.connect(out); o.start(t + at); o.stop(t + at + dur)
+        }
+      return
+    }
     if (kind === 'page') {
       // 翻紙（圖鑑翻頁）：一段帶通雜訊，頻率從低往高掃、先大後小，像紙擦過去的沙沙聲
       const len = Math.floor(ac.sampleRate * 0.42)

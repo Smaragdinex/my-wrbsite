@@ -3,7 +3,7 @@ import { t as tr } from '../i18n.js'
 export function createHud(root) {
   root.innerHTML = '<div class="crosshair"></div><div class="money" hidden></div><div class="clock" hidden></div><div class="wx" hidden></div><div class="guide-new" hidden></div><div class="quest" hidden></div><div class="fade"></div><div class="status" hidden></div><div class="hint" hidden></div><div class="toast" style="opacity:0"></div>'
   const money = root.querySelector('.money'), hint = root.querySelector('.hint'), toast = root.querySelector('.toast'), status = root.querySelector('.status'), clock = root.querySelector('.clock'), guideNew = root.querySelector('.guide-new'), fade = root.querySelector('.fade'), quest = root.querySelector('.quest')
-  let toastT = 0
+  let toastT = 0, foundT = 0, foundEl = null
   return {
     root,
     setMoney(v) { money.hidden = false; money.textContent = `$ ${v.toLocaleString()}` },
@@ -35,7 +35,16 @@ export function createHud(root) {
       fade.classList.remove('on')
     },
     setHint(text) { hint.hidden = !text; if (text) hint.textContent = text },
+    // 2026-12-18 拍到鳥的橫幅（使用者：提示要明顯、要有聲音、要顯示「你發現了某某鳥」）：新發現＝金邊金字、進場放大一下
+    found(title, sub = '', isNew = false, sec = 3.2) {
+      if (!foundEl) {
+        const st = document.createElement('style'); st.textContent = `.found{position:absolute;left:50%;top:14%;transform:translateX(-50%) scale(.9);opacity:0;pointer-events:none;text-align:center;padding:14px 44px 16px;border-radius:14px;background:rgba(8,14,16,.86);border:2px solid rgba(255,255,255,.5);color:#fff;transition:opacity .35s,transform .35s cubic-bezier(.2,1.6,.4,1);max-width:88vw;z-index:5}.found.on{opacity:1;transform:translateX(-50%) scale(1)}.found b{display:block;font-size:30px;line-height:1.25;letter-spacing:.02em}.found span{display:block;margin-top:4px;font-size:16px;opacity:.92;white-space:pre-line}.found span:empty{display:none}.found.new{border-color:#f2c94c;box-shadow:0 0 0 1px rgba(242,201,76,.35),0 0 34px rgba(242,201,76,.45)}.found.new b{font-size:40px;color:#f2c94c}@media (max-width:700px){.found b{font-size:22px}.found.new b{font-size:28px}.found span{font-size:13px}}`
+        document.head.append(st); foundEl = document.createElement('div'); foundEl.className = 'found'; foundEl.innerHTML = '<b></b><span></span>'; root.append(foundEl)
+      }
+      foundEl.firstChild.textContent = title; foundEl.lastChild.textContent = sub; foundEl.classList.toggle('new', isNew)
+      foundEl.classList.remove('on'); void foundEl.offsetWidth; foundEl.classList.add('on'); foundT = sec; toast.style.opacity = 0; toastT = 0
+    },
     toast(text, sec = 2.2) { toast.textContent = text; toast.style.opacity = 1; toastT = sec },
-    update(dt) { if (toastT > 0 && (toastT -= dt) <= 0) toast.style.opacity = 0 },
+    update(dt) { if (toastT > 0 && (toastT -= dt) <= 0) toast.style.opacity = 0; if (foundT > 0 && (foundT -= dt) <= 0) foundEl.classList.remove('on') },
   }
 }
