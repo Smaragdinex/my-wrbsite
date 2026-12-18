@@ -52,8 +52,14 @@ function leafBlade() {
 const g8Gone = (p, r = 0) => G8.on && ((p.y > 1.2 && distToMtn(p.x, p.z) < 26) || G8.dist(p.x, p.z) < 0.6 || g8Cover(p.x, p.z, r))
 // 照 UE（Tools/garden8/ue_garden.py 的 TROP）：園裡的熱帶觀葉植物、蕨、藤、岩塊全部拿掉（園子改成睡蓮園），大樹和棕櫚留著
 const g8Trop = (name, p) => G8.on && Math.abs(p.x) <= 62 && Math.abs(p.z) <= 52 && (/^(fern|anthurium|calathea|pachira|monstera|banana|brom|mrock)/.test(name) || (/^(rock|boulder)/.test(name) && G8.dist(p.x, p.z) < 4.2))
+// 2026-12-18 使用者「公園空氣牆壁修一下」：上面兩條把東西拿掉不畫，但種的時候加的碰撞還在（看不到的香蕉、馬拉巴栗、岩塊、長椅擋路）→ 沒畫的，碰撞一起拿掉
+function g8DropCol(list, keep) {
+  if (keep.length === list.length) return
+  const ks = new Set(keep)
+  for (const it of list) { if (ks.has(it)) continue; for (let i = colliders.length - 1; i >= 0; i--) { const c = colliders[i]; if (Math.abs(c.x - it.p.x) < 1e-4 && Math.abs(c.z - it.p.z) < 1e-4) colliders.splice(i, 1) } }
+}
 function makeInst(geo, mat, list, { cast = true, receive = true, colors = null, lod = 10 } = {}) {
-  if (G8.on) list = list.filter((it) => !g8Gone(it.p))
+  if (G8.on) { const all = list; list = list.filter((it) => !g8Gone(it.p)); g8DropCol(all, list) }
   const m = new THREE.InstancedMesh(geo, mat, Math.max(1, list.length))
   list.forEach((it, i) => {
     _m.compose(it.p, it.q, it.s)
@@ -570,6 +576,7 @@ export function buildFlora(scene, lib, { stopsFor, reserve = [], woodKit = null 
     if (!lib[name]) { console.warn('缺模型', name); continue }
     const small = /^(fern|anthurium|calathea|brom)/.test(name)
     const keep = G8.on ? list.filter((it) => !g8Gone(it.p, 0.5) && !g8Trop(name, it.p)) : list
+    if (G8.on) g8DropCol(list, keep)
     if (keep.length) scatter(scene, lib[name], keep, { wind: windOf(name), cast: !small })
     counts[name] = keep.length
   }
@@ -865,5 +872,14 @@ export function buildFlora(scene, lib, { stopsFor, reserve = [], woodKit = null 
   }
 
   // 路燈燈頭、長椅的位置（遊戲的日夜：燈光、坐下休息）
+  // 2026-12-18 使用者「公園空氣牆壁修一下」：碰撞圓比看得到的東西胖的三種（tools/record/airwall.js 量的）。
+  // 擺的時候後面的植物會用碰撞圓避開彼此，所以不在擺的當下改（改了整園植物位置會全部跑掉），全部擺完才在這裡縮
+  { const at = (x, z) => colliders.find((c) => Math.abs(c.x - x) < 1e-4 && Math.abs(c.z - z) < 1e-4), ax = new THREE.Vector3(), bs = new THREE.Vector3()
+    for (const b of benches) { const c = at(b.p.x, b.p.z); if (!c || c.r !== 0.9) continue   // 長椅：一個半徑 0.9 的圓 → 沿椅子排三個小圓（椅子前後不再多擋半公尺）
+      ax.set(1, 0, 0).applyQuaternion(b.q); colliders.splice(colliders.indexOf(c), 1); for (const k of [-0.6, 0, 0.6]) addCollider(b.p.x + ax.x * k, b.p.z + ax.z * k, 0.36, c.top) }
+    for (const it of lists.jungle || []) { const c = at(it.p.x, it.p.z); if (c) c.r *= 0.82 }   // 大樹：1.1 → 0.9（板根最瘦的方向只有 0.7）
+    for (const [name, list] of Object.entries(lists)) { if (!/^(mrock|rock|boulder)/.test(name) || !lib[name]) continue   // 石頭：半徑原本＝縮放倍率，跟模型大小無關 → 照模型的寬度
+      new THREE.Box3().setFromObject(lib[name]).getSize(bs); const f = 0.45 * Math.min(bs.x, bs.z)
+      for (const it of list) { const c = at(it.p.x, it.p.z); if (c) c.r = Math.min(c.r, Math.max(0.35, f * (it.s?.x ?? 1))) } } }
   return { mats, counts, heroes, stops, lamps: lamps.map((l) => l.p.clone().setY(l.p.y + 3.15)), benches: benches.map((b) => ({ p: b.p.clone(), q: b.q.clone() })) }
 }

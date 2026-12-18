@@ -2213,7 +2213,8 @@ export function blocked(x, z, feet, ref = feet) {
     return false
   }
   if (inCoast(x, z)) return true
-  if (domeRho(x, z) > 0.955 && !inStore(x, z)) return true
+  // 2026-12-18 使用者「公園空氣牆壁修一下」：西南角（x -50～-32、z 42～54）園區邊界和外面山區可走的範圍中間空了一條 1.5 m 的縫，草地是連著的、什麼都沒有卻走不過去 → 這一段不擋
+  if (domeRho(x, z) > 0.955 && !inStore(x, z) && !(x > -50 && x < -32 && z > 42 && z < 54 && domeRho(x, z) < 0.985)) return true
   const dx = x - MTN.x, dz = z - MTN.z
   const r = Math.hypot(dx, dz)
   if (G8.on) { const w8 = g8Layer(x, z, feet, 0.46); if (w8 != null && w8 > feet - 0.9) { if (railHit(x, z, feet)) return true } else if (g8Wet(x, z, terrainHeight(x, z)) || g8Rock(x, z, feet) || railHit(x, z, feet)) return true }   // 木道、橋上只看護欄；地面看湖水和岩石
