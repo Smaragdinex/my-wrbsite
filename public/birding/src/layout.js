@@ -2185,7 +2185,9 @@ export function blocked(x, z, feet, ref = feet) {
     if (x < -30) { if (Math.abs(z) > ALP.HZ - 6 || !(domeRho(x, z) < 0.985 || Math.hypot(x, z) < outerR(x, z) - 0.5)) return true }
     else if (domeRho(x, z) > 0.955 && YOSE.summitWalk?.(x, z) == null) return true   // 溫室的牆（山頂湖外圈例外）
     if (railHit(x, z, feet)) return true   // 木道扶手
-    if (wetBlock(x, z)) return true   // 濕地的水、湖對岸
+    // 2026-12-18 使用者（睡蓮園往北長橋的北端）「這有空氣牆」：橋尾伸進濕地的範圍，橋底下的地比濕地水面低 → 被當成濕地的水擋住，下不了橋。
+    // 站在睡蓮園的木道／橋面上就不看濕地的水（跟下面湖水的規則一樣）
+    if (wetBlock(x, z) && !(G8.on && g8Layer(x, z, feet, 0.46) != null)) return true   // 濕地的水、湖對岸
     // 山區：太陡（一步高過 0.6 公尺）就走不上去；吊橋上不算
     if (bridgeAt(x, z) != null && Math.abs(bridgeAt(x, z) - feet) < 0.6) return false
     const rbq = riverBridgeAt(x, z)
