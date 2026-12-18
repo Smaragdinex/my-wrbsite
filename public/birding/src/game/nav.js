@@ -19,28 +19,40 @@ function loadGraph() {
 // 2026-12-18（跟 UE 同規則）：Irene 圈的翠鳥在池邊，路線卻被帶上螺旋木道（平面最近的點在山上那層）→ 目的地不選高處的點（feet 不給）；
 // 起點只有玩家真的站在木道上（4 m 內、高度差 2.5 m 內）才用高處的點，否則只選地面的點
 function nearest(x, z, feet = null) { let best = -1, bd = 1e18; for (let i = 0; i < G.n.length; i++) { const dx = G.n[i][0] - x, dz = G.n[i][1] - z, d = dx * dx + dz * dz; if (d >= bd) continue; const hh = G.h.get(i); if (hh != null && !(feet != null && d < 16 && Math.abs(hh - feet) < 2.5)) continue; bd = d; best = i } return [best, Math.sqrt(bd)] }
-// A*（二元堆）
-function astar(s, t) {
-  const N = G.n.length, g = new Float64Array(N).fill(Infinity), from = new Int32Array(N).fill(-1), done = new Uint8Array(N)
-  const [tx, tz] = G.n[t], h = (i) => Math.hypot(G.n[i][0] - tx, G.n[i][1] - tz)
-  const heap = [[h(s), s]]; g[s] = 0
+// A*（二元堆）。2026-12-19 使用者實測「沒走最短路徑」：以前起點／終點只接最近的一個路網點，鳥在草地／水邊時常常接到繞遠的那條路
+// （Web Bird 抽 300 組：139 組多繞 5 m 以上，最多 190 m）。跟 UE 同一套：
+//   終點：離最近地面點超過 2.5 m → dE+12 m 內的地面點都是候選，各加「點到目的地直線 ×1.3」接到虛擬終點；2.5 m 內（就在步道上）只用最近點，不然會把湖對岸當附近
+//   起點：站在架高木道上只用那個點；地面上離最近點超過 2.5 m → dS+8 m 內的地面點都當起點，g 初值＝直線 ×1.3
+//   h＝到目的地的直線距離（不會高估）；回溯從實際選中的那個終點節點開始
+const OFF = 1.3
+function around(x, z, r) { const out = [], r2 = r * r; for (let i = 0; i < G.n.length; i++) { if (G.h.has(i)) continue; const dx = G.n[i][0] - x, dz = G.n[i][1] - z, d = dx * dx + dz * dz; if (d <= r2) out.push([i, Math.sqrt(d)]) } return out }
+function astar(starts, ends, tx, tz) {
+  const N = G.n.length, g = new Float64Array(N).fill(Infinity), from = new Int32Array(N).fill(-1), done = new Uint8Array(N), endC = new Map(ends)
+  const h = (i) => Math.hypot(G.n[i][0] - tx, G.n[i][1] - tz), heap = []
   const push = (it) => { heap.push(it); let i = heap.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p } }
   const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = i * 2 + 1, r = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m } } return top }
+  for (const [i, c] of starts) if (c < g[i]) { g[i] = c; push([c + h(i), i]) }
+  let best = Infinity, bestN = -1   // 虛擬終點：g[u] + endC[u] 最小的那個
   while (heap.length) {
-    const [, u] = pop(); if (done[u]) continue; done[u] = 1
-    if (u === t) { const out = []; for (let k = t; k !== -1; k = from[k]) out.push(k); return { nodes: out.reverse(), len: g[t] } }
+    const [f, u] = pop(); if (f >= best) break; if (done[u]) continue; done[u] = 1
+    const ec = endC.get(u); if (ec != null && g[u] + ec < best) { best = g[u] + ec; bestN = u }
     for (const [v, w] of G.adj[u]) { const ng = g[u] + w; if (ng < g[v]) { g[v] = ng; from[v] = u; push([ng + h(v), v]) } }
   }
-  return null
+  if (bestN < 0) return null
+  const out = []; for (let k = bestN; k !== -1; k = from[k]) out.push(k); out.reverse()
+  return { nodes: out, len: best, s: out[0] }   // len＝含兩端離路那一段（×1.3）
 }
 // 從 (x, z) 到 (tx, tz) 的路線（折線，含頭尾）
 export function planRoute(x, z, tx, tz, feet = null) {
   const straight = Math.hypot(tx - x, tz - z), direct = [[x, z], [tx, tz]]
   if (!G || straight < 30) return direct
-  const [s, ds] = nearest(x, z, feet), [t, dt] = nearest(tx, tz)
-  if (!G.h.has(s) && ds + dt > straight) return direct   // 光是走去步道、再從步道走去目的地就比直線遠
-  const r = astar(s, t); if (!r) return direct
-  if (!G.h.has(s) && ds + r.len + dt > Math.max(straight * 4, straight + 150) && straight < 80) return direct   // 很近卻要繞一大圈：直接走
+  const [s, ds] = nearest(x, z, feet), [t, dt] = nearest(tx, tz); if (s < 0 || t < 0) return direct
+  const high = G.h.has(s)
+  if (!high && ds + dt > straight) return direct   // 光是走去步道、再從步道走去目的地就比直線遠
+  const starts = high || ds <= 2.5 ? [[s, high ? ds : ds * OFF]] : around(x, z, ds + 8).map(([i, d]) => [i, d * OFF])
+  const ends = dt <= 2.5 ? [[t, dt * OFF]] : around(tx, tz, dt + 12).map(([i, d]) => [i, d * OFF])
+  const r = astar(starts, ends, tx, tz); if (!r) return direct
+  if (!high && r.len > Math.max(straight * 4, straight + 150) && straight < 80) return direct   // 很近卻要繞一大圈：直接走
   const pts = [[x, z], ...r.nodes.map((i) => G.n[i]), [tx, tz]]
   // 開頭別往回走：玩家已經在路線中段旁邊的話，從最近的那一點接上去
   let bi = 1, bd = 1e9; for (let i = 1; i < Math.min(pts.length - 1, 14); i++) { const d = Math.hypot(pts[i][0] - x, pts[i][1] - z); if (d < bd - 0.5) { bd = d; bi = i } }
