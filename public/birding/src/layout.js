@@ -972,6 +972,9 @@ export function deckAt(x, z) {
 export const wetSD = (x, z) => Math.min(sdPoly(EAST.water, x, z), sdPoly(EAST.lagoon, x, z), sdPoly(EAST.mid, x, z)) + 3.2 * (fbm2(x * 0.05 + 13, z * 0.05 - 2, 3) - 0.5) + 1.2 * (fbm2(x * 0.2, z * 0.2 + 5, 2) - 0.5)
 export const grassSD = (x, z) => sdPoly(EAST.grass, x, z) + 9 * (fbm2(x * 0.03 - 4, z * 0.03 + 9, 3) - 0.5)
 // 東部的分區（植被用）：'wet'＝濕地（水、泥灘、岸邊 6 m 內）、'grass'＝草原；其他 null
+// 2026-12-18 使用者「公園跟左邊的海邊交接問題」：西海岸分區（下面 eastZone 的 'westc'）的邊是三條直線（x -88、x -50、z -75），
+// 上色和長草照分區一刀切 → 從空中看是長方形的沙色帶、正方形的草地。westZoneIn＝往分區裡面幾公尺（負的＝在外面），給 alpine.js 做不規則的漸層
+export const westZoneIn = (x, z) => Math.max(WEST.X + 4 - x, Math.min(-50 - x, z + 75, 268 - z)) + 14 * (fbm2(x * 0.045 + 21, z * 0.045 - 6, 3) - 0.5) + 4 * (fbm2(x * 0.2 - 3, z * 0.2 + 11, 2) - 0.5)
 export function eastZone(x, z) {
   const [a, b, c, d] = EAST.wetBox, [e, f, g, h] = EAST.grassBox
   if (farmIn(x, z)) return 'farm'   // 2026-12-13 水田農地（farm.js 自己佈置；山區的樹、石頭、草都不長）

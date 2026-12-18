@@ -11,7 +11,7 @@ import { canopyGeometry, canopyBump, leafify, barkify, leafCardGeometry, leafCar
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { buildSummit } from './summit.js'
 import { WATER_FX } from './waterfx.js'
-import { pondR, G8, TERRAIN_COL, freeTerrainCol, ALP_WALKS, AS, CABIN, CAMP, ALP, ALP_S, savK, DELTA, deltaK, LOBES, lobeSweep, ALP_STREAM, ALP_STREAMS, RIVER_BRIDGES, bridgeLanterns, ALP_POND, ALP_TRAIL, ALP_BRIDGE, ALP_GRID, ALP_HEIGHTS, ALP_PEAK, BRIDGE_DIM, alpineHeight, alpineTrailDist, alpineStreamDist, alpineStreamS, streamWater, streamLatOff, inAlpine, domeY, domeRho, outerR, addCollider, gardenRho, pathClearAt, terrainHeight, YOSE, FIG_FORCED, eastZone, EAST, wetSD, inLagoon, grassSD, WEST, westBarX, westH, westWaterSD, westMudSD, tideU, TIDE, inStoreXZ , FARM, FARM_ON, farmIn, farmPlot, farmRoadD, farmDitchD } from './layout.js'
+import { westZoneIn, pondR, G8, TERRAIN_COL, freeTerrainCol, ALP_WALKS, AS, CABIN, CAMP, ALP, ALP_S, savK, DELTA, deltaK, LOBES, lobeSweep, ALP_STREAM, ALP_STREAMS, RIVER_BRIDGES, bridgeLanterns, ALP_POND, ALP_TRAIL, ALP_BRIDGE, ALP_GRID, ALP_HEIGHTS, ALP_PEAK, BRIDGE_DIM, alpineHeight, alpineTrailDist, alpineStreamDist, alpineStreamS, streamWater, streamLatOff, inAlpine, domeY, domeRho, outerR, addCollider, gardenRho, pathClearAt, terrainHeight, YOSE, FIG_FORCED, eastZone, EAST, wetSD, inLagoon, grassSD, WEST, westBarX, westH, westWaterSD, westMudSD, tideU, TIDE, inStoreXZ , FARM, FARM_ON, farmIn, farmPlot, farmRoadD, farmDitchD } from './layout.js'
 import { scatter, parts, thinCards } from './plants.js'
 import { lampLit, LAMP_U } from './walkway.js'
 import { nearGiant, forestK } from './giants.js'
@@ -293,6 +293,8 @@ function newWalkDist(x, z) {
   }
   return Math.sqrt(m)
 }
+// 2026-12-18 草照分區一刀切 → 西海岸分區的直線邊上草地是正方形。邊的兩側各 12 m 改成越靠近邊越稀（不抽亂數，其他草的位置不變）
+const ezGrass = (x, z) => { const e = eastZone(x, z); if (e && e !== 'westc') return e; const d = westZoneIn(x, z); if (d > 12 || d < -12) return e; const h = fbm2(x * 2.3 + 40, z * 2.3 - 17, 1); return e ? (h < 0.5 + d / 24 ? e : null) : (h > 0.5 - d / 24 ? 'westc' : null) }
 const GB_OUT = 22, GB_K = [1, 1, 1]   // 山區接花園那一圈的寬度（公尺）、顏色微調
 // 2026-11-09 石頭要擋人：照模型的包圍盒算每顆石頭的腳印（XZ 半徑）和高度，加一個圓形碰撞；比腳印小一點（石頭是不規則的，邊緣斜下去），
 // 太小（踩得過去）或埋在水裡的不加；top 是石頭頂，跳得比頂高就能站上去／跳過
@@ -478,14 +480,16 @@ function buildInterior(lib, avoid = []) {
           } else {
             const land = Math.max(0, sw), low = sandWet.clone().lerp(mud, ss(30, 6, westMudSD(x, z)))   // 泥灘附近是泥、其他岸邊是濕沙
             g0.lerp(salt, ss(18, 5, land))                       // 水邊 5～18 m：耐鹽草
-            g0.lerp(low, ss(0.45, 0.16, r))                      // 很低的地方：濕泥／濕沙
+            // 2026-12-18 只有水邊才是濕泥／濕沙：以前只看高度，相機行後面那片跟公園一樣高的平地（離水 40～100 m）整片被當成濕沙，
+            // 邊界剛好是分區的直線 → 空中看是一條長方形的沙色帶。現在離水（含泥灘）40 m 外不套，交界加雜訊
+            g0.lerp(low, ss(0.45, 0.16, r) * ss(40, 14, Math.min(land, Math.max(0, westMudSD(x, z))) + 16 * (n1 - 0.5)))
             const I = WEST.island, ie = Math.hypot((x - I.x) / I.rx, (z - I.z) / I.rz)
             if (ie < 1.5) g0.lerp(sandWet.clone().lerp(sandDry, ss(0.1, 0.45, r) * 0.6), ss(1.5, 1.1, ie))   // 停棲沙洲：沙
           }
           if (r < -0.05) g0.lerp(onBar || x < bx ? sandWet : new THREE.Color().setHSL(0.09, 0.2, 0.17), 0.8)   // 水底
           const td = alpineTrailDist(x, z); g0.lerp(new THREE.Color().setHSL(0.09, 0.3, 0.33 + 0.04 * n2), ss(1.5, 0.8, td))   // 小路：沙土
-          const gr = gardenRho(x, z), gb = 1 - ss(0, GB_OUT, Math.hypot(x, z) * (1 - 1.03 / gr))
-          c.lerp(g0, 1 - Math.max(0, gb))
+          const gr = gardenRho(x, z), gb = 1 - ss(0, GB_OUT * 1.6, Math.hypot(x, z) * (1 - 1.03 / gr) + 9 * (n1 - 0.5))   // 公園的綠 → 這邊：拉寬、邊緣不規則（以前是一圈整齊的圓弧）
+          c.lerp(g0, (1 - Math.max(0, gb)) * ss(-4, 14, westZoneIn(x, z)))   // 分區的直線邊：往裡 14 m 漸漸換成這邊的顏色
         }
       }
       col.set([c.r, c.g, c.b], k * 3)
@@ -2181,7 +2185,7 @@ function buildInterior(lib, avoid = []) {
     for (let k = 0; k < 140000 * AK && A.length / 4 < MAXI; k++) {
       const x = ALP_S.X0 + rnd() * (ALP_S.X1 - ALP_S.X0), z = -ALP_S.HZ + rnd() * ALP_S.HZ * 2
       if (YOSE.behind(x, z) || YOSE.inArch(x, z, 1.5) || YOSE.inEastLake(x, z, 0.4) || YOSE.inOutlet(x, z, 0.5)) continue
-      if ((!inAlpine(x, z, 1) && !BAND(x, z)) || domeRho(x, z) > 0.955 || eastZone(x, z)) continue
+      if ((!inAlpine(x, z, 1) && !BAND(x, z)) || domeRho(x, z) > 0.955 || ezGrass(x, z)) continue
             if (groundClear(avoid, x, z, 1.6)) continue   // 地上的鳥走動的地方、到鏡頭那條線：不長
             if (bridgeDist(x, z) < BRIDGE_DIM.hw + 0.8 || nearGiant(x, z, 0.1)) continue   // 吊橋兩端橋面貼近地面：箭竹會從木板縫長出來（2026-11-09）；巨木樹幹裡不長
       if ((Math.hypot(x - CABIN.x, z - CABIN.z) < CABIN.R || Math.hypot(x - CAMP.x, z - CAMP.z) < CAMP.R)) continue   // 小木屋裡面不長
@@ -2265,7 +2269,7 @@ function buildInterior(lib, avoid = []) {
     for (let k = 0; k < 160000 * AK && list.length < 90000 * AK; k++) {
       const x = ALP_S.X0 + rnd() * (ALP_S.X1 - ALP_S.X0), z = -ALP_S.HZ + rnd() * ALP_S.HZ * 2
       if (YOSE.behind(x, z) || YOSE.inArch(x, z, 1.5) || YOSE.inEastLake(x, z, 0.4) || YOSE.inOutlet(x, z, 0.5)) continue
-      if ((!inAlpine(x, z, 1) && !BAND(x, z)) || domeRho(x, z) > 0.955 || eastZone(x, z)) continue
+      if ((!inAlpine(x, z, 1) && !BAND(x, z)) || domeRho(x, z) > 0.955 || ezGrass(x, z)) continue
       if (groundClear(avoid, x, z, 1.8) || bridgeDist(x, z) < BRIDGE_DIM.hw + 0.8 || nearGiant(x, z, 0.2)) continue
       if ((Math.hypot(x - CABIN.x, z - CABIN.z) < CABIN.R + 0.2 || Math.hypot(x - CAMP.x, z - CAMP.z) < CAMP.R + 0.2)) continue
       if (alpineTrailDist(x, z) < 1.7 || alpineStreamDist(x, z) < 1.6 || pondR(x, z) < ALP_POND.r + 0.8) continue
