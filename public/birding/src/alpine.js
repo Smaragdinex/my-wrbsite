@@ -334,10 +334,20 @@ function buildInterior(lib, avoid = []) {
     // 只留山區（花園橢圓外、溫室裡）的格子；花園那邊有自己的地面
     const keep = new Uint8Array(nx * nz)
     for (let k = 0; k < nx * nz; k++) { const x = pos[k * 3], z = pos[k * 3 + 2]; keep[k] = inAlpine(x, z, -1) && (domeRho(x, z) < 1.0 || Math.hypot(x, z) < outerR(x, z) + 1) && !(x < WEST.X && x < westBarX(z) - 42) ? 1 : 0; if (!keep[k] && inStoreXZ(x, z, 2.5)) { keep[k] = 1; pos[k * 3 + 1] = 0.02 } if (inStoreXZ(x, z, -0.5)) pos[k * 3 + 1] = -0.3 }   /* 2026-12-07 店改圓形：範圍照 inStoreXZ */   /* 2026-12-01 使用者「店外面四周破圖」：以前相機行底下整塊挖掉（比店大 0.6 m，從縫看得到底下的花園地面＝亮綠、空的＝淺藍）→ 不挖了，店四周（花園地面在這裡是邊緣、掉到 -0.5）一律由山區地形鋪到牆邊（y 0.02，地板頂 0.03），店裡面（內縮 0.5 m）壓到 -0.3 藏在地板底下 */   /* 2026-12-01 沙洲外 42 m 以外的海底不畫（海面不透明） */   // 2026-11-11 新地塊旁邊的凹口也畫
-    for (let j = 0; j < nz - 1; j++) for (let i = 0; i < nx - 1; i++) { const a = j * nx + i, b = a + 1, c = a + nx, d = c + 1; if (keep[a] | keep[b] | keep[c] | keep[d]) idx.push(a, c, b, b, c, d) }
+    // 2026-12-18 使用者（iPad）「這裡有黑色 深色綠」「都有 完整修好」：沿公園邊界一圈鋸齒狀的黑塊。法線只用「保留格子」的三角形算，
+    // 但下面切塊時粗的精細度（1 m、2 m 格）會用到保留範圍外面 1～4 格的頂點——那些頂點沒有任何三角形、法線是 0，整個三角形照不到光（黑的）。
+    // 省記憶體模式近處就是 1 m 格，所以 iPad 走到哪都看得到。算法線時把保留範圍往外多算 4 格（顏色本來就多算 5 格）
+    { const R = 4, t1 = new Uint8Array(nx * nz), t2 = new Uint8Array(nx * nz)
+      for (let j = 0; j < nz; j++) { let last = -1e9; for (let i = 0; i < nx; i++) { if (keep[j * nx + i]) last = i; if (i - last <= R) t1[j * nx + i] = 1 } last = 1e9; for (let i = nx - 1; i >= 0; i--) { if (keep[j * nx + i]) last = i; if (last - i <= R) t1[j * nx + i] = 1 } }
+      for (let i = 0; i < nx; i++) { let last = -1e9; for (let j = 0; j < nz; j++) { if (t1[j * nx + i]) last = j; if (j - last <= R) t2[j * nx + i] = 1 } last = 1e9; for (let j = nz - 1; j >= 0; j--) { if (t1[j * nx + i]) last = j; if (last - j <= R) t2[j * nx + i] = 1 } }
+      for (let j = 0; j < nz - 1; j++) for (let i = 0; i < nx - 1; i++) { const a = j * nx + i, b = a + 1, c = a + nx, d = c + 1; if (t2[a] | t2[b] | t2[c] | t2[d]) idx.push(a, c, b, b, c, d) } }
     let geo = new THREE.BufferGeometry()
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); geo.setIndex(idx)
-    geo.computeVertexNormals(); idx.length = 0   // 520 萬個索引的一般陣列，setIndex 已經複製成 Uint32Array；不清掉會跟著閉包留到最後
+    geo.computeVertexNormals()
+    // 同一件事的另一半：這些公園裡面的頂點（保留範圍外）只是讓邊上那一格有東西可接，公園自己的地面會蓋在上面。粗格線性內插的高度跟公園地面差幾公分，
+    // 會從公園草地裡冒出一塊顏色不對的三角形 → 法線算完以後把它們往下壓 0.3 m，整塊藏到公園地面底下
+    for (let k = 0; k < nx * nz; k++) if (!keep[k]) { const x = pos[k * 3], z = pos[k * 3 + 2]; if (domeRho(x, z) < 1.0 && !inStoreXZ(x, z, 2.5)) pos[k * 3 + 1] -= 0.3 }
+    idx.length = 0   // 520 萬個索引的一般陣列，setIndex 已經複製成 Uint32Array；不清掉會跟著閉包留到最後
     let nrm = geo.attributes.normal; const c = new THREE.Color(), gardenCol = new THREE.Color()
     // 2026-12-04 載入加速：顏色只算畫得到的頂點——保留格子往外 5 格以內（下面切塊時粗的精細度一格跨 4 格、邊上還會取平均，5 格包得住）。
     // 外面那些頂點沒有任何三角形用到，以前也算了顏色（全山區 216 萬個頂點、這段要 6 秒多）
