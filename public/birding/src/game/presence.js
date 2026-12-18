@@ -104,8 +104,6 @@ export function createPresence({ world, camera, flight, hud, state, save, rec })
         b.absent = false
         if (b.built.extra) b.built.extra.visible = true
         flight.arrive(b)
-        const r = RARITY[b.def.id]
-        if (d < 90 && (r === '稀有' || r === '非常稀有')) hud.toast(tr('聽到翅膀聲，好像有鳥飛過來了'))
         return
       }
       if (d < 45) return
