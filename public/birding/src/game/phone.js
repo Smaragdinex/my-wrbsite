@@ -212,6 +212,10 @@ export function createPhone({ world, camera, hud, state, presence, getHour, play
   //   iPad 以前掛斷鈕在畫面右上角（touch.js #touch-hang），現在就是手機上那顆紅的；電腦照舊 P 說話、Backspace 掛斷，滑鼠沒被鎖住時也能點
   const SV = (d, w = 1.9) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`
   const IC = {
+    call: '<svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M6.62 10.79c1.44 2.83 3.76 5.14 6.59 6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1-9.39 0-17-7.61-17-17 0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.25.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z"/></svg>',
+    map: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M3 6.5 9 4l6 2.5L21 4v13.500L15 20l-6-2.500L3 20V6.500Z"/><path d="M9 4v13.500M15 6.500V20"/></svg>',
+    pic: '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="3.500" y="5" width="17" height="14" rx="2.500"/><circle cx="9" cy="10" r="1.600" fill="#fff" stroke="none"/><path d="m5 17 4.500-4.500 3.500 3.500 2.500-2.500L19 17"/></svg>',
+    cam: '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.800" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3.500L9 6h6l1.500 2H20a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="3.300"/></svg>',
     mic: SV('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/>'),
     kb: SV('<rect x="2.8" y="6" width="18.4" height="12" rx="2.4"/><path d="M6.5 10h.01M10 10h.01M13.5 10h.01M17 10h.01M7.5 14h9"/>'),
     end: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 9.2c-3.4 0-6.5 1-8.9 2.9-.7.6-.9 1.600-.5 2.400l.9 1.700c.3.600 1 .900 1.700.600l2.700-1c.6-.2 1-.8 1-1.400v-1.300c1-.300 2-.400 3.100-.400s2.100.100 3.100.400v1.300c0 .600.400 1.200 1 1.400l2.700 1c.7.300 1.400 0 1.700-.600l.9-1.700c.4-.800.2-1.800-.5-2.400C18.500 10.200 15.400 9.200 12 9.200Z"/></svg>',
@@ -232,9 +236,56 @@ export function createPhone({ world, camera, hud, state, presence, getHour, play
         <button type="button" class="ph-btn ph-kb" aria-label="${tr('打字')}">${IC.kb}<span>${tr('打字')}</span></button>
       </div>
       <div class="ph-help"></div>
+      <div class="ph-hs">
+        <div class="ph-hs-time"><b></b><span></span></div>
+        <div class="ph-hs-info">
+          <div class="ph-hs-tile"><small>${tr('天氣')}</small><b class="hs-wx"></b><span class="hs-wx2"></span></div>
+          <div class="ph-hs-tile gold"><small>${tr('錢包')}</small><b class="hs-money"></b><span class="hs-seen"></span></div>
+          <div class="ph-hs-tile wide"><i>${IC.cam}</i><div><small>${tr('老闆的委託')}</small><b class="hs-quest"></b></div></div>
+        </div>
+        <div class="ph-hs-dock">
+          <button type="button" class="ph-app call" data-k="KeyP"><i>${IC.call}</i><u>P</u>Irene</button>
+          <button type="button" class="ph-app map" data-k="KeyM"><i>${IC.map}</i><u>M</u>${tr('地圖')}</button>
+          <button type="button" class="ph-app guide" data-k="KeyE"><i><img src="models/guide/found-emblem.webp" alt=""></i><u>E</u>${tr('圖鑑')}</button>
+          <button type="button" class="ph-app album" data-k="Tab"><i>${IC.pic}</i><u>Tab</u>${tr('相簿')}</button>
+        </div>
+        <div class="ph-hs-tip"></div>
+      </div>
       <i class="ph-home"></i>
     </div>`
   document.body.appendChild(el)
+  // 2026-12-18 使用者定案（做法 A）：按 P 先拿出手機看主畫面（時間、天氣、錢、委託），再按一次 P 才打給 Irene；右上角只留圖鑑提示。桌布是 ChatGPT 畫的（tools/phone-home）
+  { const s = document.createElement('style'); s.textContent = `.phone.ph-homeon .ph-screen{background:#123a33 url(models/phone-wallpaper.webp) center/cover no-repeat}.phone .ph-hs{display:none}.phone.ph-homeon :is(.ph-head,.ph-log,.ph-st,.ph-in,.ph-ctl,.ph-help){display:none}.phone.ph-homeon .ph-hs{display:flex;flex-direction:column;flex:1;min-height:0;color:#fff;padding-bottom:6px}
+.ph-hs-time{text-align:center;margin:4px 0 12px;text-shadow:0 1px 6px rgba(0,0,0,.35)}.ph-hs-time b{display:block;font-size:46px;font-weight:600;line-height:1;font-variant-numeric:tabular-nums}.ph-hs-time span{font-size:12px;opacity:.85}
+.ph-hs-info{display:grid;grid-template-columns:1fr 1fr;gap:8px}.ph-hs-tile{background:rgba(10,24,22,.42);border:1px solid rgba(255,255,255,.14);border-radius:16px;padding:9px 11px;min-width:0}.ph-hs-tile small{display:block;font-size:10px;letter-spacing:.06em;opacity:.7;margin-bottom:3px}.ph-hs-tile b{display:block;font-size:19px;font-weight:700;line-height:1.15;white-space:nowrap}.ph-hs-tile span{display:block;font-size:11px;opacity:.85;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ph-hs-tile span.humid{color:#bfe3ff}.ph-hs-tile.gold b{color:#f2c94c}
+.ph-hs-tile.wide{grid-column:1/-1;display:flex;align-items:center;gap:10px}.ph-hs-tile.wide>i{flex:none;width:34px;height:34px;border-radius:10px;background:#8a5518;display:grid;place-items:center}.ph-hs-tile.wide>i svg{width:19px;height:19px}.ph-hs-tile.wide b{font-size:13.5px;white-space:normal;line-height:1.25}
+.ph-hs-dock{margin-top:auto;display:flex;justify-content:space-between;background:rgba(10,24,22,.42);border:1px solid rgba(255,255,255,.12);border-radius:22px;padding:10px 12px 7px}
+.ph-app{all:unset;position:relative;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:10px;color:#fff;cursor:pointer;-webkit-tap-highlight-color:transparent}.ph-app>i{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;box-shadow:0 2px 6px rgba(0,0,0,.3)}.ph-app>i svg{width:23px;height:23px}.ph-app>i img{width:31px;height:31px}
+.ph-app.call>i{background:linear-gradient(#5ee27a,#1fb24a)}.ph-app.map>i{background:linear-gradient(#f4f1e6,#cdd8c0);color:#2f5d46}.ph-app.guide>i{background:linear-gradient(#7a2a22,#4a1612)}.ph-app.album>i{background:linear-gradient(#ffd76a,#f08a3c)}
+.ph-app>u{position:absolute;right:-5px;top:-6px;background:#fff;color:#111;font-size:8.5px;font-weight:700;border-radius:5px;padding:1px 4px;text-decoration:none;box-shadow:0 1px 3px rgba(0,0,0,.3)}.phone.ph-touch .ph-app>u{display:none}
+.ph-hs-tip{text-align:center;font-size:10px;opacity:.7;margin:7px 0 0;min-height:12px}.phone.ph-compact .ph-hs-time{display:none}`; document.head.append(s) }
+  const hs = { time: el.querySelector('.ph-hs-time b'), part: el.querySelector('.ph-hs-time span'), wx: el.querySelector('.hs-wx'), wx2: el.querySelector('.hs-wx2'), money: el.querySelector('.hs-money'), seen: el.querySelector('.hs-seen'), quest: el.querySelector('.hs-quest'), tip: el.querySelector('.ph-hs-tip') }
+  let home = false
+  const WXN = { sunny: ['☀︎', '晴'], clear: ['☀︎', '晴'], cloudy: ['☁︎', '多雲'], overcast: ['☁︎', '陰'], rain: ['☂︎', '雨'], storm: ['☂︎', '雷雨'], fog: ['≋', '霧'] }
+  function fillHome() {
+    const h = ((getHour?.() ?? 9) % 24 + 24) % 24, i = hud.info ?? {}, c = i.clim, w = WXN[world.weather?.name] ?? ['', world.weather?.name ?? '']
+    hs.time.textContent = `${Math.floor(h)}:${String(Math.floor((h % 1) * 60)).padStart(2, '0')}`
+    hs.part.textContent = tr(h < 5 ? '深夜' : h < 7 ? '清晨' : h < 11 ? '早上' : h < 16 ? '白天' : h < 18.5 ? '黃昏' : '夜晚') + (w[1] ? ' · ' + tr(w[1]) : '')
+    hs.wx.textContent = (w[0] ? w[0] + ' ' : '') + (c ? Math.round(c.T) + '°C' : tr(w[1]))
+    hs.wx2.textContent = c ? (c.fog > 0.15 ? `${tr('能見度')} ${c.vis < 1000 ? Math.round(c.vis / 10) * 10 + ' m' : (c.vis / 1000).toFixed(1) + ' km'}` : `${tr('露點')} ${Math.round(c.Td)}°C`) : ''; hs.wx2.classList.toggle('humid', !!c && c.T - c.Td < 3)
+    hs.money.textContent = '$ ' + (state.money ?? 0).toLocaleString(); hs.seen.textContent = tr('圖鑑 {n} 種', { n: state.seen?.length ?? 0 })
+    hs.quest.textContent = (i.quest || '').replace(/^[^：:]*[：:]\s*/, '') || tr('今天沒有委託')
+    hs.tip.textContent = TOUCH_UI ? '' : tr('再按 P 打給 Irene・Backspace 收起')
+  }
+  function openHome() {
+    if (on || home) return
+    home = true; idle = 0; ending = false; clearTimeout(outT); el.classList.remove('ph-out'); el.classList.add('ph-homeon'); if (use3d) { el.style.transform = 'translate(-4000px, 0)'; lastT = '' } el.hidden = false; lift(); fillHome(); update(0)
+  }
+  for (const b of el.querySelectorAll('.ph-app')) b.addEventListener('click', () => {
+    if (!home || on) return
+    if (b.dataset.k === 'KeyP') return void call()
+    hang(); setTimeout(() => dispatchEvent(new KeyboardEvent('keydown', { code: b.dataset.k, key: b.dataset.k === 'Tab' ? 'Tab' : b.dataset.k.slice(3).toLowerCase(), bubbles: true })), 60)   // 地圖／圖鑑／相簿：收起手機、送出原本的按鍵
+  })
   const log = el.querySelector('.ph-log'), st = el.querySelector('.ph-st'), tEl = el.querySelector('.ph-t'), input = el.querySelector('.ph-in'), help = el.querySelector('.ph-help')
   { const av = el.querySelector('.ph-av'), im = new Image(); im.onload = () => av.classList.add('pic'); im.src = 'irene-avatar.jpg?v=1' }   // 店裡拍的 Irene 大頭照（tools/memwalk/avatar.js）；載不到就顯示字母
   const clockEl = el.querySelector('.ph-clock'), micBtn = el.querySelector('.ph-mic'), kbBtn = el.querySelector('.ph-kb'), endBtn = el.querySelector('.ph-end')
@@ -805,6 +856,7 @@ export function createPhone({ world, camera, hud, state, presence, getHour, play
   // ---------- 撥號、掛斷 ----------
   async function call() {
     if (on) return
+    home = false; el.classList.remove('ph-homeon')
     on = true; ending = false; clearTimeout(outT); el.classList.remove('ph-out'); if (use3d) { el.style.transform = 'translate(-4000px, 0)'; lastT = '' } el.hidden = false; lift(); log.textContent = ''; t0 = performance.now(); idle = 0; help.textContent = ''; update(0)
     busy = true; connected = false; told = []; loadLines()
     const mic = SR ? ensureMic() : null   // 趁按 P 的當下先問麥克風（響鈴時同時等玩家按允許）
@@ -817,14 +869,15 @@ export function createPhone({ world, camera, hud, state, presence, getHour, play
     window.gtag?.('event', 'phone_call', { sr: !!SR, ai: llm.status === 'ready' })
   }
   function hang(delay = 0) {
-    setTimeout(() => { on = false; listening = false; busy = false; try { rec?.abort() } catch {} ; clearTimeout(ringing); try { ringGain?.disconnect() } catch {} ; ringGain = null; speechSynthesis?.cancel(); stopVoice(); input.hidden = true; input.blur()
+    setTimeout(() => { on = false; home = false; listening = false; busy = false; try { rec?.abort() } catch {} ; clearTimeout(ringing); try { ringGain?.disconnect() } catch {} ; ringGain = null; speechSynthesis?.cancel(); stopVoice(); input.hidden = true; input.blur()
       // 手機往下收（同時相機拿回來）。有 3D 的手時畫面跟著手下去，手出畫面才藏（place(null)）；1.2 秒是保險（畫面暫停、沒有人叫 place）
-      if (!use3d) el.classList.add('ph-out'); clearTimeout(outT); outT = setTimeout(() => { if (on) return; el.hidden = true; el.classList.remove('ph-out'); lift() }, use3d ? 1200 : 240) }, delay * 1000)
+      if (!use3d) el.classList.add('ph-out'); clearTimeout(outT); outT = setTimeout(() => { if (on || home) return; el.hidden = true; el.classList.remove('ph-out'); lift() }, use3d ? 1200 : 240) }, delay * 1000)
   }
   function key(e) {
     if (input === document.activeElement) return false
-    if (e.code === 'KeyP') { if (!on) call(); else listen(); return true }
+    if (e.code === 'KeyP') { if (!on && !home) openHome(); else if (!on) call(); else listen(); return true }   // 第一次 P＝主畫面，再按＝打給 Irene
     if (on && e.code === 'Backspace') { bye(); return true }
+    if (home && e.code === 'Backspace') { hang(); return true }
     return false
   }
   // 掛斷：還沒接通就直接掛（Irene 還沒接，不用說再見；以前這時候按掛斷，再見那句會被接通的問候語蓋掉、永遠掛不掉）；
@@ -857,7 +910,7 @@ export function createPhone({ world, camera, hud, state, presence, getHour, play
   function place(q, ready) {
     if (ready !== use3d && el.hidden) { use3d = !!ready; el.classList.toggle('ph-3d', use3d); lift() }
     if (!use3d || el.hidden) return
-    if (!q) { if (!on) { clearTimeout(outT); el.hidden = true } return }
+    if (!q) { if (!on && !home) { clearTimeout(outT); el.hidden = true } return }
     const [x0, y0, x1, y1, x2, y2, x3, y3] = q, r2 = (v) => Math.round(v * 100) / 100
     let t
     if (Math.abs(y1 - y0) < 0.02 && Math.abs(x3 - x0) < 0.02 && Math.abs(x2 - x1) < 0.02 && Math.abs(y3 - y2) < 0.02) {
@@ -892,6 +945,7 @@ export function createPhone({ world, camera, hud, state, presence, getHour, play
   addEventListener('resize', lift); lift()
   vv?.addEventListener('resize', lift); vv?.addEventListener('scroll', lift); input.addEventListener('focus', lift); input.addEventListener('blur', () => setTimeout(lift, 50))
   function update(dt) {
+    if (home && !on) { fillHome(); { const h = ((getHour?.() ?? 9) % 24 + 24) % 24; clockEl.textContent = `${Math.floor(h)}:${String(Math.floor((h % 1) * 60)).padStart(2, '0')}` } if ((idle += dt) > 45) hang(); return }   // 主畫面：資訊跟著遊戲走；45 秒沒動自己收起來
     if (!on) return
     const s = Math.floor((performance.now() - t0) / 1000); tEl.textContent = !connected ? tr('撥號中…') : ending ? tr('通話結束') : `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
     { const h = ((getHour?.() ?? 9) % 24 + 24) % 24; clockEl.textContent = `${Math.floor(h)}:${String(Math.floor((h % 1) * 60)).padStart(2, '0')}` }
@@ -899,5 +953,5 @@ export function createPhone({ world, camera, hud, state, presence, getHour, play
     if (!busy && !listening && input.hidden && (idle += dt) > 30) hang()   // 30 秒沒講話自動掛斷
   }
   window.__phone = { answer, ask, understand, lineFor, nowLine, loadLines, scopeLine, get T() { return T }, T_FACT, get lines() { return LINES }, homophone, tile: (t) => tile(t), get segReady() { return segReady }, call, hang, regionOf, factsOf: (id) => { const b = world.birds.find((x) => x.def?.id === id); if (!b) return null; const { b: _b, ...f } = facts(b); const bt = birdText(b.def); return { id, ...f, intro: bt.intro, facts: bt.facts } }, ids: () => world.birds.filter((b) => b.def?.id).map((b) => b.def.id), get on() { return on } }
-  return { key, update, call, hang, target, place, setMask, get on() { return on }, get cursor() { return !TOUCH_UI && on && (micAsk || !input.hidden) }, answer, chat }
+  return { key, update, call, hang, target, place, setMask, get on() { return on || home }, get calling() { return on }, get home() { return home }, openHome, get cursor() { return !TOUCH_UI && on && (micAsk || !input.hidden) }, answer, chat }
 }
