@@ -118,8 +118,8 @@ const cam = createCamera({ world, camera, controls: player.controls, hud, gear, 
   if (p.subject) {
     const nameOf = (id) => id === p.subject.id ? birdName(id, p.subject.name) : birdName(id, world.birds.find((b) => b.def.id === id)?.def.name ?? id)
     const quest = hit ? tr('這張符合老闆的委託！拿去相機行') : ''
-    if (isNew) hud.found(fresh.length > 3 ? tr('你發現了 {n} 種新的鳥！', { n: fresh.length }) : tr('你發現了 {name}！', { name: fresh.map(nameOf).join(tr('、')) }), tr('★ 圖鑑新紀錄！') + (quest ? '\n' + quest : ''), true, 5)
-    else hud.found(tr('拍到 {name}', { name: nameOf(p.subject.id) }), quest, false, hit ? 4 : 3)
+    if (isNew) hud.found(fresh.length > 3 ? tr('你發現了 {n} 種新的鳥！', { n: fresh.length }) : fresh.map(nameOf).join(tr('、')), quest, true, 5)
+    else hud.found(nameOf(p.subject.id), quest, false, hit ? 4 : 3)
     setTimeout(() => uiFx?.play(isNew ? 'found-new' : 'found'), 280)   // 快門聲之後才響
   }
 } })
