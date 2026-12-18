@@ -5,7 +5,7 @@
 // （geometry.dispose()／texture.dispose()：網頁這邊的資料還在，下次畫到 three 會自己再送一次）。正在畫的東西不會被卸。
 //
 // 不追蹤、所以不會卸的：畫布（render target）、資料已經被丟掉的模型（草的 gA／gB 上傳後就釋放，卸了送不回去）、影片貼圖。
-export function createGpuBudget(renderer, { budgetMB = 400, minAgeMs = 4000, onMissing = null, keepTex = null } = {}) {   // keepTex(t)：這張貼圖不要卸（等著丟網頁那份的靜態貼圖，卸了反而丟不掉）
+export function createGpuBudget(renderer, { budgetMB = 400, minAgeMs = 4000, onMissing = null, keepTex = null, canPage = null, onPage = null } = {}) {   // 12-18 canPage(t)：網頁那份丟了、但留有壓縮檔，可以卸（卸之前呼叫 onPage(t)，之後畫到會走 onMissing 拿回來）   // keepTex(t)：這張貼圖不要卸（等著丟網頁那份的靜態貼圖，卸了反而丟不掉）
   const geos = new Map(), texs = new Map(), matTex = new WeakMap(), hooked = new WeakSet()
   const st = { total: 0, out: 0, outMB: 0, budgetMB, on: true }
   let now = performance.now(), matScanAt = 0, matGen = 0
@@ -22,7 +22,9 @@ export function createGpuBudget(renderer, { budgetMB = 400, minAgeMs = 4000, onM
   const texBytes = (t) => {
     if (t.isRenderTargetTexture || t.isVideoTexture || t.isDepthTexture || t.isFramebufferTexture) return -1
     if (t.isCompressedTexture) { let n = 0; for (const m of t.mipmaps ?? []) n += m.data?.byteLength ?? 0; return n || -1 }
-    const img = t.image; if (!img || img.__freed) return -1       // __freed：網頁這邊那一份已經丟掉（world.js freeTexCPU），卸了送不回去
+    const img = t.image; if (!img) return -1
+    if (img.__freed) return canPage?.(t) && t.source.__px ? t.source.__px * 4 * (t.generateMipmaps ? 1.33 : 1) : -1
+    if (0) return -1       // __freed：網頁這邊那一份已經丟掉（world.js freeTexCPU），卸了送不回去
     const one = (i) => (i?.width | 0) * (i?.height | 0) * (i?.depth | 0 || 1)
     const px = Array.isArray(img) ? img.reduce((s, i) => s + one(i), 0) : one(img)
     if (!px) return -1                                   // 已經關掉的 ImageBitmap（寬高 0）：送不回去，不碰
@@ -97,7 +99,7 @@ export function createGpuBudget(renderer, { budgetMB = 400, minAgeMs = 4000, onM
     lastSweep = now
     const budget = st.budgetMB * 1e6
     // 12-15 網頁那份已經丟掉的貼圖（__freed）卸不了：不算進預算，不然這種貼圖越來越多（每隻鳥 3 MB）之後，預算全被它們佔走，模型變成每秒都在卸了又送
-    let pinned = 0; for (const [x, e] of texs) if (x.image?.__freed || keepTex?.(x)) pinned += e.bytes
+    let pinned = 0; for (const [x, e] of texs) if ((x.image?.__freed && !canPage?.(x)) || keepTex?.(x)) pinned += e.bytes
     st.pinnedMB = pinned / 1e6
     if (st.total - pinned <= (draining ? budget * 0.88 : budget)) { draining = false; return }
     draining = false; let n = 0
@@ -110,14 +112,15 @@ export function createGpuBudget(renderer, { budgetMB = 400, minAgeMs = 4000, onM
       if (st.total <= goal) break
       if (n >= PER_FRAME) { draining = true; break }
       if (!isTex && geoBytes(x) < 0) { st.total -= e.bytes; geos.delete(x); continue }   // 資料後來被丟掉了：不能卸，也不再追蹤
-      if (isTex && (x.image?.__freed || keepTex?.(x))) continue                          // 還在顯示卡裡、只是不能卸：照樣算在總量裡
+      if (isTex && ((x.image?.__freed && !canPage?.(x)) || keepTex?.(x))) continue                          // 還在顯示卡裡、只是不能卸：照樣算在總量裡
       if (isTex && texBytes(x) < 0) { st.total -= e.bytes; texs.delete(x); continue }
       st.out++; n++; st.outMB += e.bytes / 1e6
+      if (isTex && x.image?.__freed) onPage?.(x)
       x.dispose()                                                     // dispose 事件裡會扣掉、移出清單
     }
   }
   // 全部卸掉（測試用：卸完再畫一次，畫面要跟卸之前一模一樣）
-  const flush = () => { let n = 0; for (const [x] of [...geos, ...texs]) { const isTex = !!x.isTexture; if ((isTex ? texBytes(x) : geoBytes(x)) < 0) continue; x.dispose(); n++ } return n }
+  const flush = () => { let n = 0; for (const [x] of [...geos, ...texs]) { const isTex = !!x.isTexture; if ((isTex ? texBytes(x) : geoBytes(x)) < 0) continue; if (isTex && x.image?.__freed) onPage?.(x); x.dispose(); n++ } return n }
   // 現在這幾秒真的有畫到的量（MB）：定預算用
   const working = (ms = 5000) => { let n = 0; for (const e of geos.values()) if (now - e.seen < ms) n += e.bytes; for (const e of texs.values()) if (now - e.seen < ms) n += e.bytes; return n / 1e6 }
   return { update, flush, sweepPrograms, progEpoch, progStat, _geos: geos, _texs: texs, stat: st, working, get totalMB() { return st.total / 1e6 }, get counts() { return [geos.size, texs.size] } }
