@@ -118,10 +118,11 @@ const cam = createCamera({ world, camera, controls: player.controls, hud, gear, 
   if (p.subject) {
     const nameOf = (id) => id === p.subject.id ? birdName(id, p.subject.name) : birdName(id, world.birds.find((b) => b.def.id === id)?.def.name ?? id)
     const quest = hit ? tr('這張符合老闆的委託！拿去相機行') : ''
-    if (isNew) hud.found(fresh.length > 3 ? tr('你發現了 {n} 種新的鳥！', { n: fresh.length }) : fresh.map(nameOf).join(tr('、')), quest, true, 5)
+    if (isNew) hud.found(fresh.length > 1 ? tr('圖鑑新發現 {n} 種', { n: fresh.length }) : nameOf(fresh[0]), quest, true, 5)   // 12-18 使用者：一次列三種鳥名排版很怪 → 兩種以上只寫「圖鑑新發現」
     else hud.found(nameOf(p.subject.id), quest, false, hit ? 4 : 3)
     setTimeout(() => uiFx?.play(isNew ? 'found-new' : 'found'), 280)   // 快門聲之後才響
   }
+  else if (p.tooFar) hud.found(tr('距離太遠，再靠近一點'), '', false, 3)   // 12-18 鳥在照片裡只有螞蟻大：不收，告訴玩家太遠
 } })
 
 // 面板（相簿、相機行）開著的時候放開滑鼠；關掉再鎖回去

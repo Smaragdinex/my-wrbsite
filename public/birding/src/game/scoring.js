@@ -355,7 +355,7 @@ export function measurePhoto(world, cam, { focusDist, dofTol }) {
       if (b.def.id === 'woodowl' && sh.obj?.userData.scanTag) act = 'owlscan'   // 2026-12-05 褐林鴞轉頭掃視
       if (b.def.id === 'spotbill' && sh.obj?.userData.upendTag) act = 'upend'   // 2026-11-20 花嘴鴨倒立覓食
       if (b.def.id === 'rnpheasant' && act === 'show') act = sh.obj?.userData.pheasTag ?? 'look'   // 2026-11-18 環頸雉：鳴叫／振翅／昂首   // 斑鳩求偶：正在鞠躬的雄鳥才算；雌鳥只是在看
-      const f = { id: b.def.id, name: b.def.name, dist, area, inside, visible, sharp, act, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, box: [x0, y0, x1, y1] }
+      const f = { id: b.def.id, name: b.def.name, dist, area, inside, visible, sharp, act, tall: Math.max((x1 - x0) * cam.aspect, y1 - y0) / 2, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, box: [x0, y0, x1, y1] }
       if (area >= 0.004) Object.assign(f, artMeasure(sh.obj, cam, _c, _s, { dist, focusDist, dofTol, x0, x1, y0, y1, blocked, occluders, sun: world.sun, scene: world.scene }))
       if (!tiny && m.obj?.userData?.alert) f.alert = 1
       f.cloud = world.weather?.cloud ?? 0   // 0 晴 ～ 1 暴雨（陰天柔光）
@@ -480,9 +480,11 @@ export function tasteAdjust(p, taste) {
 // 2026-12-17 使用者：「只要相片有這隻鳥就算入圖鑑，不管多小」→ 收進圖鑑跟分數分開：
 // 大小、遠近、清不清楚都不看；只要鳥有露出來（不是整隻被擋住、不是只有框的邊角碰到畫面、照片不是全黑全白）。
 // 一張照片裡有幾種鳥就記幾種（result.ids）。分數、價錢、委託的標準不變
-export const COLLECT = { visible: 0.05, inside: 0.2, over: 5, tall: 0.0035 }   // tall：至少佔照片高的 0.35%（約 3 個像素）；再小照片上根本沒有牠
+// 2026-12-18 使用者：「那些非常像螞蟻一樣小 拍下去不該發現」「應該說你距離拉太遠」→ min：鳥至少要佔照片高的 4% 才收（舊照片沒有 tall 這欄＝照收）；
+// 只有這種太小的鳥時 scorePhoto 回 tooFar，main.js 顯示「距離太遠」
+export const COLLECT = { visible: 0.05, inside: 0.2, over: 5, tall: 0.0035, min: 0.04 }   // tall：至少佔照片高的 0.35%（約 3 個像素）；再小照片上根本沒有牠
 const TINY = 0.0006   // 這麼小的不算進「同一張拍到好幾隻」（價錢照舊）
-const canCollect = (f, over) => f.visible >= COLLECT.visible && f.inside >= COLLECT.inside && Math.abs(over) <= COLLECT.over
+const canCollect = (f, over) => f.visible >= COLLECT.visible && f.inside >= COLLECT.inside && Math.abs(over) <= COLLECT.over && (f.tall ?? 1) >= COLLECT.min
 // 評分：挑畫面裡最好的那隻當主角，0～100 分 + 價錢
 // ex：曝光的結果 { over 過曝幾格（負＝欠曝）, noise 雜訊強度, shake 手震像素 }（camera.js 算的）
 export function scorePhoto(found, ex = {}) {
@@ -512,7 +514,7 @@ export function scorePhoto(found, ex = {}) {
   let score = Math.round(Math.min(110, q * 85 * Math.min(1.3, mult)))
   if (score <= 0 && canCollect(s, over)) score = 1   // 認得出來：算拍到、收進圖鑑（相機行還是不收）
   // 0 分＝等於沒拍到鳥（太小、太糊、被擋住、太暗…）：不算主角、0 元，相機行不收
-  if (score <= 0) return { score: 0, price: 0, subject: null, notes: [tr('沒拍到鳥（太小、太糊或看不清楚）')] }
+  if (score <= 0) return { score: 0, price: 0, subject: null, notes: [tr('沒拍到鳥（太小、太糊或看不清楚）')], tooFar: found.some((f) => f.visible >= COLLECT.visible && f.inside >= COLLECT.inside && (f.tall ?? 1) < COLLECT.min) }
   const same = found.filter((f) => f.id === s.id && f.area >= TINY && f.visible > 0.5 && f.sharp > 0.5).length
   const price = priceFor(s.id, score, same)
   const notes = []

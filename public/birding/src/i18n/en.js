@@ -231,6 +231,8 @@ export const UI = {
  "左鍵": "Left click",
  "已售出 ${p}": "Sold ${p}",
 "你發現了 {name}！": "You found a {name}!",
+ "圖鑑新發現 {n} 種": "{n} new in your guide",
+ "距離太遠，再靠近一點": "Too far away. Move closer.",
  "你發現了 {n} 種新的鳥！": "You found {n} new birds!",
  "拍到 {name}": "Photographed: {name}",
  "★ 圖鑑新紀錄！": "★ New entry in your field guide!",
