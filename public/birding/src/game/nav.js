@@ -25,7 +25,9 @@ function nearest(x, z, feet = null) { let best = -1, bd = 1e18; for (let i = 0; 
 //   起點：站在架高木道上只用那個點；地面上離最近點超過 2.5 m → dS+8 m 內的地面點都當起點，g 初值＝直線 ×1.3
 //   h＝到目的地的直線距離（不會高估）；回溯從實際選中的那個終點節點開始
 const OFF = 1.3
-function around(x, z, r) { const out = [], r2 = r * r; for (let i = 0; i < G.n.length; i++) { if (G.h.has(i)) continue; const dx = G.n[i][0] - x, dz = G.n[i][1] - z, d = dx * dx + dz * dz; if (d <= r2) out.push([i, Math.sqrt(d)]) } return out }
+// 2026-12-19 候選點還要「從最近點沿路網 60 m 內走得到」（跟 UE 同）：隔著湖或欄杆的另一條路直線很近、沿路很遠，選到它線就會畫過水面
+function reach(s, lim = 60) { const g = new Map([[s, 0]]), q = [s]; for (let k = 0; k < q.length; k++) { const u = q[k], gu = g.get(u); for (const [v, w] of G.adj[u]) { const ng = gu + w; if (ng <= lim && ng < (g.get(v) ?? Infinity)) { g.set(v, ng); q.push(v) } } } return g }   // 範圍小，不用堆（重複鬆弛到收斂）
+function around(x, z, r, from) { const out = [], r2 = r * r, ok = reach(from); for (let i = 0; i < G.n.length; i++) { if (G.h.has(i) || !ok.has(i)) continue; const dx = G.n[i][0] - x, dz = G.n[i][1] - z, d = dx * dx + dz * dz; if (d <= r2) out.push([i, Math.sqrt(d)]) } return out }
 function astar(starts, ends, tx, tz) {
   const N = G.n.length, g = new Float64Array(N).fill(Infinity), from = new Int32Array(N).fill(-1), done = new Uint8Array(N), endC = new Map(ends)
   const h = (i) => Math.hypot(G.n[i][0] - tx, G.n[i][1] - tz), heap = []
@@ -49,8 +51,8 @@ export function planRoute(x, z, tx, tz, feet = null) {
   const [s, ds] = nearest(x, z, feet), [t, dt] = nearest(tx, tz); if (s < 0 || t < 0) return direct
   const high = G.h.has(s)
   if (!high && ds + dt > straight) return direct   // 光是走去步道、再從步道走去目的地就比直線遠
-  const starts = high || ds <= 2.5 ? [[s, high ? ds : ds * OFF]] : around(x, z, ds + 8).map(([i, d]) => [i, d * OFF])
-  const ends = dt <= 2.5 ? [[t, dt * OFF]] : around(tx, tz, dt + 12).map(([i, d]) => [i, d * OFF])
+  const starts = high || ds <= 2.5 ? [[s, high ? ds : ds * OFF]] : around(x, z, ds + 8, s).map(([i, d]) => [i, d * OFF])
+  const ends = dt <= 2.5 ? [[t, dt * OFF]] : around(tx, tz, dt + 12, t).map(([i, d]) => [i, d * OFF])
   const r = astar(starts, ends, tx, tz); if (!r) return direct
   if (!high && r.len > Math.max(straight * 4, straight + 150) && straight < 80) return direct   // 很近卻要繞一大圈：直接走
   const pts = [[x, z], ...r.nodes.map((i) => G.n[i]), [tx, tz]]
