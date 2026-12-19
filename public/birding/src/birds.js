@@ -126,6 +126,7 @@ function loft(rings, paint, { seg = 16, sub = 5, up = V(0, 1, 0), grain = 0.06, 
 /* ---------- 腳：兩節 IK ---------- */
 function makeLeg({ a, b, ra, rb, ca, cb, bend = 1, x = 0 }) {
   const hip = new THREE.Group(), knee = new THREE.Group(), foot = new THREE.Group()
+  hip.userData.noTinyCull = true   // 2026-12-20 使用者「綠繡眼 我看他沒有腿」：程式接的腿是很細的圓柱，被 lod.js「畫面上太小就不畫」關掉（它只認得有骨架的鳥）→ 腿一律不參加
   const up = new THREE.Mesh(new THREE.CylinderGeometry(ra, ra * 0.7, a, 8).translate(0, -a / 2, 0), mat(ca, 0.8))
   const lo = new THREE.Mesh(new THREE.CylinderGeometry(rb, rb * 0.85, b, 7).translate(0, -b / 2, 0), mat(cb, 0.5))
   const j = new THREE.Mesh(SPH, mat(cb, 0.5)); j.scale.setScalar(rb * 1.15)
