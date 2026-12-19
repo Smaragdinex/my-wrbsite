@@ -5,13 +5,14 @@ import * as THREE from 'three'
 import { setXgSolid, xgPause, setXgCover, setXgWalk, addCollider } from './layout.js'
 import { zionTex } from './yosemite.js'
 import { TW_ROCK, TW_WALL } from './xiangu-rock.js'
-import { dayLight } from './structures.js'
+import { dayLight, sunDirU } from './structures.js'
 import { lampLit, EXTRA_LAMPS, lampHalo } from './lamps.js'
 import { coniferGeo, coniferMidGeo, coniferLoGeo, coniferKit2, needleMaterial } from './alpine.js'
 import { lodRegister } from './lod.js'
 import { scatter } from './plants.js'
 import { mulberry32 } from './noise.js'
 import { LOWMEM } from './device.js'
+import { PIT } from './xiangu-pit.js'
 
 const VER = new URL(import.meta.url).searchParams.get('v') ?? '', V = (x, y, z) => new THREE.Vector3(x, y, z)
 const gz = async (n) => {
@@ -30,19 +31,30 @@ export const loadXiangu = () => _load ??= Promise.all([gz('xiangu.bin.gz'), fetc
     return { bin, idx, place }
   })
 
+// 2026-12-20 天坑光影（使用者：「要改網頁版的瀑布光影」）：天坑當成橢圓井（中心 204,165、半徑 23×19.5、井口高 76），
+// 順著太陽方向往上找，穿得出井口＝照得到太陽。岩壁、水面、瀑布、體積光束都用同一個函式，所以光斑和光束對得起來、會跟著時間移動。
+const uXgSun = { value: new THREE.Vector3(0.3, 0.9, -0.3).normalize() }
+const tPit = { value: (() => { const t = new THREE.DataTexture(Uint8Array.from(atob(PIT.b64), (c) => c.charCodeAt(0)), PIT.w, PIT.h, THREE.RedFormat); t.magFilter = t.minFilter = THREE.LinearFilter; t.wrapS = THREE.RepeatWrapping; t.needsUpdate = true; return t })() }   // 中軸到岩壁的距離（tools/xiangu-web/pitmap.py 量的）
+const XGPIT = `uniform vec3 uXgSun; uniform sampler2D tPit;
+  float xgPitR(vec3 p) { vec2 v = p.xz - vec2(204.0, 165.0); return texture2D(tPit, vec2(atan(v.y, v.x) / 6.2831853 + 0.5, (p.y - 35.0) / 44.0)).r * 40.0; }
+  float xgPitLit(vec3 p) { float t = max(77.0 - p.y, 0.0) / uXgSun.y; vec3 q = vec3(p.x + uXgSun.x * t, 77.0, p.z + uXgSun.z * t); float R = xgPitR(q); return 1.0 - smoothstep(R - 3.0 - 0.05 * t, R + 0.4 + 0.02 * t, length(q.xz - vec2(204.0, 165.0))); }
+  float xgStreak(vec3 p) { float t = max(77.0 - p.y, 0.0) / uXgSun.y; vec2 top = p.xz + uXgSun.xz * t; float a = fract(sin(dot(floor(top * 0.30), vec2(12.9898, 78.233))) * 43758.5453); vec2 i = floor(top * 0.30), f = fract(top * 0.30); f = f * f * (3.0 - 2.0 * f);
+    float h00 = fract(sin(dot(i, vec2(12.9898, 78.233))) * 43758.5453), h10 = fract(sin(dot(i + vec2(1, 0), vec2(12.9898, 78.233))) * 43758.5453), h01 = fract(sin(dot(i + vec2(0, 1), vec2(12.9898, 78.233))) * 43758.5453), h11 = fract(sin(dot(i + vec2(1, 1), vec2(12.9898, 78.233))) * 43758.5453);
+    return smoothstep(0.36, 0.62, mix(mix(h00, h10, f.x), mix(h01, h11, f.x), f.y)); }   /* 井口的樹影把陽光切成一道一道：岩壁上的光斑和空中的光束用同一個花紋 */
+  float xgPitIn(vec3 p) { return smoothstep(33.0, 27.0, length(p.xz - vec2(204.0, 165.0))) * step(30.0, p.y) * smoothstep(84.0, 75.0, p.y); }`
 // 模型是「每塊自己的 0～1 座標 × 大小」：法線存的是真的方向，先乘回 scale 抵掉 normalMatrix 的反縮放
 const common = (m, key, frag, { pars = '', after = '', cave = true } = {}) => {
   m.onBeforeCompile = (sh) => {
-    sh.uniforms.uDay = dayLight
+    sh.uniforms.uDay = dayLight; sh.uniforms.uXgSun = uXgSun; sh.uniforms.tPit = tPit
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vXP; varying vec3 vXN;')
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = normal * vec3(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz), length(modelMatrix[2].xyz)); vXN = normal;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvXP = (modelMatrix * vec4(position, 1.0)).xyz;')
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vXP; varying vec3 vXN; uniform float uDay;\n#define SAT(x) clamp(x, 0.0, 1.0)
       float zh(vec2 p) { p = fract(p * 0.1031); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x * 7.13); }
-      float zn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(zh(i), zh(i + vec2(1, 0)), f.x), mix(zh(i + vec2(0, 1)), zh(i + vec2(1, 1)), f.x), f.y); }\n${pars}`)
+      float zn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(zh(i), zh(i + vec2(1, 0)), f.x), mix(zh(i + vec2(0, 1)), zh(i + vec2(1, 1)), f.x), f.y); }\n${XGPIT}\n${pars}`)
       .replace('#include <map_fragment>', `{ vec3 pw = vXP, nw = normalize(vXN); vec3 q = pw.xzy; float dist = length(pw - cameraPosition);\n${frag}\n}`)
     // 溶洞裡照不到天光：補一點洞口反射進來的光（UE 是 Lumen 算的，網頁的陰影裡幾乎全黑）
-    if (cave) sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `{ float cvD = smoothstep(17.5, 14.0, abs(vXP.x - 202.0)) * smoothstep(90.0, 96.0, vXP.z) * smoothstep(147.0, 139.0, vXP.z) * smoothstep(48.0, 45.0, vXP.y) * step(24.0, vXP.y); outgoingLight += diffuseColor.rgb * vec3(.4, .38, .34) * cvD * mix(0.12, 1.0, uDay) + diffuseColor.rgb * vec3(.36, .34, .30) * uDay; }\n${after}\n#include <opaque_fragment>`)
+    if (cave) sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `{ float cvD = smoothstep(17.5, 14.0, abs(vXP.x - 202.0)) * smoothstep(90.0, 96.0, vXP.z) * smoothstep(147.0, 139.0, vXP.z) * smoothstep(48.0, 45.0, vXP.y) * step(24.0, vXP.y); outgoingLight += diffuseColor.rgb * vec3(.4, .38, .34) * cvD * mix(0.12, 1.0, uDay) + diffuseColor.rgb * vec3(.36, .34, .30) * uDay; }\n{ float pin = xgPitIn(vXP) * smoothstep(0.15, 0.6, uDay); if (pin > 0.001) { float lit = xgPitLit(vXP) * mix(.3, 1.0, xgStreak(vXP)), dp = smoothstep(78.0, 38.0, vXP.y); vec3 og = mix(outgoingLight, dot(outgoingLight, vec3(.3, .55, .15)) * vec3(.74, .92, .64), .55) * .9; outgoingLight = mix(outgoingLight, mix(og * mix(vec3(.56, .66, .68), vec3(.27, .36, .38), dp), og * vec3(1.16, 1.03, .8), lit), pin); } }   /* 天坑：陰影往下越暗越偏青、照到太陽的地方暖而亮 */\n${after}\n#include <opaque_fragment>`)
     else if (after) sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', after + '\n#include <opaque_fragment>')
   }
   m.customProgramCacheKey = () => 'xg_' + key
@@ -81,11 +93,11 @@ const FN = `float h2(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) *
   float n2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h2(i), h2(i + vec2(1, 0)), f.x), mix(h2(i + vec2(0, 1)), h2(i + vec2(1, 1)), f.x), f.y); }
   float fbmB(vec2 p) { float s = 0.0, a = 0.5; for (int k = 0; k < 4; k++) { s += a * n2(p); p *= 2.03; a *= 0.5; } return s; }`
 // 溪面 → 岩邊 → 瀑布 → 落水白沫：同一張連續的水（UE Tools/water/cascade.hlsl 轉的）。aW＝(橫向 0..1, 起沫程度, 層÷4, 落下比例)
-const fallMat = () => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, forceSinglePass: true, side: THREE.DoubleSide, fog: true, uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uT, uDay: dayLight },
-  vertexShader: `attribute vec2 aUv; attribute vec4 aW; varying vec2 vU; varying vec4 vW; varying vec3 vN;\n#include <fog_pars_vertex>
-    void main() { vU = aUv; vW = vec4(aW.xy, aW.z * 4.0, aW.w); vN = normal; vec4 mvPosition = modelViewMatrix * vec4(position, 1.0); vec4 near = mvPosition; near.xyz *= 1.0 - smoothstep(0.01, 0.12, aW.w) * smoothstep(8.0, 26.0, length(near.xyz)) * min(0.07, 2.4 / max(1.0, length(near.xyz)));   /* 2026-12-17 只拉往下掉的那一段、最多 7%：以前連溪面一起拉 2.4 m，溪裡的石頭和出水口的岩邊都被水蓋掉 */
+const fallMat = () => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, forceSinglePass: true, side: THREE.DoubleSide, fog: true, uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uT, uDay: dayLight, uXgSun, tPit },
+  vertexShader: `attribute vec2 aUv; attribute vec4 aW; varying vec2 vU; varying vec4 vW; varying vec3 vN; varying vec3 vXP;\n#include <fog_pars_vertex>
+    void main() { vU = aUv; vW = vec4(aW.xy, aW.z * 4.0, aW.w); vN = normal; vXP = (modelMatrix * vec4(position, 1.0)).xyz; vec4 mvPosition = modelViewMatrix * vec4(position, 1.0); vec4 near = mvPosition; near.xyz *= 1.0 - smoothstep(0.01, 0.12, aW.w) * smoothstep(8.0, 26.0, length(near.xyz)) * min(0.07, 2.4 / max(1.0, length(near.xyz)));   /* 2026-12-17 只拉往下掉的那一段、最多 7%：以前連溪面一起拉 2.4 m，溪裡的石頭和出水口的岩邊都被水蓋掉 */
       gl_Position = projectionMatrix * mvPosition; vec4 gn = projectionMatrix * near; gl_Position.z = gn.z / gn.w * gl_Position.w;   /* 水幕的深度往鏡頭拉 0.9 m：岩壁減過面，凸出來的地方不會把水切成鋸齒 */\n#include <fog_vertex>\n}`,
-  fragmentShader: `uniform float uT, uDay; varying vec2 vU; varying vec4 vW; varying vec3 vN;\n#include <common>\n#include <fog_pars_fragment>\n${FN}
+  fragmentShader: `uniform float uT, uDay; varying vec2 vU; varying vec4 vW; varying vec3 vN; varying vec3 vXP;\n#include <common>\n#include <fog_pars_fragment>\n${FN}\n${XGPIT}
     void main() { float x = vU.x, tau = vU.y, u = vW.x, k = vW.y, ly = floor(vW.z + 0.5), q = vW.w, T = uT; vec3 c; float a;
       if (ly > 3.5) { float r = length(vec2(u * 2.0 - 1.0, tau / 2.3)), p1 = fract(T * 0.6), p2 = fract(T * 0.6 + 0.5), wb = abs(p1 * 2.0 - 1.0); vec2 dr = normalize(vec2(x, tau) + 1e-4), b0 = vec2(x, tau);   /* 兩段交替往外推：一直累加的話，玩幾分鐘水花就被拉成放射線 */
         float n = mix(fbmB(b0 * 2.2 + 3.0 - dr * p1), fbmB(b0 * 2.2 + 9.0 - dr * p2), wb), m = mix(n2(b0 * 7.0 - dr * p1 * 2.6), n2(b0 * 7.0 + 5.0 - dr * p2 * 2.6), wb);
@@ -98,11 +110,13 @@ const fallMat = () => new THREE.ShaderMaterial({ transparent: true, depthWrite: 
         vec3 body = mix(teal, pale, clamp(thin * 0.85 + 0.25 * k * k * mid, 0.0, 1.0)) * (0.86 + 0.28 * fine), white = mix(vec3(0.66, 0.76, 0.79), vec3(0.95, 0.97, 0.98), clamp(0.15 + fine * 0.6 + hair * 0.45, 0.0, 1.0));
         if (ly < 0.5) { float ab = smoothstep(0.05, 0.75, k) * mix(0.96, 0.62, smoothstep(0.04, 0.5, q)); a = max(ab, foam * 0.95); c = mix(body, white, foam); } else { a = foam * foam * smoothstep(0.55, 1.0, k) * 0.42; c = white; }
         a *= edge * foot; }
+      { float pin = xgPitIn(vXP) * smoothstep(0.15, 0.6, uDay); c *= mix(vec3(1.0), mix(vec3(.52, .64, .70), vec3(1.08, 1.05, .98), xgPitLit(vXP)), pin); }   /* 天坑裡：陰影裡的水偏藍灰、照到太陽的那段亮白 */
       gl_FragColor = vec4(c * mix(0.04, 1.0, uDay), clamp(a, 0.0, 1.0)); if (gl_FragColor.a < 0.004) discard;\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n#include <fog_fragment>\n}` })
 const waterMat = (g) => {
   const flow = g === 'flow', m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.1, transparent: true, depthWrite: flow, polygonOffset: flow, polygonOffsetFactor: 2, polygonOffsetUnits: 8,   /* 溪面要寫深度：不然站在出水口上，會從水面底下透出後面往下掉的瀑布 */
     envMapIntensity: 0.7, forceSinglePass: true, side: THREE.DoubleSide })
-  common(m, 'w_' + g, `float nA = n2(pw.xz * .35 + uT * .05), nB = n2(pw.xz * 1.3 - uT * .12); diffuseColor = vec4(mix(${g === 'pool' ? 'vec3(.006, .085, .085), vec3(.015, .135, .125)' : 'vec3(.008, .075, .066), vec3(.02, .125, .1)'}, nA * .6 + nB * .4), ${flow ? '.82' : '.86'});`, { pars: `uniform float uT;\n${FN}`, cave: false })
+  common(m, 'w_' + g, `float nA = n2(pw.xz * .35 + uT * .05), nB = n2(pw.xz * 1.3 - uT * .12); diffuseColor = vec4(mix(${g === 'pool' ? 'vec3(.006, .085, .085), vec3(.015, .135, .125)' : 'vec3(.008, .075, .066), vec3(.02, .125, .1)'}, nA * .6 + nB * .4), ${flow ? '.82' : g === 'pool' ? 'mix(.93, .5, smoothstep(.12, .75, abs(normalize(cameraPosition - pw).y)))' : '.86'});`, { pars: `uniform float uT;\n${FN}`, cave: false,
+    after: g === 'pool' ? '{ float pin = xgPitIn(vXP + vec3(0, 2, 0)) * smoothstep(0.15, 0.6, uDay), lit = xgPitLit(vXP); lit *= mix(.3, 1.0, xgStreak(vXP)); float sp = n2(vXP.xz * 13.0 + vec2(uT * .9, uT * .4)) * n2(vXP.xz * 21.0 - vec2(uT * .6, uT * 1.0)); outgoingLight = mix(outgoingLight, outgoingLight * mix(vec3(.62, .78, .80), vec3(1.3, 1.26, 1.08), lit) + vec3(1.0, .95, .8) * lit * smoothstep(.36, .6, sp) * .3 * smoothstep(60.0, 12.0, length(vViewPosition)), pin); }   /* 潭面：太陽照到的那塊亮、有碎光；低頭看比較透 */' : '' })
   const ob = m.onBeforeCompile; m.onBeforeCompile = (sh) => { ob(sh); sh.uniforms.uT = uT
     sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', `{ vec2 q = vXP.xz; float t = uT; vec2 g = vec2(0.0); float fd = 1.0 / (1.0 + 0.02 * length(vViewPosition));
       vec2 a = q * 1.4 + vec2(t * .5, t * .23), b = q * 3.3 - vec2(t * .4, t * .7); g += vec2(n2(a + vec2(.15, 0)) - n2(a - vec2(.15, 0)), n2(a + vec2(0, .15)) - n2(a - vec2(0, .15))) * .22; g += vec2(n2(b + vec2(.2, 0)) - n2(b - vec2(.2, 0)), n2(b + vec2(0, .2)) - n2(b - vec2(0, .2))) * .13;
@@ -155,22 +169,33 @@ function build(scene, { bin, idx, place }, { lib, kit }) {
   for (const [n, l] of Object.entries(gl)) { const im = new THREE.InstancedMesh(kit.geo[n], kit.grassM, l.length); l.forEach((mm, i) => im.setMatrixAt(i, mm)); im.receiveShadow = true; im.computeBoundingSphere(); im.name = 'xgGrass'; g.add(im) }
   for (const [x, y, z] of place.lamps) EXTRA_LAMPS.push([x, y, z, 0, 0, 1])
   const halo = lampHalo(place.lamps); g.add(halo)   // 2026-12-18 燈籠光暈
-  // 2026-12-18 使用者：「加入光源照進峽谷瀑布」→ 天坑（瀑布潭，中心約 204, 165、水面高 35、崖頂 75）上方斜斜射下來的幾道光束。
-  // 不是真的光源：每道兩片交叉的半透明片（加色混合、不寫深度），邊緣柔、有細條紋、慢慢晃；白天才有，晚上淡掉。平板一樣只多 1 次繪製
-  { const L = V(0.2, -1, -0.14).normalize(), s1 = V().crossVectors(L, V(1, 0, 0)).normalize(), s2 = V().crossVectors(L, s1).normalize(), pos = [], uv = [], sd = [], idx = []
-    const SH = [[199.5, 159.5, 7.5, 47, 0.1], [207.5, 168, 6, 45, 0.37], [195.5, 170, 5, 44, 0.62], [211, 160.5, 4.5, 46, 0.85], [203, 175.5, 6.5, 43, 0.5]]   // 落在水面的點 x, z、寬、長、亂數
-    for (const [hx, hz, w, len, seed] of SH) for (const sv of [s1, s2]) { const B = V(hx, 34.6, hz), A = B.clone().addScaledVector(L, -len), k = pos.length / 3
-      for (const [P, v] of [[A, 0], [B, 1]]) for (const u of [0, 1]) { const q = P.clone().addScaledVector(sv, (u - 0.5) * w * (0.75 + 0.25 * v)); pos.push(q.x, q.y, q.z); uv.push(u, v); sd.push(seed) }
-      idx.push(k, k + 2, k + 1, k + 1, k + 2, k + 3) }
-    const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); sg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); sg.setAttribute('aSeed', new THREE.Float32BufferAttribute(sd, 1)); sg.setIndex(idx); sg.computeBoundingSphere()
-    const sm = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false, uniforms: { uT, uDay: dayLight },
-      vertexShader: 'attribute float aSeed; varying vec2 vU; varying float vS; void main() { vU = uv; vS = aSeed; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: `uniform float uT, uDay; varying vec2 vU; varying float vS;
-        void main() { float e = sin(vU.x * 3.14159); e *= e;
-          float st = 0.62 + 0.2 * sin(vU.x * 23.0 + vS * 40.0 + 1.3 * sin(uT * 0.11 + vS * 9.0)) + 0.18 * sin(vU.x * 61.0 - vS * 17.0 + uT * 0.07);
-          float al = smoothstep(0.0, 0.2, vU.y) * (1.0 - smoothstep(0.82, 1.0, vU.y)) * (0.75 + 0.25 * sin(uT * 0.23 + vS * 12.0));
-          float a = e * st * al * 0.27 * smoothstep(0.25, 0.9, uDay);
-          gl_FragColor = vec4(vec3(1.0, 0.93, 0.74), a); if (a < 0.003) discard;\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}` })
-    const shafts = new THREE.Mesh(sg, sm); shafts.name = 'xgShafts'; shafts.renderOrder = 7; shafts.userData.noMerge = true; g.add(shafts) }
-  return { group: g, tick(t, camera) { uT.value = t % 3600; halo.userData.night(dayLight.value); const p = camera.position; for (const o of parts) if (o.far) o.m.visible = p.distanceTo(o.c) - o.r < o.far } }
+  // 2026-12-20 天坑體積光：以前是 5 道交叉半透明片（像窗簾）。現在在一個橢圓柱殼裡沿視線走 N 步，每步用 xgPitLit 問「這裡照不照得到太陽」，
+  // 所以光束一定平行太陽、會跟岩壁上的光斑接起來；井口邊緣的雜訊把整束光切成一道一道。落水點另外加一團白色水霧。只多 1 次繪製
+  { const N = LOWMEM ? 8 : 14, vg = new THREE.CylinderGeometry(1, 1, 1, 32, 1, false)
+    const vm = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, depthTest: false, side: THREE.BackSide, blending: THREE.AdditiveBlending, fog: false, uniforms: { uT, uDay: dayLight, uXgSun, tPit },
+      vertexShader: 'void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: `uniform float uT, uDay; uniform mat4 projectionMatrixInverse;\n${FN}\n${XGPIT}
+        uniform vec2 uRes;
+        const vec2 C = vec2(204.0, 165.0); const float RO = 26.0;
+        void main() { vec3 o = cameraPosition; vec4 nd = projectionMatrixInverse * vec4(gl_FragCoord.xy / uRes * 2.0 - 1.0, 1.0, 1.0); vec3 d = normalize((inverse(viewMatrix) * vec4(normalize(nd.xyz / nd.w), 0.0)).xyz);
+          vec2 oo = o.xz - C; float qa = max(dot(d.xz, d.xz), 1e-6), qb = dot(oo, d.xz), qc = dot(oo, oo) - RO * RO, h = qb * qb - qa * qc; if (h < 0.0) discard;
+          float tN = max(0.0, (-qb - sqrt(h)) / qa), tF = (-qb + sqrt(h)) / qa;
+          if (d.y > 1e-4) { tF = min(tF, (79.0 - o.y) / d.y); tN = max(tN, (35.0 - o.y) / d.y); } else if (d.y < -1e-4) { tF = min(tF, (35.0 - o.y) / d.y); tN = max(tN, (79.0 - o.y) / d.y); }
+          float len = tF - tN; if (len <= 0.0) discard; float dt = len / ${N}.0, j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+          float beam = 0.0, mist = 0.0;
+          for (int i = 0; i < ${N}; i++) { vec3 p = o + d * (tN + (float(i) + j) * dt); float air = smoothstep(0.0, 1.5, xgPitR(p) - length(p.xz - C)); if (air <= 0.0) { if (i > 0 && tN + float(i) * dt > 3.0) break; continue; }
+            float t = max(77.0 - p.y, 0.0) / uXgSun.y; vec2 top = p.xz + uXgSun.xz * t;
+            float L = xgPitLit(p) * xgStreak(p) * (0.75 + 0.5 * n2(top * 1.1 - vec2(0.0, uT * 0.02)));
+            vec2 f1 = p.xz - vec2(217.2, 149.1), f2 = p.xz - vec2(209.9, 183.7), f3 = p.xz - vec2(181.4, 168.0);
+            float foot = (exp(-dot(f1, f1) / 34.0) + exp(-dot(f2, f2) / 26.0) + exp(-dot(f3, f3) / 26.0)) * smoothstep(47.0, 35.5, p.y) * (0.5 + 0.9 * n2(p.xz * 0.35 + vec2(uT * 0.05, p.y * 0.3 - uT * 0.11)));
+            float dens = 0.010 + 0.014 * smoothstep(52.0, 36.0, p.y) + foot * 0.05;
+            beam += L * dens * dt * air; mist += foot * dt * air * mix(0.4, 1.0, xgPitLit(p)); }
+          float mu = dot(d, uXgSun), ph = 0.6 + 0.7 * pow(max(mu, 0.0), 3.0), day = smoothstep(0.2, 0.85, uDay);
+          float cam = smoothstep(44.0, 34.0, length(oo)) * smoothstep(100.0, 88.0, o.y) * smoothstep(24.0, 30.0, o.y);   /* 鏡頭離開天坑就淡掉：不寫深度測試，站在山外面不能隔著岩壁看到光 */
+          vec3 c = (vec3(1.0, 0.9, 0.66) * (1.0 - exp(-beam * 1.1)) * ph * 0.5 + vec3(0.74, 0.84, 0.88) * (1.0 - exp(-mist * 0.02)) * 0.3) * day * cam;
+          gl_FragColor = vec4(c, 1.0); if (max(c.r, c.g) < 0.002) discard;\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}` })
+    vm.uniforms.uRes = { value: new THREE.Vector2(1, 1) }; vm.uniforms.projectionMatrixInverse = { value: new THREE.Matrix4() }
+    const vol = new THREE.Mesh(vg, vm); vol.name = 'xgShafts'; vol.position.set(204, 57, 165); vol.scale.set(26, 44, 26); vol.renderOrder = 7; vol.userData.noMerge = true; vol.updateMatrix(); vol.matrixAutoUpdate = false; g.add(vol)
+    vol.onBeforeRender = (r, sc, cam) => { r.getDrawingBufferSize(vm.uniforms.uRes.value); const rt = r.getRenderTarget(); if (rt) vm.uniforms.uRes.value.set(rt.width, rt.height); vm.uniforms.projectionMatrixInverse.value.copy(cam.projectionMatrixInverse) } }
+  return { group: g, tick(t, camera) { uT.value = t % 3600; { const u = uXgSun.value.copy(sunDirU.value); u.y = Math.max(u.y, 0.62); u.normalize() }   /* 太陽太低時光照不進井裡：仰角至少 38 度，早晚也有一道斜光 */ halo.userData.night(dayLight.value); const p = camera.position; for (const o of parts) if (o.far) o.m.visible = p.distanceTo(o.c) - o.r < o.far } }
 }
