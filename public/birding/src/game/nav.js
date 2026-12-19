@@ -6,7 +6,7 @@
 // A*：g＝走過的步道長度、h＝到終點的直線距離。起點／終點取最近的節點；直線不到 30 m、或繞去步道反而更遠就直接連直線。
 // 畫面（phone.js 的 .ph-nav）：上面綠色橫幅＝轉彎提示＋目的地・剩餘公尺；下面地圖「前方朝上」，跟著玩家轉。
 // 注意：M 地圖是 x 朝右、z 朝上，但實際面向 +x 時右手邊是 +z（左右鏡像）——轉向一律用玩家的右手向量 (-fz, fx) 算，不用地圖角度相減。
-const GRAPH_URL = 'models/nav/navgraph.json?v=6'   // v2（12-18）：睡蓮園改走橋和島上石板路，舊步道穿過湖面的點拿掉（使用者：「他卡在橋下」）
+const GRAPH_URL = 'models/nav/navgraph.json?v=7'   // v2（12-18）：睡蓮園改走橋和島上石板路，舊步道穿過湖面的點拿掉（使用者：「他卡在橋下」）
 let G = null, loading = null
 function loadGraph() {
   return loading ??= fetch(GRAPH_URL).then((r) => r.json()).then((d) => {
@@ -60,7 +60,22 @@ export function planRoute(x, z, tx, tz, feet = null, oneEnd = false) {
   const pts = [[x, z], ...r.nodes.map((i) => G.n[i]), [tx, tz]]
   // 開頭別往回走：玩家已經在路線中段旁邊的話，從最近的那一點接上去
   let bi = 1, bd = 1e9; for (let i = 1; i < Math.min(pts.length - 1, 14); i++) { const d = Math.hypot(pts[i][0] - x, pts[i][1] - z); if (d < bd - 0.5) { bd = d; bi = i } }
-  return [[x, z], ...pts.slice(bi)]
+  const out = [[x, z], ...pts.slice(bi)]
+  // 2026-12-19 使用者：「他一直說 turn left turn right turn around 很像智障導航」→ 只有岔路口才報轉彎；路口＝路網上接 3 條以上的點（同一條步道自己彎來彎去不算）
+  //   路網有很多並排、交叉的小段（523 個點接 3 條以上），所以「真的岔路」還要：有一條不在路線上的岔出去 12 m 以上、離路線 6 m 以上；
+  //   轉彎角度看路口前後各 4～14 m 的走向（超過 50 度才算）；20 m 內的轉彎併成一個
+  out.turns = []
+  { const onR = new Set(r.nodes), cum = [0]; for (let i = 1; i < out.length; i++) cum.push(cum[i - 1] + Math.hypot(out[i][0] - out[i - 1][0], out[i][1] - out[i - 1][1]))
+    const far = (q) => { for (const p of out) if (Math.hypot(p[0] - q[0], p[1] - q[1]) < 6) return false; return true }
+    const branch = (i) => { const g = new Map([[i, 0]]), st = [i]; while (st.length) { const u = st.pop(), gu = g.get(u); for (const [v, w] of G.adj[u]) { if (onR.has(v) || gu + w > 30 || (g.get(v) ?? 1e9) <= gu + w) continue; g.set(v, gu + w); if (gu + w >= 12 && far(G.n[v])) return true; st.push(v) } } return false }
+    for (let k = 1; k < out.length - 1; k++) { const ni = r.nodes.find((i) => G.n[i] === out[k]); if (ni == null || G.adj[ni].length < 3) continue
+      const sK = cum[k]; if (sK < 6 || cum[cum.length - 1] - sK < 6) continue
+      const a = along(out, Math.max(0, sK - 14)), b = along(out, Math.max(0, sK - 4)), c = along(out, sK + 4), e = along(out, sK + 14), ux = b[0] - a[0], uz = b[1] - a[1], wx = e[0] - c[0], wz = e[1] - c[1], lu = Math.hypot(ux, uz), lw = Math.hypot(wx, wz)
+      if (lu < 1 || lw < 1) continue
+      const cos = (ux * wx + uz * wz) / lu / lw; if (cos > Math.cos(50 * Math.PI / 180) || !branch(ni)) continue
+      const last = out.turns[out.turns.length - 1]; if (last && sK - last.s < 20) { if (cos < last.cos) Object.assign(last, { x: out[k][0], z: out[k][1], s: sK, cos, right: wx * -uz + wz * ux > 0 }); continue }
+      out.turns.push({ x: out[k][0], z: out[k][1], s: sK, cos, right: wx * -uz + wz * ux > 0 }) } }
+  return out
 }
 const lenOf = (p) => { let L = 0; for (let i = 1; i < p.length; i++) L += Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]); return L }
 // 沿折線往前 d 公尺的點
@@ -88,10 +103,11 @@ export function createNav({ camera, tr, toast, onChange, lang = 'zh', busy }) {
     playing = true; au.src = `audio/irene/nav/${VL}_${id}.mp3?v=1`; au.play().catch(() => { playing = false })
   }
   let vs = null   // 這一趟念過什麼：{ ahead: 轉角 key、now: 轉角 key、near、back: 背對路線累計秒、backCd、px、pz }
-  const turnKey = (t) => { const q = along(route, t.d); return `${Math.round(q[0] / 8)},${Math.round(q[1] / 8)},${t.right ? 'r' : 'l'}` }
+  let turns = []   // 這條路線上要報的轉彎（planRoute 算的）：{ x, z, right, ahead: 念過「前方…」, now: 念過「…轉」 }
   const me = () => { const p = camera.position, d = camera.getWorldDirection(p.clone()); const L = Math.hypot(d.x, d.z) || 1; return { x: p.x, z: p.z, fx: d.x / L, fz: d.z / L } }
   const target = () => { const q = dest?.pos?.(); return q ? { x: q.x, z: q.z } : { x: dest.x, z: dest.z } }
-  function plan() { const m = me(), t = target(); route = planRoute(m.x, m.z, t.x, t.z, camera.position.y - 1.6, dest.kind !== 'bird'); lastPlan = { x: t.x, z: t.z }; replanT = 0 }
+  function plan() { const m = me(), t = target(); route = planRoute(m.x, m.z, t.x, t.z, camera.position.y - 1.6, dest.kind !== 'bird'); { const old = turns; turns = (route.turns ?? []).map((t) => { const o = old.find((q) => q.right === t.right && Math.hypot(q.x - t.x, q.z - t.z) < 12); return { ...t, ahead: !!o?.ahead, now: !!o?.now } }) }   // 重算路線：念過的路口不重念
+    lastPlan = { x: t.x, z: t.z }; replanT = 0 }
   // dest＝{ name, x, z, r, kind: 'zone' | 'shop' | 'bird', pos?: () => {x, z}（會動的目的地：Irene 圈的鳥）, alive?: () => 還要不要導航 }
   async function start(d) {
     dest = d; route = null; arrived = 0
@@ -121,15 +137,18 @@ export function createNav({ camera, tr, toast, onChange, lang = 'zh', busy }) {
     if (bi > 0) { const [ax, az] = route[bi - 1], [bx, bz] = route[bi]; route = [[m.x, m.z], ...(bt >= 0.999 ? [] : [[ax + (bx - ax) * bt, az + (bz - az) * bt]]), ...route.slice(bi)]; if (route.length < 2) route.push([t.x, t.z]) }
     replanT += dt
     if (replanT > 1 && (bd > 20 || Math.hypot(t.x - lastPlan.x, t.z - lastPlan.z) > 12)) { if (bd > 20) say('reroute'); plan() }   // 偏離路線、或目的地（鳥）移動了：重算
-    // 語音：同一個轉彎剩 35 m 內念一次「前方右轉」、到轉角 9 m 內再念一次「右轉」；剩 35 m 念「快到了」；背對路線還在走超過 3 秒念「請迴轉」（之後 15 秒不再念）
+    // 語音：岔路口要轉彎才念——剩 35 m 內念一次「前方右轉」、到路口 9 m 內再念一次「右轉」；剩 35 m 念「快到了」；
+    // 「請迴轉」看的是走的方向（不是鏡頭：賞鳥本來就會回頭看）：背著路線連續走 5 秒才念、之後 60 秒不再念
     if (vs && dt > 0) {
-      const i = info(), sp = Math.hypot(m.x - vs.px, m.z - vs.pz) / dt; vs.px = m.x; vs.pz = m.z
-      if (i?.turn && i.turn.d < 35) { const k = turnKey(i.turn)
-        if (i.turn.d < 9) { if (vs.now !== k) { vs.now = vs.ahead = k; say(i.turn.right ? 'right' : 'left') } }
-        else if (vs.ahead !== k) { vs.ahead = k; say(i.turn.right ? 'ahead_r' : 'ahead_l') } }
+      const i = info(), opx = vs.px, opz = vs.pz, sp = Math.hypot(m.x - opx, m.z - opz) / dt; vs.px = m.x; vs.pz = m.z
+      if (i?.turn && i.turn.d < 35) { const T = i.turn.t
+        if (i.turn.d < 10) { if (!T.now) { T.now = T.ahead = true; say(T.right ? 'right' : 'left') } }
+        else if (!T.ahead && i.turn.d > 16) { T.ahead = true; say(T.right ? 'ahead_r' : 'ahead_l') } }
       if (i && !vs.near && i.rest < 35) { vs.near = true; say('near') }
       vs.backCd -= dt
-      if (i && Math.abs(i.ang) > 2.2 && sp > 0.5 && sp < 30) { if ((vs.back += dt) > 3 && vs.backCd <= 0) { vs.back = 0; vs.backCd = 15; say('uturn') } } else vs.back = 0
+      { const mx = m.x - opx, mz = m.z - opz, a12 = along(route, 12), vx = a12[0] - m.x, vz = a12[1] - m.z, lm = Math.hypot(mx, mz), lv = Math.hypot(vx, vz)
+        const away = i && sp > 1 && sp < 30 && lv > 6 && (mx * vx + mz * vz) / (lm * lv || 1) < -0.75
+        if (away) { if ((vs.back += dt) > 5 && vs.backCd <= 0) { vs.back = 0; vs.backCd = 60; say('uturn') } } else vs.back = Math.max(0, vs.back - dt * 2) }
     }
     else if (!dest.pos) route[route.length - 1] = [t.x, t.z]
   }
@@ -139,15 +158,13 @@ export function createNav({ camera, tr, toast, onChange, lang = 'zh', busy }) {
     const m = me(), rest = Math.max(0, lenOf(route))
     const a12 = along(route, 12), vx = a12[0] - m.x, vz = a12[1] - m.z
     const ang = Math.atan2(vx * -m.fz + vz * m.fx, vx * m.fx + vz * m.fz)   // 正＝在右手邊
-    // 沿路線找第一個方向變化超過 50 度的地方（比較前後各 5 m 的方向）
+    // 下一個要轉彎的岔路口（planRoute 算好的清單）：量它沿目前路線還有幾公尺；走過了、或已經不在路線上的拿掉
     let turn = null
-    { const total = Math.min(rest, 400)
-      for (let d = 4; d < total - 8; d += 2) {
-        const a = along(route, d - 8), b = along(route, d - 2), b2 = along(route, d + 2), c = along(route, d + 8), ux = b[0] - a[0], uz = b[1] - a[1], wx = c[0] - b2[0], wz = c[1] - b2[1]   // 轉角前後各取 6 m 的走向（跳過轉角本身，結果才不會隨取樣位置跳來跳去）
-        const lu = Math.hypot(ux, uz), lw = Math.hypot(wx, wz); if (lu < 1 || lw < 1) continue
-        const cos = (ux * wx + uz * wz) / lu / lw
-        if (cos < Math.cos(48 * Math.PI / 180)) { turn = { d, right: wx * -uz + wz * ux > 0 }; break }
-      } }
+    while (turns.length && !turn) { const T = turns[0]; let acc = 0, best = 1e9, bs = 0
+      for (let k = 1; k < route.length && acc < 420; k++) { const [ax, az] = route[k - 1], [bx, bz] = route[k], dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz, L = Math.sqrt(L2)
+        const tt = L2 > 1e-9 ? Math.max(0, Math.min(1, ((T.x - ax) * dx + (T.z - az) * dz) / L2)) : 0, dd = Math.hypot(T.x - ax - dx * tt, T.z - az - dz * tt)
+        if (dd < best) { best = dd; bs = acc + L * tt } acc += L }
+      if (best > 5 || bs < 1.5) turns.shift(); else turn = { d: bs, right: T.right, t: T } }
     const r5 = (v) => Math.max(5, Math.round(v / 5) * 5)
     let line1
     if (Math.abs(ang) > 2.2) line1 = tr('請迴轉')
