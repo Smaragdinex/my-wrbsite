@@ -1,7 +1,7 @@
 // 2026-12-18 睡蓮園（莫內花園）＋中間小山，跟 UE 版同一份模型：tools/garden8-web/pack.py 把 UE 的岩石小山、螺旋木道、綠橋、紫藤棚、瀑布
 // 減面量化成 models/g8/g8.bin.gz；地形和湖在 layout.js（h.bin.gz）；走路 walk.bin.gz／nav.bin.gz／nav.json（nav.py）。?g8=0 看舊的植物園
 import * as THREE from 'three'
-import { G8, setG8Walk, setG8Solid, setG8Cover, addRailSeg } from './layout.js'
+import { G8, XG_ON, setG8Walk, setG8Solid, setG8Cover, addRailSeg } from './layout.js'
 import { zionTex } from './yosemite.js'
 import { TW_ROCK, TW_WALL } from './xiangu-rock.js'
 import { xgKit } from './xiangu.js'
@@ -27,7 +27,7 @@ export const loadGarden8 = () => _load ??= !G8.on ? Promise.resolve(null) : Prom
   for (const [x0, z0, x1, z1, y] of navj.rails) addRailSeg(x0, z0, x1, z1, y)
   for (const q of navj.lamps) EXTRA_LAMPS.push([q[0], q[1], q[2], 0, 0]); for (const q of navj.lantern) EXTRA_LAMPS.push([q[0], q[1], q[2], 0, 0, 1])   // 欄杆小燈、紫藤棚燈籠：晚上照亮旁邊的木板和欄杆
   // 植物（6 MB）不擋進場：跟著一起開始下載，載好才種上去
-  return { bin, idx, lanterns: navj.lantern, floraP: Promise.all([gz('flora.bin.gz'), js('flora.json')]).catch((e) => { console.warn('garden8 flora', e); return null }) }
+  return { bin, idx, lanterns: navj.lantern, floraP: Promise.all([gz('flora.bin.gz'), js('flora.json'), Promise.all([gz('../xiangu/deco.bin.gz'), js('../xiangu/deco.json')]).catch(() => null)]).catch((e) => { console.warn('garden8 flora', e); return null }) }
 }).catch((e) => { console.warn('garden8', e); return null })
 
 const { common, withUV, T3, UVP } = xgKit
@@ -85,7 +85,11 @@ export function buildGarden8(scene, data) {
     if (water) m.renderOrder = 5
     m.updateMatrix(); m.matrixAutoUpdate = false; g.add(m); parts.push({ m, far: FAR[c.g] ?? 0, c: V(c.lo[0] + c.sz[0] / 2, c.lo[1] + c.sz[1] / 2, c.lo[2] + c.sz[2] / 2), r: Math.hypot(...c.sz) / 2 })
   }
-  let flora = null; data.floraP.then((r) => { if (r) flora = buildFlora(g, { fbin: r[0], fl: r[1] }); data.floraP = null })
+  let flora = null; data.floraP.then((r) => { if (!r) return; const xd = XG_ON ? r[2] : null, fl = r[1]
+    // 2026-12-21 仙谷山頂的花、石頭、睡蓮（tools/xiangu-web/summit_deco.py）：鳶尾／睡蓮／雛菊／蕨用這裡的模型，只多加位置；石頭和波斯菊是另一小包
+    if (xd) for (const [k, l] of Object.entries(xd[1].inst)) if (fl.models[k]) fl.inst[k] = (fl.inst[k] ?? []).concat(l)
+    const a = buildFlora(g, { fbin: r[0], fl }), b = xd ? buildFlora(g, { fbin: xd[0], fl: xd[1] }) : null
+    flora = b ? { cells: a.cells.concat(b.cells), tick(p, air) { a.tick(p, air); b.tick(p, air) } } : a; data.floraP = null })
   return { group: g, get flora() { return flora }, tick(t, camera) { xgKit.uT.value = t % 3600; halo?.userData.night(dayLight.value); const p = camera.position; const air = p.y > 150; for (const o of parts) if (o.far) o.m.visible = air || p.distanceTo(o.c) - o.r < o.far; flora?.tick(p, air) } }
 }
 
@@ -94,7 +98,7 @@ export function buildGarden8(scene, data) {
 const KIND = (k) => k.startsWith('willow') ? 'willow' : k.startsWith('wistL') || k.startsWith('wistM') ? 'wistl' : k.startsWith('wist') ? 'wist' : k.startsWith('lily') ? 'lily' : k === 'top_l' || k === 'maple_l' ? 'leaf' : k.endsWith('_l') ? 'tree' : 'flower'
 //            風(cm) 亮度  背面    近    遠（公尺）  投影
 const FK = { flower: [2.2, 1.25, 0, 12, 90, 0], willow: [11, 1.9, 0.45, 34, 420, 1], tree: [3, 1.3, 0, 50, 420, 1], leaf: [3, 0.85, 0, 50, 420, 1], wist: [5, 1.35, 0, 13, 150, 0], wistl: [2.5, 1.1, 0, 13, 120, 0], lily: [0, 1, 0, 24, 170, 0], wood: [0, 1, 0, 50, 420, 1] }
-const FAR_OF = { daisy: 55, fernA: 60, fernB: 60, azM: 150, azP: 150, azW: 150, hyd: 150 }, NEAR_OF = { azM: 20, azP: 20, azW: 20, hyd: 20, daisy: 8, fernA: 9, fernB: 9 }
+const FAR_OF = { rockA: 160, rockB: 160, rockC: 160, cosmos: 55, daisy: 55, fernA: 60, fernB: 60, azM: 150, azP: 150, azW: 150, hyd: 150 }, NEAR_OF = { rockA: 16, rockB: 16, rockC: 16, cosmos: 8, azM: 20, azP: 20, azW: 20, hyd: 20, daisy: 8, fernA: 9, fernB: 9 }
 const floraMat = (kind) => {
   const [W, B, BK] = FK[kind], wood = kind === 'wood', m = new THREE.MeshStandardMaterial({ roughness: wood ? 0.9 : 0.62, side: wood ? THREE.FrontSide : THREE.DoubleSide })
   m.onBeforeCompile = (sh) => {
