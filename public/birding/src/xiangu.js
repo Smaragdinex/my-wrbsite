@@ -97,8 +97,8 @@ const mats = () => {
   M.lantern = withUV(common(S({ roughness: 0.7 }), 'lantern', 'diffuseColor.rgb = vec3(.52, .045, .025);', { pars: UVP, cave: false,
     after: '{ float y = vUvX.x, e1 = (y - .24) / .17, g = exp(-e1 * e1), fb = zn(vUvX * vec2(90, 40)) * .25 + zn(vUvX * vec2(14, 160)) * .15, fold = .5 + .5 * sin(y * 6.2832 / .036); float fr = clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0); outgoingLight += mix(vec3(1.0, .05, .015), vec3(1.0, .32, .08), g * fr * fr) * (.45 + .75 * g) * (.78 + fb) * mix(.72, 1.0, fold) * mix(.5, 1.35, fr * fr) * mix(3.4, .3, uDay); }   /* 2026-12-18 九份紅燈籠：紙是正紅、只有正中間透出暖橘 */   /* 2026-12-18 正對鏡頭的中間最亮（看得到裡面的火）、輪廓暗一點偏紅：有立體感，不是一片平的橘色 */' }))
   // 2026-12-20 山頂步道：踏石換成一條連續的平整鋪面（tools/xiangu-web/pave_summit.py）。uv.x＝離路邊幾公尺：小於 0 的切掉（路邊是圓順的曲線）、
-  // 最外面 0.24 m 畫成路緣石；中間是不規則的石板拼花（只是畫出來的縫，面是平的，走起來不會一頓一頓）
-  M.pave = withUV(common(S({ map: zionTex(), roughness: 0.8 }), 'pave', `float pd = vUvX.x; if (pd < 0.0) discard;
+  // 小於 0 的是路肩（順坡接地的土和草）、最外面 0.24 m 畫成路緣石；中間是不規則的石板拼花（只是畫出來的縫，面是平的，走起來不會一頓一頓）
+  M.pave = withUV(common(S({ map: zionTex(), roughness: 0.8 }), 'pave', `float pd = vUvX.x;
     vec2 pp = pw.xz * 1.9, pi = floor(pp), pf = fract(pp); float f1 = 9.0, f2 = 9.0, id = 0.0;
     for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { vec2 o = vec2(float(i), float(j)), h = vec2(zh(pi + o), zh(pi + o + 37.7)); float dd = length(o + .15 + .7 * h - pf); if (dd < f1) { f2 = f1; f1 = dd; id = h.x; } else if (dd < f2) f2 = dd; }
     float tex = dot(texture2D(map, pw.xz * .31).rgb, vec3(.3, .5, .2)), fine = zn(pw.xz * 9.0), far = smoothstep(14.0, 40.0, dist);
@@ -106,7 +106,7 @@ const mats = () => {
     float gr = mix(smoothstep(.015, .05, f2 - f1), kseg, kerb) * smoothstep(.0, .03, abs(pd - .235) - .012); gr = mix(gr, 1.0, far * .7);
     vec3 c = mix(vec3(.235, .225, .2), vec3(.34, .325, .29), id) * (.72 + .5 * SAT(tex * 2.2)) * (.9 + .2 * fine); c = mix(c, vec3(.3, .29, .265) * (.75 + .5 * SAT(tex * 2.2)), kerb);
     c = mix(vec3(.085, .09, .06), c, gr); c = mix(c, vec3(.07, .095, .03) * (.6 + fine), smoothstep(.6, .85, zn(pw.xz * .8) * .7 + fine * .3) * (1.0 - gr * .75) * .8);   /* 縫裡和陰濕的地方長一點青苔 */
-    c *= mix(.8, 1.0, smoothstep(.0, .12, pd)); diffuseColor.rgb = c;`, { pars: UVP }))
+    c *= mix(.8, 1.0, smoothstep(.0, .12, pd)); if (pd < 0.0) { float sn = zn(pw.xz * 2.3) * .6 + fine * .4; c = mix(vec3(.2, .17, .11), vec3(.15, .19, .07), smoothstep(-.08, -.5, pd + (sn - .5) * .3)) * (.7 + .5 * sn); }   /* 路肩：路邊是土、往外長草，順坡接到地面 */ diffuseColor.rgb = c;`, { pars: UVP }))
   for (const k of ['terr', 'wall', 'stone', 'wood', 'drip', 'pave']) lampLit(M[k])
   return M
 }
