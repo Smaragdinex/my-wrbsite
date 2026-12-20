@@ -96,7 +96,18 @@ const mats = () => {
   M.tile = common(S({ roughness: 0.62 }), 'tile', 'diffuseColor.rgb = mix(mix(vec3(.035, .045, .045), vec3(.075, .09, .088), zn(q.xy * 5.0)), vec3(.05, .075, .025), smoothstep(.62, .85, zn(q.xy * 1.3 + 4.0)) * .6);')
   M.lantern = withUV(common(S({ roughness: 0.7 }), 'lantern', 'diffuseColor.rgb = vec3(.52, .045, .025);', { pars: UVP, cave: false,
     after: '{ float y = vUvX.x, e1 = (y - .24) / .17, g = exp(-e1 * e1), fb = zn(vUvX * vec2(90, 40)) * .25 + zn(vUvX * vec2(14, 160)) * .15, fold = .5 + .5 * sin(y * 6.2832 / .036); float fr = clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0); outgoingLight += mix(vec3(1.0, .05, .015), vec3(1.0, .32, .08), g * fr * fr) * (.45 + .75 * g) * (.78 + fb) * mix(.72, 1.0, fold) * mix(.5, 1.35, fr * fr) * mix(3.4, .3, uDay); }   /* 2026-12-18 九份紅燈籠：紙是正紅、只有正中間透出暖橘 */   /* 2026-12-18 正對鏡頭的中間最亮（看得到裡面的火）、輪廓暗一點偏紅：有立體感，不是一片平的橘色 */' }))
-  for (const k of ['terr', 'wall', 'stone', 'wood', 'drip']) lampLit(M[k])
+  // 2026-12-20 山頂步道：踏石換成一條連續的平整鋪面（tools/xiangu-web/pave_summit.py）。uv.x＝離路邊幾公尺：小於 0 的切掉（路邊是圓順的曲線）、
+  // 最外面 0.24 m 畫成路緣石；中間是不規則的石板拼花（只是畫出來的縫，面是平的，走起來不會一頓一頓）
+  M.pave = withUV(common(S({ map: zionTex(), roughness: 0.8 }), 'pave', `float pd = vUvX.x; if (pd < 0.0) discard;
+    vec2 pp = pw.xz * 1.9, pi = floor(pp), pf = fract(pp); float f1 = 9.0, f2 = 9.0, id = 0.0;
+    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { vec2 o = vec2(float(i), float(j)), h = vec2(zh(pi + o), zh(pi + o + 37.7)); float dd = length(o + .15 + .7 * h - pf); if (dd < f1) { f2 = f1; f1 = dd; id = h.x; } else if (dd < f2) f2 = dd; }
+    float tex = dot(texture2D(map, pw.xz * .31).rgb, vec3(.3, .5, .2)), fine = zn(pw.xz * 9.0), far = smoothstep(14.0, 40.0, dist);
+    float kerb = 1.0 - smoothstep(.22, .25, pd), kseg = smoothstep(.0, .05, abs(fract((pw.x + pw.z) * .62 + zn(pw.xz * .3) * .4) - .5) - .02);
+    float gr = mix(smoothstep(.015, .05, f2 - f1), kseg, kerb) * smoothstep(.0, .03, abs(pd - .235) - .012); gr = mix(gr, 1.0, far * .7);
+    vec3 c = mix(vec3(.235, .225, .2), vec3(.34, .325, .29), id) * (.72 + .5 * SAT(tex * 2.2)) * (.9 + .2 * fine); c = mix(c, vec3(.3, .29, .265) * (.75 + .5 * SAT(tex * 2.2)), kerb);
+    c = mix(vec3(.085, .09, .06), c, gr); c = mix(c, vec3(.07, .095, .03) * (.6 + fine), smoothstep(.6, .85, zn(pw.xz * .8) * .7 + fine * .3) * (1.0 - gr * .75) * .8);   /* 縫裡和陰濕的地方長一點青苔 */
+    c *= mix(.8, 1.0, smoothstep(.0, .12, pd)); diffuseColor.rgb = c;`, { pars: UVP }))
+  for (const k of ['terr', 'wall', 'stone', 'wood', 'drip', 'pave']) lampLit(M[k])
   return M
 }
 
@@ -128,17 +139,25 @@ const fallMat = () => new THREE.ShaderMaterial({ transparent: true, depthWrite: 
 const waterMat = (g) => {
   const flow = g === 'flow', m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.1, transparent: true, depthWrite: flow, polygonOffset: flow, polygonOffsetFactor: 2, polygonOffsetUnits: 8,   /* 溪面要寫深度：不然站在出水口上，會從水面底下透出後面往下掉的瀑布 */
     envMapIntensity: 0.7, forceSinglePass: true, side: THREE.DoubleSide })
-  common(m, 'w_' + g, `float nA = n2(pw.xz * .35 + uT * .05), nB = n2(pw.xz * 1.3 - uT * .12); diffuseColor = vec4(mix(${g === 'pool' ? 'vec3(.006, .085, .085), vec3(.015, .135, .125)' : 'vec3(.008, .075, .066), vec3(.02, .125, .1)'}, nA * .6 + nB * .4), ${flow ? '.82' : g === 'pool' ? 'mix(.93, .5, smoothstep(.12, .75, abs(normalize(cameraPosition - pw).y)))' : '.86'});`, { pars: `uniform float uT;\n${FN}`, cave: false,
+  // 2026-12-20 山頂的湖和溪（使用者：「溪流湖 都做好」）。湖：uv.x＝水深（tools/xiangu-web/summit_water.py），岸邊淺而透、看得到湖底，往湖心變深變綠；岸邊一圈會動的細浪。
+  // 溪：uv＝(橫向 0～1, 順流方向)，水紋順著流、兩岸和石頭邊起白沫。以前兩個都是整片同一個顏色、岸邊一條硬線。
+  const lake = g === 'lake', EXTRA = lake ? `{ float dp = vUvX.x, sh = smoothstep(.0, 1.1, dp), wv = n2(pw.xz * 2.2 + vec2(uT * .35, -uT * .22)), ln = .07 + .07 * sin(uT * 1.3 + wv * 6.0 + pw.x * .9);
+      float foam = smoothstep(ln + .09, ln, dp) * smoothstep(-.03, .02, dp) * (.45 + .55 * n2(pw.xz * 7.0 + uT * .5));
+      diffuseColor.rgb = mix(vec3(.07, .2, .15), diffuseColor.rgb, sh); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62, .74, .7), foam * .7);
+      diffuseColor.a = max(mix(.32, .9, smoothstep(.0, .8, dp)) * smoothstep(-.02, .1, dp), foam * .7); }` : flow ? `{ float ax = vUvX.x, al = vUvX.y, ed = min(ax, 1.0 - ax), s1 = n2(vec2(ax * 9.0, al * 1.1 - uT * .5)), s2 = n2(vec2(ax * 22.0 + 3.0, al * 2.6 - uT * .85)), s3 = n2(vec2(ax * 3.0 + 9.0, al * .7 - uT * .3));
+      float streak = smoothstep(.56, .86, s1 * .55 + s2 * .45) * (.4 + .6 * s3), bank = smoothstep(.16, .03, ed) * (.35 + .65 * n2(vec2(ax * 9.0, al * 9.0 - uT * 1.1)));
+      diffuseColor.rgb = mix(mix(vec3(.03, .15, .125), diffuseColor.rgb, .55 + .45 * s3), vec3(.6, .74, .72), SAT(streak * .34 + bank * .55)); diffuseColor.a = max(.74 * smoothstep(.0, .07, ed), bank * .7); }` : ''
+  common(m, 'w_' + g, `float nA = n2(pw.xz * .35 + uT * .05), nB = n2(pw.xz * 1.3 - uT * .12); diffuseColor = vec4(mix(${g === 'pool' ? 'vec3(.006, .085, .085), vec3(.015, .135, .125)' : 'vec3(.008, .075, .066), vec3(.02, .125, .1)'}, nA * .6 + nB * .4), ${flow ? '.82' : g === 'pool' ? 'mix(.93, .5, smoothstep(.12, .75, abs(normalize(cameraPosition - pw).y)))' : '.86'});\n${EXTRA}`, { pars: `uniform float uT;\n${FN}${lake || flow ? '\n' + UVP : ''}`, cave: false,
     after: g === 'pool' ? '{ float cvD = xgCaveIn(vXP + vec3(0, 3, 0)); if (cvD > 0.001) { outgoingLight = mix(outgoingLight, xgCave(vXP, vec3(0, 1, 0), vec3(.03, .075, .07), uDay) + outgoingLight * 0.04, cvD); diffuseColor.a = mix(diffuseColor.a, .93, cvD); } }   /* 洞裡的水跟著變暗，只映到燈籠和洞口的光 */ { float pin = xgPitIn(vXP + vec3(0, 2, 0)) * smoothstep(0.15, 0.6, uDay), lit = xgPitLit(vXP); lit *= mix(.3, 1.0, xgStreak(vXP)); float sp = n2(vXP.xz * 13.0 + vec2(uT * .9, uT * .4)) * n2(vXP.xz * 21.0 - vec2(uT * .6, uT * 1.0)); outgoingLight = mix(outgoingLight, outgoingLight * mix(vec3(.62, .78, .80), vec3(1.3, 1.26, 1.08), lit) + vec3(1.0, .95, .8) * lit * smoothstep(.36, .6, sp) * .3 * smoothstep(60.0, 12.0, length(vViewPosition)), pin); }   /* 潭面：太陽照到的那塊亮、有碎光；低頭看比較透 */' : '' })
   const ob = m.onBeforeCompile; m.onBeforeCompile = (sh) => { ob(sh); sh.uniforms.uT = uT
     sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', `{ vec2 q = vXP.xz; float t = uT; vec2 g = vec2(0.0); float fd = 1.0 / (1.0 + 0.02 * length(vViewPosition));
       vec2 a = q * 1.4 + vec2(t * .5, t * .23), b = q * 3.3 - vec2(t * .4, t * .7); g += vec2(n2(a + vec2(.15, 0)) - n2(a - vec2(.15, 0)), n2(a + vec2(0, .15)) - n2(a - vec2(0, .15))) * .22; g += vec2(n2(b + vec2(.2, 0)) - n2(b - vec2(.2, 0)), n2(b + vec2(0, .2)) - n2(b - vec2(0, .2))) * .13;
       normal = normalize((viewMatrix * vec4(-g.x * fd, 1.0, -g.y * fd, 0.0)).xyz); }`) }
-  return m
+  return lake || flow ? withUV(m) : m
 }
 
 export const xgKit = { common, withUV, mats, fallMat, T3, UVP, uT }   // 2026-12-18 睡蓮園（garden8.js）共用同一套木頭、金屬、瀑布材質
-const FAR = { wood: 170, stone: 220, metal: 90, paint: 110, rope: 110, lantern: 190, drip: 130, tile: 260 }   // 遠到看不出來的小東西不畫
+const FAR = { wood: 170, stone: 220, pave: 220, metal: 90, paint: 110, rope: 110, lantern: 190, drip: 130, tile: 260 }   // 遠到看不出來的小東西不畫
 export function buildXiangu(scene, { bin, idx, place }, { lib, kit } = {}) { xgPause(true); try { return build(scene, { bin, idx, place }, { lib, kit }) } finally { xgPause(false) } }
 function build(scene, { bin, idx, place }, { lib, kit }) {
   const g = new THREE.Group(); g.name = 'xiangu'; g.userData.noMerge = true; scene.add(g)
@@ -147,7 +166,7 @@ function build(scene, { bin, idx, place }, { lib, kit }) {
     const geo = new THREE.BufferGeometry(), mat = M[c.g] ??= c.g === 'fall' ? fallMat() : waterMat(c.g)
     geo.setAttribute('position', new THREE.BufferAttribute(new Uint16Array(bin, c.p, c.nv * 4), 4, true))
     geo.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(bin, c.n, c.nv * 4), 4, true))
-    if (c.u != null && c.g !== 'flow') {
+    if (c.u != null) {
       const qv = new Uint16Array(bin, c.u, c.nv * 2), uv = new Float32Array(c.nv * 2); for (let i = 0; i < uv.length; i++) uv[i] = qv[i] / 65535 * c.us[i & 1] + c.uo[i & 1]
       geo.setAttribute('aUv', new THREE.BufferAttribute(uv, 2))
     }
