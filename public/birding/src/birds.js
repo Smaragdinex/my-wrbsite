@@ -333,7 +333,7 @@ const TINT = { 'thrush-rig': 0.5 }
 // 2026-11-11 串流載入（使用者：先做，之後再加鳥進場時間才不會變長）：以前 150 個鳥模型（48 MB）進場前全部載完。
 // 現在進場前只載入口附近那幾種（world.js 挑），其餘的鳥先放一個空的替身，進場後在背景由近到遠一隻隻載、載到就換上真的（world.streamBirds）。
 // 不用替每隻鳥登記牠用哪些模型：rigged() 找不到模型會丟 MissingModel，placeAnimal 接住、記下缺哪個，載完再重蓋一次
-const MODEL_NAMES = ['night-heron-rig', 'barbet-rig', 'bulbul-rig', 'whiteeye-rig', 'treepie-rig', 'dove-rig', 'heron-rig',
+const MODEL_NAMES = ['night-heron-rig', 'barbet-rig', 'bulbul-rig', 'whiteeye2-rig', 'treepie-rig', 'dove-rig', 'heron-rig',
     'kingfisher-rig', 'kingfisher-fly-rig', 'egret-rig', 'moorhen-rig', 'sparrow-rig', 'sparrow-dust-rig', 'waterhen-rig', 'bluemagpie-rig', 'blackbulbul-rig', 'babbler-rig', 'mikado-rig',
     'spoonbill-rig', 'thrush-rig', 'pheasant-rig', 'oriole-rig',
     'flamecrest-rig', 'bushrobin-rig', 'rosefinch-rig', 'yellowtit-rig', 'laughingthrush-rig', 'niltava-rig', 'yuhina-rig', 'sibia-rig', 'goshawk-rig', 'serpenteagle-rig', 'serpenteagle-fly-rig', 'woodowl-rig', 'scopsowl-rig', 'mtscops-rig', 'jacana-rig', 'psnipe-rig', 'woodcock-rig', 'shelduck-rig', 'pheron-rig', 'stilt-rig', 'harrier-rig', 'wbwood2-rig', 'wbwood-rig', 'peregrine-rig', 'blackswift-rig', 'greatgreyowl-rig', 'rnpheasant-rig', 'skylark-rig', 'cisticola-rig', 'nutcracker-rig', 'dipper-rig', 'dipper-fly-rig', 'forktail-rig', 'forktail-fly-rig', 'redstart-rig', 'redstart-fly-rig', 'harlequin-rig', 'harlequin-fly-rig', 'lapwing-fly-rig', 'avocet-rig', 'avocet-fly-rig', 'pratincole-rig', 'pratincole-fly-rig', 'bwkite-rig', 'bwkite-fly-rig', 'shrike-rig', 'shrike-fly-rig',
@@ -2408,7 +2408,9 @@ function group(birds, center, lead) {
 }
 // 綠繡眼常常幾隻一起：三隻在同一根枝上跳
 function whiteeye(env) {
-  return perchGroup(3, 0.28, -1.1, (blocked) => perchTripo(env, { name: 'whiteeye-rig', k: 0.42, rotY: Math.PI / 2, lat: V(0, 0, 1), feet: [-0.055, 0.17, 0], leg: 0.84, legC: [0x5d6266, 0x676c70, 0x5d6266], beat: 11,
+  // 2026-12-20 第二版模型（whiteeye2-rig）：舊版的腿是程式另外接的細圓柱（使用者：「腿是額外畫出來」），
+  // 改成 ChatGPT 側面圖 → Tripo 重新生成、腿和腳趾是模型本身的，跟冠羽畫眉那批一樣走 perchRigged
+  return perchGroup(3, 0.28, -1.1, (blocked) => perchRigged(env, { name: 'whiteeye2-rig', k: 0.42, ...TRIPO, foot: 0.004, drop: 0.04, beat: 11,
     hopper: { rest: [0.8, 3], blocked } }))
 }
 // 樹鵲、白頭翁常成對出現：兩隻在同一根枝上
