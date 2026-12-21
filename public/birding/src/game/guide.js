@@ -662,11 +662,11 @@ function makeDiorama(def, P = PLATE, zoom = 1, fit = 0) {   // fit：正方形�
   const S = sun.shadow.camera; S.left = S.bottom = -2.5; S.right = S.top = 2.5; S.near = 0.1; S.far = 20
   sc.add(sun, sun.target)
   // 鳥放在原本的站點（樹、水面跟著站點），高度改成 0；水鳥的水面高度換成相對的
-  const water = def.guideStand ? null : def.water != null ? def.water - (def.y ?? 0) : null   // guideStand：圖鑑裡畫站在地上的（黑剪嘴鷗）
+  const water = def.guideStand || def.swim ? null : def.water != null ? def.water - (def.y ?? 0) : null   // guideStand：圖鑑裡畫站在地上的（黑剪嘴鷗）
   const d = { ...def, y: 0, water: water ?? undefined, groundAt: null, view: def.view ?? 200 }
   d.guide = true   // 2026-11-13 圖鑑插圖一律帶 guide（有些鳥圖鑑另用一個模型：大赤啄木用站姿的，攀樹模型橫放在樹枝上肚子會破洞）
   if (def.guideStand) d.perch = 'ground'
-  if (def.swim) d.swimOK = (x, z) => Math.hypot(x - def.spot[0], z - def.spot[1]) < 1.4
+  if (def.swim) { d.swim = d.swimOK = undefined; d.perch = 'ground' }   // 2026-12-22 使用者：游泳的鳥在圖鑑裡改成站在地上走動（跟 UE 版一樣；走路在 birds.js groundTripo）
   if (def.perch === 'sacred' || def.perch === 'fig' || def.perch === 'snag') d.perch = 'branch'   // 神木、雀榕上的鳥：圖鑑插圖沒有那棵樹，畫成停在樹枝上
   // 2026-11-30 使用者：圖鑑裡只要 idle 或慢慢走（birds.js 看 __guideCalm：不潛水、不跳、不表演）
   globalThis.__guideCalm = true

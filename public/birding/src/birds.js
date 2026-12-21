@@ -3,6 +3,7 @@
 // 程式轉骨頭做走路、跳枝、覓食等動作。模型比真實尺寸放大（不放大在校園尺度下看不到）；+z 是前方、腳底在原點。
 // 這裡另外有停棲處（樹枝、樹幹、石頭），用 loft 放樣做。
 import * as THREE from 'three'
+import { PIT_MODELS, SWIFT_LOOP } from './pitbirds.js'
 import { mergeVertices, mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js'
@@ -323,6 +324,8 @@ const BUILD = {
   shoebill, flamingo, ajacana, rspoonbill, sarus, gallinule, skimmer, redcrowned, ruff, grebe, lapwing,
   peregrine, blackswift, greatgreyowl,
   dipper, forktail, redstart, harlequin,
+  smerganser, tuftedduck,
+  swiftlet,   // 2026-12-22 仙谷天坑
   avocet, pratincole, bwkite, shrike, burrowowl, smew, fduck, cegret, pelican, cormorant, secretarybird,
   sbstork, bccrane, ahoopoe, yhornbill,
 }
@@ -340,6 +343,7 @@ const MODEL_NAMES = ['night-heron-rig', 'barbet-rig', 'bulbul-rig', 'whiteeye2-r
     'mandarin-rig', 'mandarinf-rig', 'spotbill-rig', 'partridge-rig', 'nuthatch-rig', 'finchbill-rig', 'minivet-rig', 'pitta-rig', 'grassowl-rig',
     'liocichla-rig', 'whitebrow-rig', 'bullfinch-rig', 'barwing-rig', 'islandthrush-rig', 'tit-rig', 'rustylt-rig', 'whitethroat-rig', 'hwamei-rig', 'styan-rig', 'scimitar-rig', 'fulvetta-rig', 'bamboo-rig', 'flowing-rig', 'bushwarbler-rig', 'cupwing-rig', 'shortwing-rig',
     'shoebill-rig', 'flamingo-rig', 'ajacana-rig', 'rspoonbill-rig', 'sarus-rig', 'gallinule-rig', 'skimmer-fly-rig', 'skimmer-rig', 'redcrowned-rig', 'ruff-rig', 'grebe-rig', 'lapwing-rig', 'secretarybird-rig', 'secretarybird-fly-rig', 'sbstork-rig', 'sbstork-fly-rig', 'bccrane-rig', 'bccrane-wingsonly-rig', 'bccrane-fly-rig', 'ahoopoe-rig', 'ahoopoe-fly-rig', 'yhornbill-rig', 'yhornbill-fly-rig']
+MODEL_NAMES.push(...PIT_MODELS.filter((n) => !MODEL_NAMES.includes(n)))   // 2026-12-22 天坑的鳥
 export class MissingModel extends Error { constructor(n) { super('model not loaded: ' + n); this.model = n } }
 let _loader = null, _extra = []
 const _loading = new Map(), FAILED = new Set()
@@ -1046,6 +1050,9 @@ const _altV = new THREE.Vector3(), _altM = new THREE.Matrix4()
 function groundTripo(env, cfg) {
   // 圖鑑：拿掉招牌行為（潛水、衝刺、表演…）；用跳的鳥不走路，只站著看
   if (calmNow()) { globalThis.__guideNoWalk = !!cfg.hop; cfg = { ...cfg, show: undefined, hop: 0, patrol: undefined } }
+  // 2026-12-22 使用者「圖鑑的鴨子要跟 UE 一樣站著、走路，不要游泳」
+  if (calmNow() && cfg.swim) cfg = { ...cfg, swim: false, toeDrop: 0.1, show: undefined, patrol: undefined, lift: 0.07 * cfg.H, knee: [0.7, 1.4], stride: 0.15 * cfg.H, swingT: 0.32, bob: cfg.bob ?? 0.03,
+    walk: { radius: 0.6, speed: Math.min(0.2, 0.4 * cfg.H), turn: 0.75 }, acts: { walk: [4, 99, 99], look: [3, 1.2, 2.4], stand: [2.5, 1.2, 2.6], turn: [0.6, 99, 99] } }
   const r = rigged(cfg.name)
   const k = cfg.H / cfg.h0, LAT = cfg.lat, FWD = cfg.fwd ?? V(1, 0, 0)   // FWD：身體前後軸（側傾用）
   const root = new THREE.Group(), inner = new THREE.Group()
@@ -1162,9 +1169,9 @@ function groundTripo(env, cfg) {
     _p.copy(r.model.getWorldQuaternion(_q)).invert().multiply(fb.parent.getWorldQuaternion(_q)).invert()
     fb.quaternion.copy(_p.multiply(L.flat))
     fb.updateWorldMatrix(false, true)
-    if (sw) rotM('foot' + L.sd, N, 0.5 * Math.sin(Math.PI * Math.min(1, sw / 0.85)))
+    if (sw) rotM('foot' + L.sd, N, (cfg.toeDrop ?? 1) * 0.5 * Math.sin(Math.PI * Math.min(1, sw / 0.85)))
     // 腳趾：空中收起來、快落地時張開，踩地時平貼
-    curlToes(r, L.toes, sw ? 0.9 * Math.sin(Math.PI * Math.min(1, sw / 0.85)) - 0.15 * ss(sw, 0.8, 1) : 0)
+    curlToes(r, L.toes, sw ? (cfg.toeDrop ?? 1) * (0.9 * Math.sin(Math.PI * Math.min(1, sw / 0.85)) - 0.15 * ss(sw, 0.8, 1)) : 0)   // toeDrop：抬腳時腳掌、腳趾往下垂的量（蹼大的鴨子垂太多會戳進地面）
   }
   // 蚯蚓：每格用目前嘴尖的位置重排一條管子。拔的時候一端還在土裡、被拉長；拔出來後掛在嘴上扭，吞的時候越來越短
   let wormMesh = null, wormOn = false, caught = false, skin = null, tipIdx = -1
@@ -2977,8 +2984,11 @@ function burrowowl(env) {
 }
 // 2026-11-16 潛鴨（使用者指定：小鵲鴨、白眼潛鴨）：在深水池游，隔一陣子往前一翻潛下去（在水底找魚、看不到），
 // 4～9 秒後從別處冒出來抖一抖；不時停下來理毛（頭轉到背上、翅膀微微抬起）
-function diveDuck(env, name, H, h0, n, focusY) {
+function diveDuck(env, names, Hs, h0, n, focusY) {
+  let di = 0
   return groundGroup(n, 1.0, (avoid) => {
+    const pick = (v) => Array.isArray(v) ? v[Math.min(di, v.length - 1)] : v
+    const name = pick(names), H = pick(Hs); di++
     const D = { st: 'swim', t: rnd(5, 12), e: 0 }; (globalThis.__diveDucks ??= []).push(D)   // 錄影腳本用來控制潛水時機
     const show = ({ t, dt, root, w }) => {
       D.t -= dt; D.e += dt
@@ -3005,6 +3015,8 @@ function diveDuck(env, name, H, h0, n, focusY) {
 }
 function smew(env) { return diveDuck(env, 'smew-rig', 0.3, 0.7, 2, 0.2) }
 function fduck(env) { return diveDuck(env, 'fduck-rig', 0.32, 0.7, 2, 0.22) }
+function smerganser(env) { return diveDuck(env, ['smerganser-rig', 'smerganser-rig', 'smerganserf-rig'], [0.42, 0.42, 0.40], 1, 3, 0.2) }
+function tuftedduck(env) { return diveDuck(env, ['tuftedduck-rig', 'tuftedduck-rig', 'tuftedduckf-rig'], [0.36, 0.36, 0.35], 1, 3, 0.18) }
 // 2026-11-16 黃嘴白鷺：潟湖潮間帶的淺水，平常慢慢走、低頭盯水面；看到魚就半張翅膀快步追 1.5～3 m，伸長脖子一戳（維基百科：常在淺水快步奔跑追捕小魚）
 function cegret(env) {
   const R = { dash: rnd(5, 10), on: false }, BASE = 0.14
@@ -3171,6 +3183,43 @@ function blackswift(env) {
   return groundTripo(env, { name: 'blackswift-rig', H: 0.045, h0: 0.233, ...TRIPO, bill: 0.02,
     walk: { radius: 0.01, speed: 0.01 }, swingT: 0.4, lift: 0, knee: [0.2, 0.4], focusY: 0.03,
     acts: { stand: [5, 3, 6], look: [3, 1.0, 2.0], walk: [0.01, 99, 99], turn: [0.01, 99, 99] } })
+}
+// 2026-12-22 短嘴金絲燕（仙谷天坑）：一群 12 隻沿 SWIFT_LOOP 繞瀑布、鑽進溶洞再出來；窄的地方飛慢、靠攏，寬的地方飛快、散開。圖鑑用站姿模型
+function swiftlet(env) {
+  if (env.guide) return groundTripo(env, { name: 'swiftlet-stand-rig', H: 0.14, h0: 0.626, ...TRIPO, bill: 0.015,
+    walk: { radius: 0.01, speed: 0.01 }, swingT: 0.3, lift: 0.01, knee: [0.2, 0.4], focusY: 0.08,
+    acts: { stand: [5, 3, 6], look: [3, 1.0, 2.0], walk: [0.01, 99, 99], turn: [0.01, 99, 99] } })
+  const P = SWIFT_LOOP.map((q) => V(q[0] - env.at[0], q[1] - 45, q[2] - env.at[1])), loop = new THREE.CatmullRomCurve3(P, true, 'centripetal'), len = loop.getLength()
+  const X = V(1, 0, 0), Y = V(0, 1, 0), p = V(), q = V(), rt = V(), K = 0.72   // K：身長約 0.28 m（真實 14 cm，飛行中放大到看得清楚，跟 UE 一樣）
+  const room = (u) => { const f = u * SWIFT_LOOP.length, i = Math.floor(f) % SWIFT_LOOP.length; return lerp(SWIFT_LOOP[i][3], SWIFT_LOOP[(i + 1) % SWIFT_LOOP.length][3], f % 1) }
+  const birds = []
+  for (let i = 0; i < 12; i++) {
+    const r = rigged('swiftlet-fly-rig'), obj = new THREE.Group(), inner = new THREE.Group()
+    obj.rotation.order = 'YXZ'; inner.rotation.y = Math.PI / 2; inner.add(r.model); obj.add(inner)
+    r.model.updateMatrixWorld(true); const c = new THREE.Box3().setFromObject(r.model).getCenter(V())
+    r.model.scale.setScalar(K); r.model.position.copy(c).multiplyScalar(-K)
+    r.model.traverse((o) => { if (o.isMesh) { o.material.transparent = false; o.material.depthWrite = true } })
+    const g = i % 2 * 0.5 + rnd(0, 0.09), side = rnd(-1, 1), up = rnd(-0.7, 0.7), ph = rnd(0, 9), hz = rnd(9, 11)   // 兩群，隔半圈
+    const s = { u: g, d: 0, head: null, roll: 0, pitch: 0, w: ph, sp: rnd(0.94, 1.06), beat: 1 }
+    birds.push({ obj, focus: V(), acts: { name: 'fly' }, update(t, dt) {
+      const k = THREE.MathUtils.clamp((room(s.u) - 0.8) / 2.2, 0, 1), v = lerp(6.5, 11, k) * s.sp * (1 + 0.06 * Math.sin(t * 0.5 + ph))
+      s.u = (s.u + v * dt / len) % 1
+      loop.getPointAt(s.u, p); loop.getTangentAt(s.u, q); rt.set(-q.z, 0, q.x).normalize()
+      const sp = (0.35 + 0.9 * k) * 0.8
+      p.addScaledVector(rt, (side + 0.3 * Math.sin(t * 0.9 + ph)) * sp); p.y += (up + 0.25 * Math.sin(t * 1.3 + ph * 2)) * sp
+      const h = Math.atan2(q.x, q.z); if (s.head == null) s.head = h
+      const dh = Math.atan2(Math.sin(h - s.head), Math.cos(h - s.head)); s.head += dh * (1 - Math.exp(-7 * dt))
+      s.roll += (THREE.MathUtils.clamp(-dh * 2.6, -0.9, 0.9) - s.roll) * (1 - Math.exp(-5 * dt)); s.pitch += (-Math.asin(THREE.MathUtils.clamp(q.y, -1, 1)) * 0.7 - s.pitch) * (1 - Math.exp(-6 * dt))
+      obj.position.copy(p); obj.rotation.set(s.pitch, s.head, s.roll); this.focus.copy(p)
+      // 翅膀：快拍幾下、滑一小段（爬升時一直拍）
+      const cyc = (t + ph) % 1.5; s.beat += ((cyc < 0.75 || q.y > 0.25 ? 1 : 0) - s.beat) * (1 - Math.exp(-10 * dt)); s.w += hz * Math.PI * 2 * dt
+      const A = 0.6 * s.beat, a = A * Math.sin(s.w) + 0.08, a2 = A * Math.sin(s.w - 0.9)
+      r.reset()
+      for (const [n, sg] of [['L', 1], ['R', -1]]) { r.turn('wing' + n, X, -sg * a); r.turn('wingtip' + n, X, -sg * a2 * 0.7); r.turn('wingtip' + n, Y, sg * 0.25 * (1 - s.beat)) }
+    } })
+  }
+  const g = group(birds, () => V(), false); g.noFix = true
+  return g
 }
 // 烏林鴞：湖西南的林緣枝頭，看著草地
 function greatgreyowl(env) {
@@ -3694,6 +3743,8 @@ function rock(r, seed) {
 // 統一：遊戲裡的身長＝真實全長 × 放大倍數，30 公分以下一律 1.6 倍，越大的鳥倍數慢慢降到 80 公分時 1.25 倍（大小順序永遠跟真的一樣）。
 // 放好之後量鳥自己座標系裡的身長（max(前後, 高)，直立的鷺、鴞、攀在樹幹上的看高度），照目標縮放。真實全長：台灣野鳥圖鑑常見值（公分，雉類、長尾鳥含尾）
 export const REAL_CM = {
+  smerganser: 58, tuftedduck: 43,
+  swiftlet: 14,   // 2026-12-22 天坑
   sparrow: 14, dove: 30, heron: 49, whiteeye: 11, oriole: 26, babbler: 21, barbet: 20, kingfisher: 16, waterhen: 32, moorhen: 33,
   nightheron: 58, egret: 60, spoonbill: 76, mikado: 70, blackbulbul: 25, thrush: 30, treepie: 36, bulbul: 19, pheasant: 72, bluemagpie: 65,
   yuhina: 13, bushrobin: 13, yellowtit: 13, niltava: 18, flamecrest: 9, laughingthrush: 26, rosefinch: 16, goshawk: 42, woodowl: 50, serpenteagle: 70,

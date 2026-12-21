@@ -903,7 +903,7 @@ export const tideK = (x) => 1 - smoothstep(-130, -85, x)
 function farmOn() { return farmOn.v ??= !/[?&]farm=0/.test(typeof location !== 'undefined' ? location.search : '') && !demoOn() }   // 2026-12-14 Demo 版不蓋農地
 // 2026-12-14 網頁 Demo（使用者：只開相機行、公園、山區、瀑布、濕地；其他地方看得到但不能去）。網頁預設就是 Demo，?full=1 才是完整版
 // 關閉區＝西海岸、北邊大草原（草鴞、穴鴞）、非洲稀樹草原、奧卡萬戈三角洲、農地（不蓋）。分區照 phone.js regionOf（Irene 講的地名同一套）
-export function demoOn() { return demoOn.v ??= typeof location !== 'undefined' && !/[?&]full=1/.test(location.search) && /game/.test(location.pathname) }   // 只有遊戲頁（game.html）
+export function demoOn() { return demoOn.v ??= typeof location !== 'undefined' && !/[?&]full=1/.test(location.search) && /game|guide/.test(location.pathname) }   // 只有遊戲頁（game.html）
 export function demoClosed(x, z) {
   if (!demoOn()) return false
   if (x < -88 && z > -268 && z < 268 && !(z < -80 && x > -150) && !inStoreXZ(x, z, 1.5)) return true   // 西海岸（相機行本身在 x -76 ～ -99，不算）

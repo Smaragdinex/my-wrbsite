@@ -231,6 +231,8 @@ export function barrierSpots(groundAt, others = []) {
 
 export function buildGiants(scene, { sun, avoid = [], lib = null, groundAt = null } = {}) {
   const spots = giantSpots(avoid), all = groundAt ? spots.concat(barrierSpots(groundAt, spots)) : spots
+  // 2026-12-22 使用者「紅杉木有些整棵比地面高」：樹的高度只看樹幹正中心、往下埋 0.6 m，斜坡下側的樹腳就露在空中（最多約 1 m）→
+  // 繞樹腳（樹根張開的真正半徑）量真正畫出來的地面，照最低那點往下放（下面 tg 建好之後）
   const g = new THREE.Group(); g.name = 'giantForest'
   if (!spots.length) return { group: g, tick() {}, inside: () => 0 }
   const rnd = mulberry32(99)
@@ -240,6 +242,28 @@ export function buildGiants(scene, { sun, avoid = [], lib = null, groundAt = nul
   const barkM = barkMaterial('metasequoia_bark', { normal: 1.6, color: [1.55, 1.3, 1.18] })
   const sacredM = barkMaterial('japanese_cedar_bark', { normal: 1.8, color: [1.9, 1.7, 1.55] })
   const tg = trunkGeo()
+  if (groundAt) {
+    const P = tg.attributes.position; let y0 = 1e9, rf = 1
+    for (let i = 0; i < P.count; i++) y0 = Math.min(y0, P.getY(i))
+    for (let i = 0; i < P.count; i++) if (P.getY(i) < y0 + 1e-3) rf = Math.max(rf, Math.hypot(P.getX(i), P.getZ(i)))
+    const low = (x, z, D) => { let lo = 1e9; for (const f of [0, 0.5, 0.8, 1.05]) for (let a = 0; a < 24; a++) lo = Math.min(lo, groundAt(x + Math.cos(a * TAU / 24) * D * 0.5 * rf * f, z + Math.sin(a * TAU / 24) * D * 0.5 * rf * f)); return lo }
+    for (const t of all) {
+      let lo = low(t.x, t.z, t.D), drop = groundAt(t.x, t.z) - lo
+      // 站在崖邊的（一側掉下去超過 2 m）：往旁邊最平的地方挪一點，不然整棵要沉很深
+      if (!t.sacred && drop > 2) {
+        let b = null; const td = alpineTrailDist(t.x, t.z)
+        for (let r = 1; r <= 9; r += 1) for (let a = 0; a < 16; a++) {
+          const x = t.x + Math.cos(a * TAU / 16) * r, z = t.z + Math.sin(a * TAU / 16) * r
+          if (alpineTrailDist(x, z) < Math.min(td, 3.2 + t.D * 0.9) || alpineStreamDist(x, z) < 3 + t.D * 0.6 || avoid.some((q) => Math.hypot(x - q.x, z - q.z) < 4 + t.D) || all.some((q) => q !== t && Math.hypot(q.x - x, q.z - z) < 2.4 + (q.D + t.D) * 0.5)) continue
+          const l = low(x, z, t.D), d = groundAt(x, z) - l, cost = d + r * 0.12
+          if (d < drop - 0.5 && (!b || cost < b.cost)) b = { x, z, l, d, cost }
+        }
+        if (b) { t.x = b.x; t.z = b.z; lo = b.l; drop = b.d; t.y = groundAt(b.x, b.z) }
+      }
+      t.y = Math.min(t.y, lo + 0.1 - y0 * t.H)   // 樹腳在 t.y − 0.6 → 最低那側也埋進去 0.5 m（遠處簡化地形會低一點，留的餘量）
+      t.drop = drop
+    }
+  }
   const trunk = new THREE.InstancedMesh(tg, barkM, all.length)
   const sacredT = new THREE.InstancedMesh(tg, sacredM, 1); sacredT.count = 0; sacredT.name = 'sacredTrunk'   // 2026-11-18 茶腹鳾爬樹要打射線量樹皮（flight.js nutSetup）
   // 樹冠（2026-11-10 改版）：以前是一整個冷杉卡片樹冠放大 1.5 倍，卡片一片好幾公尺、從下面看像幾片大蕨葉。

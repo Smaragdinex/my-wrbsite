@@ -662,7 +662,9 @@ export function buildYosemite(scene, { lib } = {}) {
         { const rad = ax[0] * k * 0.5, blocks = (px, pz, py) => Math.hypot(px - x, pz - z) < rad * 0.8 + 1.3 && py > y - rad - 1.0 && py < y + rad + 0.5
           for (let q2 = 0; q2 < TRall.pts.length; q2++) if (blocks(TRall.pts[q2][0], TRall.pts[q2][1], TRall.yy[q2])) return null
           const cv = ALP_SPURS.find((sp) => sp.name === 'cave'); if (cv) for (let q2 = 1; q2 < cv.pts.length; q2++) for (let f = 0; f <= 1; f += 0.25) { const px = cv.pts[q2 - 1][0] + (cv.pts[q2][0] - cv.pts[q2 - 1][0]) * f, pz = cv.pts[q2 - 1][1] + (cv.pts[q2][1] - cv.pts[q2 - 1][1]) * f; if (blocks(px, pz, alpineHeight(px, pz))) return null } }
-        lists[n].push({ p: V(x, y, z), q, s: V(k, k * (0.74 + rnd() * 0.22), k), c: wetC(x) })
+        const sy = 0.74 + rnd() * 0.22   // 亂數照抽，後面的石頭位置才不變
+        if (XG_ON) return null   // 2026-12-22 使用者「舊的瀑布道路，舊的石頭牆壁要移除」：這座石拱是舊岩窟步道的入口，跟 cave.js 那兩座一起拿掉
+        lists[n].push({ p: V(x, y, z), q, s: V(k, k * sy, k), c: wetC(x) })
         return { x, z }
       }
       // 拱腳（先做）：每邊兩顆，大的埋進地形約 1 m、寬面朝地，上面再壓一顆把尖端藏起來

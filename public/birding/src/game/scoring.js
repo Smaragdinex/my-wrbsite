@@ -6,6 +6,7 @@ import { terrainHeight, inAlpine, alpineHeight } from '../layout.js'
 
 // 每種鳥的基本價（越少見、越難拍越貴）
 export const VALUE = {
+  smerganser: 280, tuftedduck: 90, swiftlet: 260,   // 2026-12-22 天坑（跟 UE 版一樣）
   sparrow: 40, dove: 50, bulbul: 60, whiteeye: 80, babbler: 140, barbet: 120, treepie: 90, heron: 110,
   nightheron: 100, egret: 90, moorhen: 90, waterhen: 110, kingfisher: 220, mikado: 300, bluemagpie: 240, blackbulbul: 100,
   shoebill: 420, flamingo: 240, ajacana: 300, gallinule: 300, rspoonbill: 320, sarus: 360, skimmer: 380, redcrowned: 420, ruff: 300, lapwing: 300, grebe: 280, peregrine: 420, blackswift: 400, greatgreyowl: 440,
@@ -434,7 +435,7 @@ export function features(f) {
 }
 // 白色、黑色的鳥：曝光容易爆掉／糊成一團黑
 const WHITE = new Set(['egret', 'cegret', 'spoonbill', 'pelican', 'redcrowned', 'smew', 'avocet'])
-const DARK = new Set(['cormorant', 'blackbulbul', 'blackswift', 'moorhen', 'waterhen', 'dipper'])
+const DARK = new Set(['cormorant', 'blackbulbul', 'blackswift', 'swiftlet', 'moorhen', 'waterhen', 'dipper'])
 // 構圖／光線／背景的權重（加起來 1）；目前手調，之後由 A/B 資料學
 export const W = { thirds: 0.2, lead: 0.18, face: 0.16, level: 0.12, light: 0.16, bg: 0.12, frame: 0.06 }
 // 加分項（大部分照片是 0，拍到才加）＋扣分項（大部分照片是 1，做錯才扣）：一起算進 artScore

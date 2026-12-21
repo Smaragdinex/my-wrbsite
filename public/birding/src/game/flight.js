@@ -2,6 +2,7 @@
 // 會飛的起飛、飛到遠處躲起來，等玩家走開再飛回原本的地方降落；帝雉、小彎嘴用跑的；紅冠水雞、白腹秧雞游開。
 // 飛的時候換成另一個翅膀張開的模型（ChatGPT 畫飛行姿勢 → Tripo → tools/rig-distance.py 的 fly 骨架：body、head、tail、wingL/R、wingtipL/R）。
 import * as THREE from 'three'
+import { PIT_ESCAPE } from '../pitbirds.js'
 import { rigged, AX, hasModel, REAL_CM } from '../birds.js'
 import { HIDES } from '../east.js'
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js'
@@ -137,6 +138,7 @@ export const ESCAPE = {
   shrike: { r: 7, hawk: true, sortie: [25, 60], fly: { speed: 7, hz: 11, style: 'bound', k: 0.45 } },
 }
 // 飛行模型（存在才用；還沒做好的先借翠鳥的飛行模型，大小照停棲模型的身高換算）
+for (const [id, e] of Object.entries(PIT_ESCAPE)) ESCAPE[id] ??= e   // 2026-12-22 天坑湖的兩種鴨
 const FLY_NAME = (id) => `${id}-fly-rig`
 export const flyModels = () => Object.keys(ESCAPE).filter((id) => ESCAPE[id].fly?.k && id !== 'kingfisher').map(FLY_NAME)   // 沒有 k 的還沒做飛行模型，不去載
 

@@ -39,7 +39,7 @@ export function regionOf(x, y, z) {
     if (lb[1] < 1.05) return lb[0] }   // 兩塊濕地的橢圓有重疊：取比較近的那塊
   if (Math.hypot(x, z) < 45) return 'garden'
   if (x > 70 && x < 140 && z > -75 && z < -10) return 'lotus'
-  if (x > 158 && x < 280 && z > 50 && z < 140) return 'gorge'
+  if ((x > 158 && x < 280 && z > 50 && z < 140) || (x > 170 && x < 240 && z >= 140 && z < 200)) return 'gorge'   // 後半：天坑
   if (forestK(x, z) > 0.5) return 'redwoods'
   if (y > 48) return 'alpine'
   return x < 135 ? 'lowforest' : 'midforest'
