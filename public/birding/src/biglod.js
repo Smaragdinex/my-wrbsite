@@ -16,8 +16,8 @@ let simpAsked = false
 
 const MIN_TRIS = 15000, PX_MAX = 0.75   // 2026-12-21 4 萬 → 1.5 萬：網頁 Demo 走低面數（使用者：學校電腦很卡），中型網格也減
 // 畫質等級越低，允許的誤差越大（settings.js 每一級給一個倍數；第 1 級 = 1 倍，跟以前一樣）
-let pxK = 1
-export const bigLodSetPx = (k) => { pxK = k }
+let qK = 1   // 畫質係數（12-22 修：原本叫 pxK，被 bigLodUpdate 裡同名的像素焦距蓋掉 → 近看也一律最低面數，店內雕塑變粗）
+export const bigLodSetPx = (k) => { qK = k }
 const seen = new WeakSet(), queue = [], items = []
 export const bigLodStats = { items: 0, queued: 0, low: 0, savedK: 0, list: () => items.map((it) => [it.o.name || it.o.parent?.name, Math.round(it.tris / 1000), it.lv.map((l) => +l.errW.toFixed(3)), it.cur]) }
 let scanT = 1e9, workT = 0
@@ -151,7 +151,7 @@ export function bigLodUpdate(camera, drawH = 1080) {
     const d = Math.max(0.5, _c.distanceTo(cp) - s.radius * sc)  // 到包圍球表面（保守：最近可能的點）
     const k = sc * pxK / d
     let lvl = 0
-    for (let j = 0; j < it.lv.length; j++) if (it.lv[j].errW * k < PX_MAX * pxK) lvl = j + 1
+    for (let j = 0; j < it.lv.length; j++) if (it.lv[j].errW * k < PX_MAX * qK) lvl = j + 1
     if (lvl !== it.cur) { it.cur = lvl; o.geometry = lvl ? it.lv[lvl - 1].geo : it.hi }
     if (lvl) { low++; saved += it.tris - it.lv[lvl - 1].geo.index.count / 3 }
   }
