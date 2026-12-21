@@ -57,7 +57,7 @@ export function buildFarm({ lib }) {
   //    （tools/farmhouse/build.py → models/farm/farmhouse.glb：紅瓦＋筒瓦、亭仔腳、木門窗、西側浪板工具棚和柴堆）。正面朝南（-z）對著晒穀場
   {
     const [sx, sz] = F.shed, y = H(sx, sz)
-    new GLTFLoader().loadAsync('models/farm/farmhouse.glb?v=1').then((gl) => {
+    new GLTFLoader().loadAsync('models/farm/farmhouse.glb?v=2').then((gl) => {
       const o = gl.scene; o.position.set(sx, y, sz); o.name = 'farmhouse'
       o.traverse((c) => { if (!c.isMesh) return; c.castShadow = true; c.receiveShadow = true; if (c.material.map) { c.material.map.anisotropy = 4 } c.material.side = /leaf/.test(c.material.name) ? THREE.DoubleSide : THREE.FrontSide })
       g.add(o)
