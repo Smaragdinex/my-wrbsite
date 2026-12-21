@@ -57,11 +57,17 @@ export function buildFarm({ lib }) {
   //    （tools/farmhouse/build.py → models/farm/farmhouse.glb：紅瓦＋筒瓦、亭仔腳、木門窗、西側浪板工具棚和柴堆）。正面朝南（-z）對著晒穀場
   {
     const [sx, sz] = F.shed, y = H(sx, sz)
-    new GLTFLoader().loadAsync('models/farm/farmhouse.glb?v=2').then((gl) => {
+    new GLTFLoader().loadAsync('models/farm/farmhouse.glb?v=3').then((gl) => {
       const o = gl.scene; o.position.set(sx, y, sz); o.name = 'farmhouse'
       o.traverse((c) => { if (!c.isMesh) return; c.castShadow = true; c.receiveShadow = true; if (c.material.map) { c.material.map.anisotropy = 4 } c.material.side = /leaf/.test(c.material.name) ? THREE.DoubleSide : THREE.FrontSide })
       g.add(o)
     }).catch((e) => console.warn('farmhouse', e))
+    // 三盆盆栽（2026-12-21 UE 那邊用 Blender 重做：厚唇陶盆＋底盤、虎尾蘭兩盆、一葉蘭一盆；座標＝農舍本地座標）
+    new GLTFLoader().loadAsync('models/farm/pots.glb?v=1').then((gl) => {
+      const o = gl.scene; o.position.set(sx, y, sz); o.name = 'farmpots'
+      o.traverse((c) => { if (!c.isMesh) return; c.castShadow = true; c.receiveShadow = true; if (c.material.map) { c.material.map.anisotropy = 4 } c.material.side = /broad|snake/.test(c.material.name) ? THREE.DoubleSide : THREE.FrontSide })
+      g.add(o)
+    }).catch((e) => console.warn('farmpots', e))
     // 碰撞：屋身四面牆是線段（跟木道扶手同一套），柱子、工具棚裡的東西是圓。Blender 的 +Y（正面）＝這裡的 -z
     const X0 = sx - 4.5, X1 = sx + 4.5, Za = sz - 2.8, Zb = sz + 2.8
     for (const [ax, az, bx, bz] of [[X0, Za, X1, Za], [X1, Za, X1, Zb], [X1, Zb, X0, Zb], [X0, Zb, X0, Za], [sx + 2.0, sz - 3.25, sx + 3.5, sz - 3.25], [X0 - 0.5, sz + 2.2, X0 - 0.5, sz - 0.8]]) addRailSeg(ax, az, bx, bz, y)   // 最後兩段：長板凳、柴堆
