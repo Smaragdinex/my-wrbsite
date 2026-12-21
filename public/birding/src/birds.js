@@ -329,7 +329,7 @@ const BUILD = {
 /* ---------- 現成模型 ---------- */
 // 松鼠和烏龜用網路上別人做好的寫實模型（來源與授權見 README、頁尾），載入後用頂點著色器把尾巴、頭、腳彎動。
 const GLB = {}
-const TINT = { 'thrush-rig': 0.5 }
+const TINT = {}   // 2026-12-22 紫嘯鶇重做（貼圖本身就是深藍黑），不用再壓暗；以後有太鮮豔的再加 { '名字-rig': 0.5 }
 // 2026-11-11 串流載入（使用者：先做，之後再加鳥進場時間才不會變長）：以前 150 個鳥模型（48 MB）進場前全部載完。
 // 現在進場前只載入口附近那幾種（world.js 挑），其餘的鳥先放一個空的替身，進場後在背景由近到遠一隻隻載、載到就換上真的（world.streamBirds）。
 // 不用替每隻鳥登記牠用哪些模型：rigged() 找不到模型會丟 MissingModel，placeAnimal 接住、記下缺哪個，載完再重蓋一次
@@ -2615,7 +2615,7 @@ function spoonbill(env) {
 }
 // 台灣紫嘯鶇：在地上一跳一跳，停下來翹尾巴
 function thrush(env) {
-  return groundTripo(env, { name: 'thrush-rig', H: 0.39, h0: 0.735, ...TRIPO, hop: 0.05, flick: 0.4, flickF: 1.6,
+  return groundTripo(env, { name: 'thrush-rig', H: 0.39, h0: 0.762, ...TRIPO, hop: 0.05, flick: 0.4, flickF: 1.6,
     walk: { radius: 1.1, speed: 0.22, turn: 3 }, stride: 0.1, swingT: 0.14, lift: 0.045, knee: [0.3, 0.6], focusY: 0.2,
     acts: { walk: [4, 99, 99], peck: [3, 0.8, 1.4], look: [2, 0.8, 1.8], stand: [1.5, 1, 2.5], turn: [1, 99, 99] } })
 }

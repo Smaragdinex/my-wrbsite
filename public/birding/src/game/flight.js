@@ -37,7 +37,7 @@ export const ESCAPE = {
   nightheron: { r: 9, fly: { speed: 7, hz: 3.5, style: 'glide', k: 1.9 } },
   heron: { r: 6, fly: { speed: 6, hz: 3.2, style: 'glide', k: 1.95 } },   // 黑冠麻鷺出了名的不怕人
   spoonbill: { r: 12, fly: { speed: 7, hz: 3, style: 'glide', k: 2.3 } },
-  thrush: { r: 7, fly: { speed: 9, hz: 9, style: 'flap', k: 0.95 } },
+  thrush: { r: 7, fly: { speed: 9, hz: 9, style: 'flap', k: 0.9 } },
   oriole: { r: 8, fly: { speed: 9, hz: 8, style: 'bound', k: 1.07 } },
   mikado: { r: 8, run: 7, fly: { speed: 9, hz: 9, style: 'glide', k: 1.49 } },   // 2026-11-09 雉類：平常用跑的，被逼急才「噗嚕嚕」快拍幾下滑到樹上
   pheasant: { r: 8, run: 7, fly: { speed: 9, hz: 9, style: 'glide', k: 1.18 } },

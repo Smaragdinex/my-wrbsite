@@ -653,6 +653,7 @@ function softDisc() {
 }
 /* ---------- 右頁的小場景（一種鳥一個，打開過就留著） ---------- */
 const SIL = new THREE.MeshBasicMaterial({ color: 0x2b2722, side: THREE.DoubleSide })   // 鳥身上零星反的小碎片：剪影也要畫兩面（不然有白點）
+const FILL = { thrush: 5 }   // 2026-12-22 深藍黑的鳥正面背光、整片黑 → 加一盞跟著鏡頭的補光（只有列在這裡的鳥）
 function makeDiorama(def, P = PLATE, zoom = 1, fit = 0) {   // fit：正方形卡片用（手機圖鑑）——照鳥的最長邊取景，最長邊佔畫面 fit 倍
   const sc = new THREE.Scene()
   sc.add(new THREE.HemisphereLight(0xf6f2e8, 0x8a7c66, 1.7))
@@ -692,6 +693,7 @@ function makeDiorama(def, P = PLATE, zoom = 1, fit = 0) {   // fit：正方形�
   a.group.updateMatrixWorld(true)
   const box = new THREE.Box3().setFromObject(one.obj, true), size = box.getSize(new THREE.Vector3()), mid = box.getCenter(new THREE.Vector3())
   const cam = new THREE.PerspectiveCamera(30, P.w / P.h * (CW / CH), 0.05, 60)
+  if (FILL[def.id]) { const f = new THREE.DirectionalLight(0xffffff, FILL[def.id]); f.position.set(-0.7, 0.8, 1); cam.add(f, f.target); sc.add(cam) }
   const dir = a.cam.clone().sub(a.target).normalize()
   dir.y = Math.min(Math.max(dir.y, 0.12), 0.45); dir.normalize()
   // 2026-11-13 使用者：圖鑑每隻鳥都要面向前，不要看的時候轉成背對。
