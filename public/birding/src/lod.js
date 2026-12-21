@@ -12,6 +12,13 @@ import { savK } from './layout.js'
 import { occ, occHidden } from './occlude.js'
 
 const WALK_FOV = 62
+// 2026-12-22 FPS：three.js 的點光源／聚光燈每個像素都整套算一次（路燈池 8 盞＋相機行 10 盞，白天亮度是 0 也照算；量過螺旋步道一格多花 4 毫秒）。
+// 改成「這盞燈照不到這個像素（顏色是 0：亮度 0 或超出範圍）就跳過」：結果一模一樣（本來就是加 0），只是不白算。?lightskip=0 對照
+if (!(typeof location !== 'undefined' && /[?&]lightskip=0/.test(location.search))) {
+  const C = THREE.ShaderChunk, a = C.lights_fragment_begin
+  const b = a.replace(/(getPointLightInfo\([^;]*;[\s\S]*?)(RE_Direct\( directLight)/, '$1if ( directLight.visible ) $2').replace(/(getSpotLightInfo\([^;]*;[\s\S]*?)(RE_Direct\( directLight)/, '$1if ( directLight.visible ) $2')
+  if ((b.match(/if \( directLight\.visible \) RE_Direct/g) || []).length === 2) C.lights_fragment_begin = b; else console.warn('[lod] 點光源跳過沒套上')
+}
 const sets = [], grass = [], GF = [55, 150, 220]
 const _fr = new THREE.Frustum(), _pm = new THREE.Matrix4(), _c = new THREE.Vector3()
 const last = { p: new THREE.Vector3(1e9, 0, 0), q: new THREE.Quaternion(), fov: 0 }
