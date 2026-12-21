@@ -14,17 +14,33 @@ const loadSimp = () => import('https://cdn.jsdelivr.net/npm/meshoptimizer@0.22.0
   .then(async (m) => { await m.MeshoptSimplifier.ready; simp = m.MeshoptSimplifier }).catch(() => {})
 let simpAsked = false
 
-const MIN_TRIS = 40000, PX_MAX = 0.75
+const MIN_TRIS = 15000, PX_MAX = 0.75   // 2026-12-21 4 萬 → 1.5 萬：網頁 Demo 走低面數（使用者：學校電腦很卡），中型網格也減
+// 畫質等級越低，允許的誤差越大（settings.js 每一級給一個倍數；第 1 級 = 1 倍，跟以前一樣）
+let pxK = 1
+export const bigLodSetPx = (k) => { pxK = k }
 const seen = new WeakSet(), queue = [], items = []
 export const bigLodStats = { items: 0, queued: 0, low: 0, savedK: 0, list: () => items.map((it) => [it.o.name || it.o.parent?.name, Math.round(it.tris / 1000), it.lv.map((l) => +l.errW.toFixed(3)), it.cur]) }
 let scanT = 1e9, workT = 0
 const _c = new THREE.Vector3()
 // 12-14 鳥（Tripo 模型、有骨架）一隻 4 萬面、園區一百多隻，多遠都畫全部 → 也一起做：只換索引，骨架權重跟著頂點，動畫照常
-const MIN_SKIN = 15000
+const MIN_SKIN = 6000
 const cache = new WeakMap()   // 同一個幾何（同一種鳥好幾隻）只減一次
 
+// 2026-12-21 鏡頭外的鳥不畫：鳥（有骨架）以前一律不做視錐剔除（birds.js frustumCulled=false，因為骨架動畫會讓模型跑出原本的包圍球），
+// 全園 80 多隻不管面向哪裡每格都畫、都算骨架。量過（四個時段各走 500 格）：骨頭離模型包圍球中心最遠 1.63 倍半徑（褐林鴞），
+// → 給一顆 3.5 倍半徑＋0.3 的包圍球、交給 three 照每台鏡頭（主畫面、陰影、倒影）各自判斷。只管名字是 _rig 的鳥，不碰人物（Irene 的骨架離很遠）。?birdcull=0 關
+const BIRDCULL = !(typeof location !== 'undefined' && /[?&]birdcull=0/.test(location.search))
+function birdCull(o) {
+  if (o.frustumCulled || o.userData.noBirdCull) return
+  let p = o.parent, rig = false; for (let k = 0; p && k < 8; k++, p = p.parent) if (/_rig$/.test(p.name)) { rig = true; break }
+  if (!rig) { o.userData.noBirdCull = true; return }
+  const g = o.geometry; if (!g.boundingSphere) g.computeBoundingSphere()
+  o.boundingSphere = g.boundingSphere.clone(); o.boundingSphere.radius = g.boundingSphere.radius * 3.5 + 0.3 / Math.max(1e-3, o.matrixWorld.getMaxScaleOnAxis())
+  o.frustumCulled = true
+}
 function scan(scene) {
   scene.traverse((o) => {
+    if (BIRDCULL && o.isSkinnedMesh) birdCull(o)
     if (!o.isMesh || o.isInstancedMesh || seen.has(o) || !(o.layers.mask & 1)) return
     const g = o.geometry
     if (!g.index || g.morphAttributes?.position || g.isInstancedBufferGeometry || o.userData.noBigLod || g.groups?.length > 1) return
@@ -45,17 +61,25 @@ onmessage = async (e) => { const { id, P, idx } = e.data; try { await ready
   const [a, ea] = S.simplify(idx, P, 3, Math.floor(idx.length * 0.25 / 3) * 3, 0.01, ['LockBorder'])
   const [b, eb] = S.simplify(idx, P, 3, Math.floor(idx.length * 0.06 / 3) * 3, 0.05, [])
   postMessage({ id, scale, a, ea, b, eb }, [a.buffer, b.buffer]) } catch (err) { postMessage({ id, fail: String(err) }) } }`
-let worker = null, workerBad = typeof location !== 'undefined' && /[?&]biglodworker=0/.test(location.search), busy = false, jobId = 0
-const jobs = new Map()
+// 2026-12-21 一次開 2～3 個背景執行緒、做完一個馬上接下一個、大的先做：以前一個一個慢慢排（每個至少隔 0.15 秒），
+// 進場後將近一分鐘才全部減完——這段時間一格要畫 1,950 萬個三角形（做完剩 880 萬），剛進遊戲反而最卡
+const POOL = Math.max(1, Math.min(3, (typeof navigator !== 'undefined' && navigator.hardwareConcurrency || 4) - 2))
+const workers = []
+let workerBad = typeof location !== 'undefined' && /[?&]biglodworker=0/.test(location.search), busyN = 0, jobId = 0
+const jobs = new Map(), jobsGeo = new Map()
 function getWorker() {
   if (workerBad) return null
-  if (worker) return worker
+  let w = workers.find((q) => !q.busy)
+  if (w) return w
+  if (workers.length >= POOL) return null
   try {
-    worker = new Worker(URL.createObjectURL(new Blob([WSRC], { type: 'text/javascript' })), { type: 'module' })
-    worker.onmessage = (e) => { const j = jobs.get(e.data.id); jobs.delete(e.data.id); busy = false; if (!j) return; if (e.data.fail) { workerBad = true; queue.unshift(j.o); return } finish(j.o, j.g, j.n, e.data.scale, e.data.a, e.data.ea, e.data.b, e.data.eb) }
-    worker.onerror = () => { workerBad = true; busy = false; for (const j of jobs.values()) queue.unshift(j.o); jobs.clear(); worker = null }
-  } catch { workerBad = true; worker = null }
-  return worker
+    const wk = new Worker(URL.createObjectURL(new Blob([WSRC], { type: 'text/javascript' })), { type: 'module' })
+    w = { wk, busy: false }
+    wk.onmessage = (e) => { const j = jobs.get(e.data.id); jobs.delete(e.data.id); w.busy = false; busyN--; if (!j) return; if (e.data.fail) { workerBad = true; queue.unshift(j.o, ...(jobsGeo.get(j.g) ?? [])); jobsGeo.delete(j.g); return } finish(j.o, j.g, j.n, e.data.scale, e.data.a, e.data.ea, e.data.b, e.data.eb) }
+    wk.onerror = () => { workerBad = true; busyN = 0; for (const j of jobs.values()) queue.unshift(j.o, ...(jobsGeo.get(j.g) ?? [])); jobs.clear(); jobsGeo.clear(); workers.length = 0 }
+    workers.push(w)
+  } catch { workerBad = true; return null }
+  return w
 }
 function lowGeo(g, res) {
   const lo = new THREE.BufferGeometry()
@@ -72,6 +96,8 @@ function finish(o, g, n, scale, a, ea, b, eb) {
   if (b.length < (lv.length ? a.length : n) * 0.6) lv.push({ geo: lowGeo(g, b), errW: Math.max(eb * scale, lv[0]?.errW ?? 0) })
   cache.set(g, lv)
   if (o.parent) addItem(o, g, lv)
+  for (const o2 of jobsGeo.get(g) ?? []) if (o2.parent) addItem(o2, g, lv)
+  jobsGeo.delete(g)
 }
 function build(o) {
   const g = o.geometry
@@ -83,9 +109,10 @@ function build(o) {
   const w = getWorker()
   if (w) {   // 背景做：頂點、索引各複製一份送過去（原本那份還要拿來畫）
     const idx = new Uint32Array(g.index.array), id = ++jobId
-    jobs.set(id, { o, g, n: idx.length }); busy = true
-    w.postMessage({ id, P, idx }, [P.buffer, idx.buffer]); return
+    jobs.set(id, { o, g, n: idx.length }); w.busy = true; busyN++
+    w.wk.postMessage({ id, P, idx }, [P.buffer, idx.buffer]); return
   }
+  if (!workerBad) { queue.unshift(o); return }   // 背景執行緒都在忙：放回去等
   if (!simp) { queue.unshift(o); if (!simpAsked) { simpAsked = true; loadSimp() } return }
   const idx = g.index.array instanceof Uint32Array ? g.index.array : new Uint32Array(g.index.array)
   const scale = simp.getScale(P, 3)
@@ -98,11 +125,13 @@ function addItem(o, g, lv) { if (lv.length) items.push({ o, hi: g, lv, tris: g.i
 // 每格呼叫：排隊減面＋照距離換
 export function bigLodTick(scene, camera, dt, drawH) {
   if (OFF) return
-  if ((scanT += dt) > 3) { scanT = 0; scan(scene) }
-  if (!busy && queue.length && (workT += dt) > 0.15) {
-    workT = 0
+  if ((scanT += dt) > 3) { scanT = 0; const n0 = queue.length; scan(scene); if (queue.length !== n0) queue.sort((a, b) => (b.geometry.index?.count ?? 0) - (a.geometry.index?.count ?? 0)) }
+  if (workerBad) { if (queue.length && (workT += dt) > 0.15) { workT = 0; const o = queue.shift(); if (o.parent) build(o) } }   // 備援：主執行緒，一次一個
+  else for (let n = 0; n < POOL && queue.length && busyN < POOL; n++) {
     const o = queue.shift()
-    if (o.parent) build(o)
+    if (!o.parent) continue
+    if (jobsGeo.has(o.geometry)) { jobsGeo.get(o.geometry).push(o); continue }   // 同一個幾何已經送去減了（同一種鳥好幾隻）：等它回來一起用
+    const before = busyN; build(o); if (busyN > before) jobsGeo.set(o.geometry, [])
   }
   bigLodUpdate(camera, drawH)
 }
@@ -122,9 +151,9 @@ export function bigLodUpdate(camera, drawH = 1080) {
     const d = Math.max(0.5, _c.distanceTo(cp) - s.radius * sc)  // 到包圍球表面（保守：最近可能的點）
     const k = sc * pxK / d
     let lvl = 0
-    for (let j = 0; j < it.lv.length; j++) if (it.lv[j].errW * k < PX_MAX) lvl = j + 1
+    for (let j = 0; j < it.lv.length; j++) if (it.lv[j].errW * k < PX_MAX * pxK) lvl = j + 1
     if (lvl !== it.cur) { it.cur = lvl; o.geometry = lvl ? it.lv[lvl - 1].geo : it.hi }
     if (lvl) { low++; saved += it.tris - it.lv[lvl - 1].geo.index.count / 3 }
   }
-  bigLodStats.items = items.length; bigLodStats.queued = queue.length; bigLodStats.low = low; bigLodStats.savedK = Math.round(saved / 1000)
+  bigLodStats.items = items.length; bigLodStats.queued = queue.length + busyN; bigLodStats.low = low; bigLodStats.savedK = Math.round(saved / 1000)
 }

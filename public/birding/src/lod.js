@@ -17,8 +17,8 @@ const _fr = new THREE.Frustum(), _pm = new THREE.Matrix4(), _c = new THREE.Vecto
 const last = { p: new THREE.Vector3(1e9, 0, 0), q: new THREE.Quaternion(), fov: 0 }
 export const lodStats = { instances: 0, drawn: 0, grass: 0, grassDrawn: 0 }
 // 自動畫質（settings.js）會調這個：所有 LOD 距離乘上它（1＝原本、0.5＝一半的距離就開始變稀）
-export const lodQuality = { scale: 1, plantMin: 0.8 }   // plantMin：矮植物、草的距離最多縮到幾成（最低畫質 0.55）
-export const lodSetScale = (k, pm = 0.8) => { if (Math.abs(lodQuality.scale - k) > 1e-3 || lodQuality.plantMin !== pm) { lodQuality.scale = k; lodQuality.plantMin = pm; last.fov = 0 } }
+export const lodQuality = { scale: 1, plantMin: 0.8, grass: 1 }   // grass：草葉密度（2026-12-21 低畫質少畫幾成草葉）   // plantMin：矮植物、草的距離最多縮到幾成（最低畫質 0.55）
+export const lodSetScale = (k, pm = 0.8, gr = 1) => { if (Math.abs(lodQuality.scale - k) > 1e-3 || lodQuality.plantMin !== pm || lodQuality.grass !== gr) { lodQuality.scale = k; lodQuality.plantMin = pm; lodQuality.grass = gr; last.fov = 0 } }
 
 // 2026-12-16 FPS：針葉樹冠、卡片樹葉是「沒有索引」的幾何，一個三角形要算 3 次頂點（一片針葉 6 次，其實只有 4 個點）。
 // 平板的顯示卡主要就卡在這裡 → 登記時把「所有屬性都一樣」的點併起來加索引：畫出來一模一樣，頂點少三分之一以上。?weld=0 關掉（對照用）
@@ -479,7 +479,7 @@ export function lodUpdate(camera, force = false) {
     if (!_fr.intersectsSphere(sph)) f = 0
     // 2026-11-17 人在非洲：紅杉屏障／山脊後面（非洲以外）的草也不畫（整塊從底到頂都被擋住才算）
     else if (f > 0 && occ.on && (G.out ??= savK(G.c.x, G.c.z) < 0.05) && occHidden(G.c.x, G.c.y + 1.5, G.c.z, G.c.y - 0.6)) { f = 0; lodStats.occGrass = (lodStats.occGrass || 0) + 1 }
-    G.mesh.geometry.instanceCount = Math.round(G.n * f)
+    G.mesh.geometry.instanceCount = Math.round(G.n * f * lodQuality.grass)
     { const on = G.mesh.geometry.instanceCount > 0; if (on !== (G.mesh.layers.mask !== 0)) { if (on) G.mesh.layers.mask = G.mask0; else { G.mask0 ??= G.mesh.layers.mask; G.mesh.layers.mask = 0 } } }   // 0 根草的塊不發 draw call
     gd += G.mesh.geometry.instanceCount
   }

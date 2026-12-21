@@ -6,6 +6,7 @@
 //   解析度＝renderer 的 pixelRatio；陰影＝太陽陰影貼圖大小；倒影＝水面倒影的解析度／幾格更新一次；路燈＝晚上同時亮幾盞真的點光源
 import { PHONE, TABLET, CRASHES } from '../world.js'
 import { lodSetScale } from '../lod.js'
+import { bigLodSetPx } from '../biglod.js'
 import { inStoreXZ } from '../layout.js'
 import { t as tr } from '../i18n.js'
 
@@ -29,14 +30,18 @@ const RCAP = TABLET ? 1.5 : 2   // 12-15 平板最高 1.5 倍（Retina 2 倍的�
 // 倒影畫布跟著變成全尺寸＋4 倍抗鋸齒（量到濕地多 90 MB 顯示記憶體）、陰影 4096 再 64 MB → 走一走記憶體不夠、分頁被 Safari 砍掉重載
 //   上次被瀏覽器砍掉過（CRASHES，見 device.js）：上限再降一級、兩級
 const LMIN = (PHONE || TABLET) && !/[?&]evict=0/.test(location.search) ? 3 + CRASHES : 0
+// 2026-12-21 使用者：「學校電腦進遊戲非常卡」「網頁版用低面數，畢竟只是 Demo」→ 每一級多兩個欄位：
+//   big＝大網格、鳥模型減面允許的誤差倍數（biglod.js；越大越早換成低面數版本）、grass＝草葉密度
+//   再多一級「最低」（第 8 級）：解析度降到螢幕的 0.75 倍（以前電腦最低就是 1 倍）、植物距離、草再砍。只有第 7 級還跑不到目標才會降到這裡
 const LADDER = [
-  { res: Math.min(DPR, RCAP), shadow: 4096, reflect: [1, 2], lights: 8, lod: 1, name: tr('高') },
-  { res: Math.min(DPR, RCAP), shadow: 2048, reflect: [0.7, 3], lights: 6, lod: 0.85, name: tr('高') },
-  { res: Math.max(RMIN, Math.min(DPR, 1.6, RCAP)), shadow: 2048, reflect: [0.7, 3], lights: 6, lod: 0.7, name: tr('中') },
-  { res: Math.max(RMIN, Math.min(DPR, 1.4)), shadow: 1024, reflect: [0.4, 4], lights: 4, lod: 0.6, name: tr('中') },
-  { res: Math.max(RMIN, Math.min(DPR, 1.2)), shadow: 1024, reflect: [0.4, 4], lights: 4, lod: 0.5, name: tr('低') },
-  { res: RMIN, shadow: 1024, reflect: [0.4, 4], lights: 4, lod: 0.42, name: tr('低') },
-  { res: RLOW, shadow: 1024, reflect: [0.3, 6], lights: 4, lod: 0.32, plant: 0.55, name: tr('低') },
+  { res: Math.min(DPR, RCAP), shadow: 4096, reflect: [1, 2], lights: 8, lod: 1, big: 1, grass: 1, name: tr('高') },
+  { res: Math.min(DPR, RCAP), shadow: 2048, reflect: [0.7, 3], lights: 6, lod: 0.85, big: 1.3, grass: 1, name: tr('高') },
+  { res: Math.max(RMIN, Math.min(DPR, 1.6, RCAP)), shadow: 2048, reflect: [0.7, 3], lights: 6, lod: 0.7, big: 1.6, grass: 1, name: tr('中') },
+  { res: Math.max(RMIN, Math.min(DPR, 1.4)), shadow: 1024, reflect: [0.4, 4], lights: 4, lod: 0.6, big: 2, grass: 0.9, name: tr('中') },
+  { res: Math.max(RMIN, Math.min(DPR, 1.2)), shadow: 1024, reflect: [0.4, 4], lights: 4, lod: 0.5, big: 2.5, grass: 0.8, name: tr('低') },
+  { res: RMIN, shadow: 1024, reflect: [0.4, 4], lights: 4, lod: 0.42, big: 3, grass: 0.65, name: tr('低') },
+  { res: RLOW, shadow: 1024, reflect: [0.3, 6], lights: 4, lod: 0.32, plant: 0.55, big: 4, grass: 0.5, name: tr('低') },
+  { res: RLOW * 0.75, shadow: 1024, reflect: [0.3, 8], lights: 4, lod: 0.24, plant: 0.4, big: 6, grass: 0.35, name: tr('低') },
 ]
 // GPU 偵測：只看顯卡名稱猜一個起始等級（Safari 一律回「Apple GPU」、Firefox 會簡化，猜不到就從中間開始，交給效能測試修正）
 function guessLevel(renderer) {
@@ -50,7 +55,7 @@ function guessLevel(renderer) {
   if (/swiftshader|llvmpipe|software|basic render/i.test(name)) return 5
   if (/apple m\d+ (pro|max|ultra)|rtx|radeon rx [67]\d{3}|radeon pro w|arc a7/i.test(name)) return 0
   if (/apple m\d|gtx 1[06-9]|gtx 16|rx [5-9]\d{2}\b|rx 5\d{3}|radeon pro/i.test(name)) return 2
-  if (/intel|uhd|iris|hd graphics|mali|adreno|powervr|vega \d/i.test(name)) return 4
+  if (/intel|uhd|iris|hd graphics|mali|adreno|powervr|vega \d/i.test(name)) return 5   // 2026-12-21 4 → 5：內顯從更低的地方開始（跑得動會自己升回去），不用先卡十幾秒才降下來
   return 1
 }
 const DEFAULT = { preset: 'auto', sens: 1, fps: false, sound: true, music: 'mid', amb: 'high' }
@@ -71,7 +76,9 @@ export function createSettings({ world, player }) {
   function apply() {
     const L = LADDER[auto.level]
     const val = st.preset === 'auto' ? (k) => L[k] : (k) => OPTS[k].items[st[k]][1]
-    lodSetScale(st.preset === 'auto' ? L.lod : 1, st.preset === 'auto' ? L.plant ?? 0.8 : 0.8)
+    const man = { high: [1, 1], mid: [2, 0.9], low: [4, 0.5] }[st.res] ?? [1, 1]   // 手動畫質：照「解析度」那一項決定減面、草的密度
+    lodSetScale(st.preset === 'auto' ? L.lod : 1, st.preset === 'auto' ? L.plant ?? 0.8 : 0.8, st.preset === 'auto' ? L.grass : man[1])
+    bigLodSetPx(st.preset === 'auto' ? L.big : man[0])
     if (Math.abs(renderer.getPixelRatio() - val('res')) > 1e-3) renderer.setPixelRatio(val('res'))
     if (sun.shadow.mapSize.x !== val('shadow')) {
       sun.shadow.mapSize.setScalar(val('shadow'))
@@ -163,7 +170,7 @@ export function createSettings({ world, player }) {
   function render() {
     el.innerHTML = `<div class="sheet-head"><button class="back x" aria-label="${tr('關閉')}" title="${tr('關閉')}"><svg viewBox="0 0 24 24" width="18" height="18"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button><h2>${tr('設定')}</h2></div>
       <h3>${tr('畫質')}</h3>
-      <div class="row main"><div><b>${tr('整體畫質')}</b><small>${st.preset === 'auto' ? tr('依這台電腦的速度自動調整（目前第 {n}／7 級，約等於「{name}」）。顯示卡型號和效能只在你的電腦上用來挑畫質，不會傳出去、也不會存下來', { n: auto.level + 1, name: LADDER[auto.level].name }) : st.preset === 'custom' ? tr('電腦跑不順就調低（目前是自訂）') : tr('電腦跑不順就調低，或選「自動」')}</small></div>${seg('preset', PRESETS, st.preset)}</div>
+      <div class="row main"><div><b>${tr('整體畫質')}</b><small>${st.preset === 'auto' ? tr('依這台電腦的速度自動調整（目前第 {n}／7 級，約等於「{name}」）。顯示卡型號和效能只在你的電腦上用來挑畫質，不會傳出去、也不會存下來', { n: auto.level + 1, name: LADDER[auto.level].name }).replace(/([／\/] ?)7/, '$1' + LADDER.length) : st.preset === 'custom' ? tr('電腦跑不順就調低（目前是自訂）') : tr('電腦跑不順就調低，或選「自動」')}</small></div>${seg('preset', PRESETS, st.preset)}</div>
       ${st.preset === 'auto' ? '' : Object.entries(OPTS).map(([k, o]) => `<div class="row"><div><b>${o.label}</b><small>${o.hint}</small></div>${seg(k, o.items, st[k])}</div>`).join('')}
       <h3>${tr('操作')}</h3>
       <div class="row"><div><b>${tr('滑鼠靈敏度')}</b><small>${tr('轉頭的速度')}</small></div><div class="slider"><input type="range" min="0.3" max="2.5" step="0.1" value="${st.sens}"><span>${st.sens.toFixed(1)}</span></div></div>
