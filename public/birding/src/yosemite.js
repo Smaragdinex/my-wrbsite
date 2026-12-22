@@ -7,6 +7,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { ALP_SPURS, alpineHeight, alpineTrailDist, alpineStreamDist, domeRho, domeY, addCollider, addRailSeg, YOSE, CAMP, EAST, XG_ON } from './layout.js'
 import { TW_ROCK } from './xiangu-rock.js'
+import { xgKit } from './xiangu.js'
 import { mulberry32, fbm2 } from './noise.js'
 import { coniferGeo, needleMaterial } from './alpine.js'
 import { lodGrassCells } from './lod.js'
@@ -794,6 +795,7 @@ export function buildYosemite(scene, { lib } = {}) {
       const m = new THREE.Mesh(fg, mat); m.renderOrder = ro; g.add(m)
     }
     // 2026-11-12 兩段式：上段細瀑（寬 3～4.5 m、約 22 m）落在岩棚上；岩棚上一片薄薄的水流到岩簷口；下段寬水簾（頂 5～6 m、底 11～13 m）落進湖裡
+    const XF = { x: 199.5, hw: 2.9 }, xgLip = [92.3, 92.0, 91.9, 91.4, 90.9, 90.5, 90.4, 90.4], xgLipZ = (x) => { const k = Math.min(6.999, Math.max(0, x - 196)), i = Math.floor(k); return xgLip[i] + (xgLip[i + 1] - xgLip[i]) * (k - i) - 0.2 }   // 仙谷岩棚前緣（x 196～203 每 1 m 量的岩石邊）
     const REC = YOSE.rec(F.x), shelfY = SHELF_Y, zUp = fz + REC, zLipW = fc.lip ? fc.lip.z - 0.35 : fz
     const tier = (yA, yB, zA, wTop, wBot, back, outK, mat, ro, v0 = 0) => {
       const N = 30, P = [], U = [], I = []
@@ -861,7 +863,7 @@ export function buildYosemite(scene, { lib } = {}) {
       for (let a = 0; a < NA; a++) { const [ex, ez] = mpRim(a / NA * TAU), t = 1 + (0.6 + 0.25 * Math.sin(a * 1.7)) / 3.4, [qx, qz] = offWalk(lerpN(MP.x, ex, t), lerpN(MP.z, ez, t)); P.push(qx, shelfY + 0.015, qz); E.push(-1) }
       for (let r = 0; r < NR + 1; r++) for (let a = 0; a < NA; a++) { const a2 = (a + 1) % NA, p = r * NA + a, q = r * NA + a2, u = p + NA, w = q + NA; I.push(p, u, q, q, u, w) }
       const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); pg.setAttribute('aEdge', new THREE.Float32BufferAttribute(E, 1)); pg.setIndex(I)
-      const pm = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      const pm = new THREE.ShaderMaterial({ transparent: true, depthWrite: XG_ON, polygonOffset: XG_ON, polygonOffsetFactor: 2, polygonOffsetUnits: 8, side: XG_ON ? THREE.FrontSide : THREE.DoubleSide,   /* 2026-12-22 仙谷：從下面看不到潭底面、站在上面不會透出往下掉的瀑布 */
         uniforms: { uT, uDay: dayLight, uSun: sunDirU, uImp: { value: new THREE.Vector2(MP.ix, MP.iz) }, uOut: { value: new THREE.Vector3(F.x, MP.z - MP.rz * 0.55, MP.z - MP.rz * 1.05) }, uLip: { value: zLipW } },
         vertexShader: `attribute float aEdge; varying float vE; varying vec3 vW; void main(){ vE = aEdge; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
         fragmentShader: `
@@ -913,12 +915,12 @@ export function buildYosemite(scene, { lib } = {}) {
       // 2026-11-15 使用者（照片圈舊欄杆、懸空的石頭草）「這邊是一個湖的感覺，水再往下流」＋ChatGPT 概念圖（docs/acceptance-1113/shelf_lake_concept.png）：
       // 岩廊外面整片岩棚變成一個湖（約 14 × 9 m）：水面比步道低 0.1 m、塞到石緣底下；前緣一道 7.5 m 寬的天然岩唇，水整片翻下去接下段瀑布。
       // 範圍＝岩廊中線圍起來的 U 形裡面、離中線 1.2 m 以外、岩唇線（lipZ）以內；0.25 m 一格，水深（aEdge）照離岸距離
-      const LAKE_Y = SHELF_Y + 0.16,   /* 岩棚岩面在步道 -0.3～+0.3 m：水面比步道低的話整片被岩石蓋住 → 比步道高 0.16 m、比石緣頂（+0.34）低，石緣當堤 */ lipZ = (x) => 90.55 + 0.6 * Math.max(0, Math.min(1, (198 - x) / 1.6))
+      const LAKE_Y = SHELF_Y + 0.16,   /* 岩棚岩面在步道 -0.3～+0.3 m：水面比步道低的話整片被岩石蓋住 → 比步道高 0.16 m、比石緣頂（+0.34）低，石緣當堤 */ lipZ = (x) => XG_ON ? xgLipZ(x) : 90.55 + 0.6 * Math.max(0, Math.min(1, (198 - x) / 1.6))
       const WK = TR.pts.map((p, i) => [p[0], p[1], i]).filter(([, , i]) => TR.kind[i] === 'gal' && Math.abs(TR.yy[i] - shelfY) < 1.2)
       const poly = WK.filter(([x]) => x > 190.5 && x < 209.5).map(([x, z]) => [x, z]); poly.push(poly.at(-1)[0] < poly[0][0] ? [192.6, 90.9] : [208.2, 90.2], poly.at(-1)[0] < poly[0][0] ? [208.2, 90.2] : [192.6, 90.9])   // U 形從兩頭沿岩唇封起來（直接連頭尾會斜切掉整個前半）
       const inPoly = (x, z) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [xi, zi] = poly[i], [xj, zj] = poly[j]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c } return c }
       const LX0 = 189, LZ0 = 89.6, LC = 0.25, LNX = 88, LNZ = 50
-      const inside = (x, z) => z > (Math.abs(x - F.x - 0.4) < 3.6 ? lipZ(x) + 0.05 : 92.7) &&   /* 只有中間 7.5 m 的岩唇讓水翻下去；兩邊底下是空的，水停在岩棚上 */ inPoly(x, z) && WK.every(([px, pz]) => Math.hypot(px - x, pz - z) > 1.2)
+      const inside = (x, z) => z > ((XG_ON ? Math.abs(x - XF.x) < XF.hw : Math.abs(x - F.x - 0.4) < 3.6) ? lipZ(x) + 0.05 : 92.7) &&   /* 只有中間 7.5 m 的岩唇讓水翻下去；兩邊底下是空的，水停在岩棚上 */ inPoly(x, z) && WK.every(([px, pz]) => Math.hypot(px - x, pz - z) > 1.2)
       const IN = new Uint8Array((LNX + 1) * (LNZ + 1)); for (let j = 0; j <= LNZ; j++) for (let i = 0; i <= LNX; i++) IN[j * (LNX + 1) + i] = inside(LX0 + i * LC, LZ0 + j * LC) ? 1 : 0
       const DIST = new Float32Array(IN.length).fill(99); for (let j = 0; j <= LNZ; j++) for (let i = 0; i <= LNX; i++) { if (!IN[j * (LNX + 1) + i]) continue; let b = 99
         for (let dj = -10; dj <= 10; dj++) for (let di = -10; di <= 10; di++) { const ii = i + di, jj = j + dj; if (ii < 0 || jj < 0 || ii > LNX || jj > LNZ || !IN[jj * (LNX + 1) + ii]) b = Math.min(b, Math.hypot(di, dj) * LC) } DIST[j * (LNX + 1) + i] = b }
@@ -942,8 +944,8 @@ export function buildYosemite(scene, { lib } = {}) {
         for (let k = 0; k <= N3; k++) for (let c = 0; c <= SX; c++) { const t = k / N3, u = c / SX, x = F.x + 0.4 + (u * 2 - 1) * SW, z0s = lipZ(x) - 0.02, z = z0s + (zLipW - z0s) * t, yEnd = YOSE.lake.water + 0.3, y = t < 0.25 ? lerpN(LAKE_Y + 0.01, shelfY - 2.0, Math.pow(t / 0.25, 1.5)) : lerpN(shelfY - 2.0, yEnd, (t - 0.25) / 0.75), zz = t < 0.25 ? z0s + (zLipW - 0.9 - z0s) * Math.pow(t / 0.25, 0.7) : zLipW - 0.9 - 0.8 * (t - 0.25); P3.push(x + (u * 2 - 1) * 0.25 * t, y, zz)   /* 一路落到下面的湖（概念圖：第二道瀑布），先往前彎出岩唇再直直落 */   /* 往下 4.5 m 接到下段瀑布裡（以前只翻 0.4 m，正面看不到第二道瀑布） */; U3.push(u, t) }
         for (let k = 0; k < N3; k++) for (let c = 0; c < SX; c++) { const a = k * (SX + 1) + c, b = a + 1, d = a + SX + 1, e = d + 1; I3.push(a, b, d, b, e, d) }
         const g3 = new THREE.BufferGeometry(); g3.setAttribute('position', new THREE.Float32BufferAttribute(P3, 3)); g3.setAttribute('uv', new THREE.Float32BufferAttribute(U3, 2)); g3.setIndex(I3)
-        const m3 = new THREE.Mesh(g3, fallMat({ spd: 0.8, a: 0.75, dark: 0.15 })); m3.renderOrder = 5; m3.name = 'midSpill'; g.add(m3)
-        { const g4 = g3.clone(); g4.translate(0.35, 0, 0.18); const m4s = new THREE.Mesh(g4, fallMat({ spd: 0.55, a: 0.45, dark: 0.3 })); m4s.renderOrder = 4; m4s.name = 'midSpillBack'; g.add(m4s) }   // ChatGPT 第 2 輪：兩層錯開的水簾，一層快一層慢，看起來是一整片水而不是一條條白線
+        const m3 = new THREE.Mesh(g3, fallMat({ spd: 0.8, a: 0.75, dark: 0.15 })); m3.renderOrder = 5; m3.name = 'midSpill'; if (!XG_ON) g.add(m3)
+        { const g4 = g3.clone(); g4.translate(0.35, 0, 0.18); const m4s = new THREE.Mesh(g4, fallMat({ spd: 0.55, a: 0.45, dark: 0.3 })); m4s.renderOrder = 4; m4s.name = 'midSpillBack'; if (!XG_ON) g.add(m4s) }   // ChatGPT 第 2 輪：兩層錯開的水簾，一層快一層慢，看起來是一整片水而不是一條條白線
         if (false) { const under = new THREE.Mesh(g3, new THREE.MeshBasicMaterial({ color: new THREE.Color(0.16, 0.3, 0.28), transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide, fog: true })); under.renderOrder = 4; under.name = 'midSpillSheet'; g.add(under) } }   // ChatGPT：水簾要是一整片（以前只有一條條白線、中間是空的）
       // 水潭邊的岩石（掃描的真岩石）：圍一圈、高出水面 0.2～0.6 m；前面的出水口留 3 m、後面是岩壁不用放；水裡兩三顆露出來
       if (lib) {
@@ -984,6 +986,18 @@ export function buildYosemite(scene, { lib } = {}) {
       for (let x = 193.6; x <= 208.4; x += 0.45) addCollider(x, YOSE.base(x) - 0.45, 0.3, shelfY + 1.2, shelfY - 0.5)   // 整條前緣擋住（出水口那 3 m 也是）
       if (false) { for (const p of pp) CHAIN.posts.push(p); for (const sgm of sg) CHAIN.segs.push(sgm) }   // 2026-11-15 使用者「舊的殘留 railing 要移除，它們是懸空的」：岩棚前緣那排鐵鍊（湖的設計之後前面是岩唇瀑布）
     }
+    // 2026-12-22 使用者「外面的瀑布的水倒湖，改成跟天坑裡面瀑布做法一樣」：下段改成跟仙谷天坑同一種水——四層連續的水幕（xgKit.fallMat）從岩唇一路落到湖面、
+    // 湖面上一片落水白沫；以前的 7 股舊水簾、白點水花、切成一條條的水霧、湖面碎白片都不用了
+    if (XG_ON) { const P = [], N = [], U = [], W = [], I = [], NX = 32, NF = 5, NY = 34, G9 = 9.8, yTop = shelfY + 0.18, zHit = 87.1, T1 = Math.sqrt(2 * (yTop - poolY) / G9)
+      for (let ly = 0; ly < 4; ly++) { const b0 = P.length / 3, off = [0, -0.35, 0.35, -0.65][ly], ws = [1, 0.95, 1.04, 0.72][ly]
+        for (let j = 0; j <= NF + NY; j++) for (let i = 0; i <= NX; i++) { const u = i / NX, s = (u * 2 - 1) * ws, x0 = XF.x + s * XF.hw, zl = xgLipZ(x0), f = Math.max(0, (j - NF) / NY), tt = T1 * Math.sqrt(f * f * 0.5 + f * 0.5)
+          const pre = Math.min(1, j / NF), q = (tt / T1) ** 2, wob = 0.16 * Math.sin(x0 * 1.9 + ly * 2.1) * Math.min(1, q * 4)
+          P.push(x0 + s * 0.45 * q, j < NF ? yTop - 0.02 + 0.02 * pre : yTop - (yTop - poolY + 0.06) * q, zl + (1 - pre) * 1.5 - (zl - zHit) * (tt / T1) + (off + wob) * Math.min(1, q * 3)); N.push(0, 0.2, -1)
+          U.push(s * XF.hw, j < NF ? -0.9 * (1 - pre) : tt); W.push(u, 0.05 + 0.95 * pre, ly / 4, j < NF ? 0 : q) }
+        for (let j = 0; j < NF + NY; j++) for (let i = 0; i < NX; i++) { const a = b0 + j * (NX + 1) + i, b = a + 1, c = a + NX + 1; I.push(a, c, b, b, c, c + 1) } }
+      { const b0 = P.length / 3, hw = XF.hw * 1.6; for (const [a, b] of [[0, -1], [1, -1], [0, 1], [1, 1]]) { P.push(XF.x + (a * 2 - 1) * hw, poolY + 0.05, zHit - 0.35 + b * 2.7); N.push(0, 1, 0); U.push((a * 2 - 1) * hw, b * 2.3); W.push(a, 1, 1, 1) } I.push(b0, b0 + 2, b0 + 1, b0 + 1, b0 + 2, b0 + 3) }
+      const fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); fg.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); fg.setAttribute('aUv', new THREE.Float32BufferAttribute(U, 2)); fg.setAttribute('aW', new THREE.Float32BufferAttribute(W, 4)); fg.setIndex(I); fg.computeBoundingSphere()
+      const fm = new THREE.Mesh(fg, xgKit.fallMat()); fm.renderOrder = 5; fm.name = 'xgLowFall'; fm.userData.noMerge = true; g.add(fm) }
     // 下段
     const yLipW = shelfY - 0.4
     // 2026-11-13 Pass 1A-R（ChatGPT：側邊的水不能從步道底下憑空冒出來）：下段 7 股全部從岩棚出水口（4.4 m）翻下來；
@@ -997,9 +1011,9 @@ export function buildYosemite(scene, { lib } = {}) {
       { a: 1.7, b: 4.2, w0: 0.85, w1: 1.7, th: 0.2, k: 1.35, al: 0.65 },
       { a: 1.95, b: 6.9, w0: 0.65, w1: 1.5, th: 0.15, k: 1.7, al: 0.5, hit: [0.5, 0.35, 0.18] },
     ]
-    strands(yLipW, poolY, zLipW, LOW7, { back: 0.1, outK: 2.0, mat: fallMat({ spd: 0.7, a: 0.45, dark: 0.35, strand: 1 }), ro: 3 })
-    strands(yLipW, poolY, zLipW, LOW7.map((q) => ({ ...q, w0: q.w0 * 1.08, w1: q.w1 * 1.08 })), { back: 0.25, outK: 3.0, mat: fallMat({ spd: 1.0, a: 0.8, strand: 1 }), ro: 4 })
-    strands(yLipW, poolY, zLipW, LOW7.map((q) => ({ ...q, w0: q.w0 * 1.2, w1: q.w1 * 1.25, th: q.th + 0.2 })), { back: 0.6, outK: 3.8, mat: fallMat({ spd: 1.35, a: 0.36, low: 1, strand: 1 }), ro: 5, v0: 0.3 })
+    if (!XG_ON) strands(yLipW, poolY, zLipW, LOW7, { back: 0.1, outK: 2.0, mat: fallMat({ spd: 0.7, a: 0.45, dark: 0.35, strand: 1 }), ro: 3 })
+    if (!XG_ON) strands(yLipW, poolY, zLipW, LOW7.map((q) => ({ ...q, w0: q.w0 * 1.08, w1: q.w1 * 1.08 })), { back: 0.25, outK: 3.0, mat: fallMat({ spd: 1.0, a: 0.8, strand: 1 }), ro: 4 })
+    if (!XG_ON) strands(yLipW, poolY, zLipW, LOW7.map((q) => ({ ...q, w0: q.w0 * 1.2, w1: q.w1 * 1.25, th: q.th + 0.2 })), { back: 0.6, outK: 3.8, mat: fallMat({ spd: 1.35, a: 0.36, low: 1, strand: 1 }), ro: 5, v0: 0.3 })
     // 2026-11-13 使用者（ChatGPT 生的「龍岩窟」參考圖：「做一樣」）：岩廊外面整段都要有水簾，不是只有中間 8 m 那道瀑布。
     // 從上層岩廊的岩頂邊緣（滲出來的水）一路落到下層岩廊底下，貼著退進去的岩面（離岩面 0.35 m，往下越落越往外）。
     // 水簾 shader 的左右邊會淡出 → 用 6 m 寬、每 4 m 一片互相重疊的水簾拼成一整面；每片給不同的 aSeed，紋路才不會一模一樣
@@ -1105,6 +1119,7 @@ export function buildYosemite(scene, { lib } = {}) {
           foam += mid * smoothstep(0.42, 0.68, nA * 0.6 + nB * 0.5) * 0.85 * smoothstep(0.2, 0.45, segK + nC * 0.4);   // 破碎的弧，一段段斷開           // 2.5～5 m：破碎、一塊塊往外散
           foam += outer * smoothstep(0.66, 0.86, nB * 0.7 + nC * 0.4) * 0.38;           // 5～9 m：零星的泡沫線
           foam += smoothstep(14.0, 8.0, dI) * (1.0 - lkImp) * smoothstep(0.8, 0.92, lfbm(adv * 2.2 + 21.0)) * 0.12;   // 再遠：順著流向的細泡沫
+          float foamFall = foam;
           float shore = smoothstep(0.32, 0.06, lkDep);                                // 岸邊 0.2～0.6 m：一小段一小段，不是一整圈白線
           foam += shore * smoothstep(0.55, 0.78, lfbm(q * 1.4 + t * 0.15)) * 0.5;
           // 2026-11-15 使用者（畫箭頭：湖水往石堰、往橋下流）＋ChatGPT（出水口三段：離喉口 11 m 開始收、3 m 內最快）：
@@ -1124,6 +1139,7 @@ export function buildYosemite(scene, { lib } = {}) {
                 st += wk * (smoothstep(0.86, 0.93, lvn(c1)) * 0.5 + smoothstep(0.88, 0.95, lvn(c2 + 3.0)) * 0.3) * (0.75 + 0.6 * smoothstep(4.0, 1.5, rr)); }   // 斷成 0.3～1.5 m 一段、細；喉口 2 m 內多一點
               foam += wC * st * 0.09 * smoothstep(45.0, 10.0, length(vViewPosition));   // 遠處細線會閃 → 淡掉
             } }
+          ${XG_ON ? 'foam -= foamFall;   /* 落水白沫改由瀑布那片水自己畫 */' : ''}
           lkFoam = clamp(foam, 0.0, 1.0);
           // 波紋（法線用的斜率）：四個方向、波長 0.35～2.4 m；平靜處振幅約 1 cm、落水附近 4～12 cm
           float A = mix(0.0045, 0.06, lkImp * lkImp);
@@ -1136,7 +1152,7 @@ export function buildYosemite(scene, { lib } = {}) {
           // 水色：照水深（淺處透、偏綠褐看得到底；深處暗藍綠），翻騰的水帶一點氣泡的青白
           vec3 shallowC = vec3(0.07, 0.2, 0.19), deepC = vec3(0.016, 0.06, 0.075);   // 2026-11-14 淺水偏湖水的藍綠（以前偏綠褐，跟沙底混成乳白）
           diffuseColor.rgb = mix(shallowC, deepC, smoothstep(0.08, 2.6, lkDep));
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.78, 0.78), core * 0.35 * (1.0 - holes));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.78, 0.78), core * ${XG_ON ? '0.12' : '0.35 * (1.0 - holes)'});
           diffuseColor.a = mix(0.7, 0.95, smoothstep(0.05, 1.6, lkDep)) * smoothstep(0.0, 0.05, lkDep);   // 2026-11-14 淺水再不透一點（0.52→0.7）：看起來是湖水，不是一片透明   // 2026-11-14 使用者（淺水顏色錯誤）：0.3 太透，淺色沙底整片透出來變成乳白色 → 0.52
           // 2026-11-14 使用者（東湖照片）「這裡水不見」：這個材質東湖、凹槽也在用，淡出只能做在出水口那一側（西南），不然整片東湖被淡成透明
           // 2026-11-14 使用者（西岸照片）「黃色那邊判斷是 transparent，應該是湖水顏色」：以前整個西南象限的湖緣都淡掉，西岸底下沒有河面 → 透出沙底、邊緣一道垂直的切面。
@@ -1207,9 +1223,9 @@ export function buildYosemite(scene, { lib } = {}) {
     for (const [n, r0, r1, op, s0, s1, h0, h1] of [[16, 0, 5, 1.0, 4, 8, 0.2, 6], [10, 5, 12, 0.35, 5, 9, 0.8, 8], [5, 12, 25, 0.08, 6, 9, 1.5, 9]]) for (let k = 0; k < n; k++) {   // 2026-11-14 落水處濃很多（0.34→0.7，貼圖本身也比較實）
       const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: cloudT, transparent: true, depthWrite: false, opacity: 0, rotation: rnd() * TAU })), dx = (rnd() - 0.5) * 2, r = r0 + rnd() * (r1 - r0)
       const p0 = V(F.x + dx * (r0 < 1 ? 5.5 : 8 + r * 0.4), poolY + h0 + rnd() * (h1 - h0), zImpM - r * (0.6 + 0.4 * rnd()))
-      sp.position.copy(p0); sp.scale.setScalar(s0 + rnd() * (s1 - s0)); sp.userData = { ph: rnd() * TAU, p0, k: op * (0.7 + 0.6 * rnd()), drift: 0.6 + rnd() * 0.8 }; sp.renderOrder = 6; g.add(sp); mist.push(sp)
+      sp.position.copy(p0); sp.scale.setScalar(s0 + rnd() * (s1 - s0)); sp.userData = { ph: rnd() * TAU, p0, k: op * (0.7 + 0.6 * rnd()), drift: 0.6 + rnd() * 0.8 }; sp.renderOrder = 6; if (XG_ON) { if (k >= 5 || r0 > 0) continue; sp.userData.k = 0.1 + 0.05 * (k % 2); p0.y = poolY + sp.scale.x * 0.5 + 0.4 + k * 0.7; sp.position.copy(p0) }   /* 2026-12-22 以前 31 團被水面切成一條條橫帶 */ g.add(sp); mist.push(sp)
     }
-    for (let k = 0; k < 9; k++) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: cloudT, transparent: true, depthWrite: false, opacity: 0.3, rotation: rnd() * TAU })); const p0 = V(F.x + (rnd() - 0.5) * 5, SHELF_Y + 0.6 + rnd() * 3.2, fz + YOSE.rec(F.x) - 1.2 - rnd() * 2.2); sp.position.copy(p0); sp.scale.setScalar(2.2 + rnd() * 3); sp.userData = { ph: rnd() * TAU, p0, k: 0.4, drift: 0.3 }; sp.renderOrder = 6; g.add(sp); mist.push(sp) }   // 2026-11-12 中段水潭上面的水霧（落點 2～3 m 內濃）
+    for (let k = 0; k < 9; k++) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: cloudT, transparent: true, depthWrite: false, opacity: 0.3, rotation: rnd() * TAU })); const p0 = V(F.x + (rnd() - 0.5) * 5, SHELF_Y + 0.6 + rnd() * 3.2, fz + YOSE.rec(F.x) - 1.2 - rnd() * 2.2); sp.position.copy(p0); sp.scale.setScalar(2.2 + rnd() * 3); sp.userData = { ph: rnd() * TAU, p0, k: 0.4, drift: 0.3 }; sp.renderOrder = 6; if (XG_ON) continue; g.add(sp); mist.push(sp) }   // 2026-11-12 中段水潭上面的水霧（落點 2～3 m 內濃）
     // 2026-11-13 岩廊的氛圍（使用者：「氛圍也要對」，參考圖 docs/acceptance-1113/chatgpt_gallery_ref.png）：
     // 陽光穿過水簾斜斜照進廊道——一道道暖色光束（兩片交叉的面，從欄杆外的水簾斜到靠內側的地板）＋落在地板上一塊塊會晃的光斑（水簾晃，光就跟著閃）；
     // 廊道裡一團團水霧從靠岩壁那側飄向水簾（用上面瀑布水霧同一套 sprite、同一個更新）。晚上、陰天跟著變暗
@@ -1274,8 +1290,8 @@ export function buildYosemite(scene, { lib } = {}) {
     for (let i = 0; i < NS; i++) reset(i, true)
     const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(sp, 3))
     const sprayM = new THREE.PointsMaterial({ color: 0xffffff, size: 0.2, transparent: true, opacity: 0.6, depthWrite: false, map: mistT, blending: THREE.AdditiveBlending })
-    const spray = new THREE.Points(sg, sprayM); spray.frustumCulled = false; spray.renderOrder = 7; g.add(spray)
-    sprayU = (dt) => { sprayM.color.setScalar(0.1 + 0.9 * dayLight.value); for (let i = 0; i < NS; i++) { sv[i].y -= 3.2 * dt; sv[i].multiplyScalar(1 - 0.9 * dt); sp[i * 3] += sv[i].x * dt; sp[i * 3 + 1] += sv[i].y * dt; sp[i * 3 + 2] += sv[i].z * dt; if (sp[i * 3 + 1] < poolY || rnd() < 0.004) reset(i, false) } sg.attributes.position.needsUpdate = true }
+    const spray = new THREE.Points(sg, sprayM); spray.frustumCulled = false; spray.renderOrder = 7; if (!XG_ON) g.add(spray)
+    if (!XG_ON) sprayU = (dt) => { sprayM.color.setScalar(0.1 + 0.9 * dayLight.value); for (let i = 0; i < NS; i++) { sv[i].y -= 3.2 * dt; sv[i].multiplyScalar(1 - 0.9 * dt); sp[i * 3] += sv[i].x * dt; sp[i * 3 + 1] += sv[i].y * dt; sp[i * 3 + 2] += sv[i].z * dt; if (sp[i * 3 + 1] < poolY || rnd() < 0.004) reset(i, false) } sg.attributes.position.needsUpdate = true }
   }
 
   // ---------- 秘境瀑布步道（2026-11-12；路線 layout.js YOSE.stairs、設計 docs/GORGE_ROUTE.txt）----------
