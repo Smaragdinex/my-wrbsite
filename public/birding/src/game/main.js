@@ -210,7 +210,8 @@ addEventListener('keydown', (e) => {
 // 2026-11-10 使用者：從左邊出來（以前在右下，光被手上的相機擋住）、不要那麼亮、柔和 → 亮度 90→32、邊緣全柔（penumbra 0.95）、角度放寬、偏暖
 let guideHi = false, guideBg = null, albKey = ''
 const GUIDE_FREEZE = !/[?&]guidebg=0/.test(location.search)
-const torch = new THREE.SpotLight(0xffe6c4, 32, 30, 0.55, 0.95, 1.5)
+// 2026-12-22 使用者：太暗、晚上看不到遠處 → 照 150 公尺、光圈加寬，衰減放慢（1.5→0.6：遠處亮、近處不死白）
+const torch = new THREE.SpotLight(0xffe6c4, 32, 150, 0.7, 0.95, 0.6)
 torch.position.set(-0.32, -0.08, -0.3); torch.target.position.set(0.4, -0.7, -10)
 // 2026-11-10 使用者：第一次按手電筒都會卡 → 以前開關是 visible，燈的數量一變，所有材質的 shader 都要重新編譯（卡 1～2 秒）。
 // 改成燈一直在場景裡、關的時候亮度 0（shader 一開始就編好含這盞燈的版本）
