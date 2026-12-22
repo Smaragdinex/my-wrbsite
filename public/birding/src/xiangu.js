@@ -221,7 +221,7 @@ function build(scene, { bin, idx, place }, { lib, kit }) {
             vec2 f1 = p.xz - vec2(217.2, 149.1), f2 = p.xz - vec2(209.9, 183.7), f3 = p.xz - vec2(181.4, 168.0);
             float foot = (exp(-dot(f1, f1) / 34.0) + exp(-dot(f2, f2) / 26.0) + exp(-dot(f3, f3) / 26.0)) * smoothstep(47.0, 35.5, p.y) * (0.5 + 0.9 * n2(p.xz * 0.35 + vec2(uT * 0.05, p.y * 0.3 - uT * 0.11)));
             float dens = 0.010 + 0.014 * smoothstep(52.0, 36.0, p.y) + foot * 0.05;
-            beam += L * dens * dt * air; mist += foot * dt * air * mix(0.4, 1.0, xgPitLit(p)); }
+            beam += L * dens * dt * air * smoothstep(79.0, 71.0, p.y); /* 12-22 頂端漸淡：站在井口平視才不會看到一條水平亮線 */ mist += foot * dt * air * mix(0.4, 1.0, xgPitLit(p)); }
           float mu = dot(d, uXgSun), ph = 0.6 + 0.7 * pow(max(mu, 0.0), 3.0), day = smoothstep(0.2, 0.85, uDay);
           float cam = smoothstep(44.0, 34.0, length(oo)) * smoothstep(100.0, 88.0, o.y) * smoothstep(24.0, 30.0, o.y);   /* 鏡頭離開天坑就淡掉：不寫深度測試，站在山外面不能隔著岩壁看到光 */
           vec3 c = (vec3(1.0, 0.9, 0.66) * (1.0 - exp(-beam * 1.1)) * ph * 0.5 + vec3(0.74, 0.84, 0.88) * (1.0 - exp(-mist * 0.02)) * 0.3) * day * cam;
