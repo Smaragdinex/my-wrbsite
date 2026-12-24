@@ -405,7 +405,7 @@ const presence = createPresence({ world, camera, flight, hud, state, save, rec: 
 let phoneWas = false
 const phone = createPhone({ world, camera, hud, state, presence, comm, nav, MAP, places: () => mapView.places(), getHour: () => hour, player, onSpot: (o) => { mapView.mark(o)
   // 問 Irene 鳥在哪：圈好之後把那個圈當成導航目的地交回去（圈跟著鳥移、拍到就結束；現在不在的鳥不導航）。2026-12-18 不再直接開始導航：Irene 先問、玩家說要才導（phone.js navYes）
-  const m = mapView.marks.find((x) => x.id === o.id); return m && !o.when ? { id: o.id, name: o.name, kind: 'bird', x: m.x, z: m.z, r: m.r, pos: () => m, alive: () => mapView.marks.includes(m) } : null } }); window.__phoneObj = phone   // 2026-11-27 P：打電話問老闆鳥在哪
+  const m = mapView.marks.find((x) => x.id === o.id); return m && !o.when ? { id: o.id, name: o.name, kind: 'bird', x: m.x, z: m.z, r: m.r, pos: () => m, alive: () => mapView.marks.includes(m) } : null }, onChip: () => guide.close() }); window.__phoneObj = phone   // 2026-11-27 P：打電話問老闆鳥在哪
 // 串流載入：還沒有模型的鳥在背景由近到遠補上；補上一隻就接上驚飛和出沒時段
 // 2026-11-12 使用者：稀有的鳥讀完再讓牠飛入——稀有、非常稀有的排到最後才載（進場時先把常見的載完，畫面比較快齊）；
 // 載好的時候玩家在附近（6～130 m）就從遠處飛進來降落，不是憑空出現
@@ -417,8 +417,13 @@ world.streamBirds({ late: isRare, onReady: (b) => {
   if (!REC && !see && isRare(b) && !b.absent) { const d = b.target.distanceTo(camera.position); if (d > 6 && d < 130 && flight.canFly(b)) { try { if (flight.arrive(b) !== false) b.revealWait = false } catch (e) { console.warn('[arrive]', b.def.id, e) } } }   // 飛進來的鳥本來就看得到在飛，不用等
 } })
 function tick(dt, t) {
-  presence.update(hour, dt); phone.update(dt)
-  if (mapTipT > 0 && !phone.on && (mapTipT -= dt) <= 0) mapTip.hidden = true
+  presence.update(hour, dt)
+  // 2026-12-25 使用者：手機會擋住圖鑑 → 圖鑑開著時手機縮成右下角一顆小膠囊，書沉下去再原樣拿回來；看照片、跟老闆買賣也先收起來（phone.js tuck）
+  // 圖鑑用 Esc 關會先回到選單：選單開著時繼續收著，按「繼續」才拿回來
+  { const book = guide.isOpen || guide.st.t > 0.25; document.body.classList.toggle('book-up', book)
+    phone.tuck(book || album.isOpen || shop.isOpen || product.isOpen || (phone.tucked && !startEl.hidden), book) }
+  phone.update(dt)
+  if (mapTipT > 0 && !phone.on && !guide.isOpen && (mapTipT -= dt) <= 0) mapTip.hidden = true
   touch?.update()
   if (!panelOpen() && !menuCam) player.update(dt)
   cam.update(dt)
@@ -436,14 +441,14 @@ function tick(dt, t) {
   { const on = !!phone.on
     if (on && !phoneWas) cam.state.raised = false
     else if (on && (cam.state.raised || cam.panelOpen)) phone.hang()
-    else if (on && !(startEl.hidden && !appraisal.watching && !appraisal.framing)) phone.hang()   // 回到選單、看老闆評照片：這時候不畫手（見下面 vm.render），電話也一起掛掉，不然只剩一塊畫面浮在那裡
+    else if (on && (appraisal.watching || appraisal.framing || (!startEl.hidden && (phone.calling || !phone.tucked)))) phone.hang()   // 回到選單、看老闆評照片：這時候不畫手（見下面 vm.render），電話也一起掛掉，不然只剩一塊畫面浮在那裡
     phoneWas = on }
-  vm.update(dt, { raise: cam.state.raised ? 1 : 0, view: 0, speed: flight.speed, t, phone: phone.on ? 1 : 0, phoneRect: phone.target() })
+  vm.update(dt, { raise: cam.state.raised ? 1 : 0, view: 0, speed: flight.speed, t, phone: phone.on && !phone.tucked ? 1 : 0, stow: phone.on, phoneRect: phone.target() })
   phone.place(vm.phoneQuad(), vm.phoneReady)   // 通話畫面貼到 3D 手機的螢幕上
   // 2026-12-16 使用者：拍照、打電話時右上的錢、時間、天氣、任務不要蓋在相機和手機上面。手和相機畫在 3D 畫布裡，網頁文字一定在它上面 →
   // 從舉起／拿出來，到整個放下、收好為止都藏起來（game.css）；提示和拍完的訊息照樣出現
   document.body.classList.toggle('cam-raised', !!(cam.state.raised || vm.st.raise > 0.04 || phone.on || vm.phoneQuad()))
-  if (phone.on) phone.setMask(vm.fingerMask(renderer, scene))   // 指尖蓋到畫面的地方從介面上挖掉（露出底下 3D 的手指）
+  if (phone.on && !phone.tucked) phone.setMask(vm.fingerMask(renderer, scene))   // 指尖蓋到畫面的地方從介面上挖掉（露出底下 3D 的手指）
   cam.state.vfReady = vm.st.raise > 0.85
   world.tick(t, dt)
   store.tick(t, dt, camera, { play: !menuCam, look: !panelOpen() && player.controls.isLocked && !cam.state.raised })
@@ -472,6 +477,7 @@ function tick(dt, t) {
   const albNow = album.isOpen ? `${innerWidth}x${innerHeight}x${renderer.domElement.width}` : '', albSkip = albNow && albNow === albKey
   if (!guideBg && !albSkip) world.render()
   albKey = albNow
+  if (book && !guideBg) vm.phoneRig.visible = false   // 書後面的定格背景不要留著拿手機的手
   if (!guideBg && !albNow && startEl.hidden && !appraisal.watching && !appraisal.framing) vm.render(renderer, scene)   // 手和相機另外畫（固定視角，不跟著變焦放大）；首頁選單上不畫，背景乾淨
   // 2026-11-11 圖鑑太糊：自動畫質會把解析度降到 0.65 倍，書也跟著糊 → 書打開時用螢幕原生解析度（書的場景很輕），闔上再交回自動畫質
   if (book && !guideBg) {

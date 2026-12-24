@@ -207,7 +207,7 @@ const T_FACT = {
   ja: (n, t) => `${n}ね。${t}今どこにいるか教えようか？`,
 }
 
-export function createPhone({ world, camera, hud, state, presence, comm, nav, MAP, places, getHour, player, onSpot }) {
+export function createPhone({ world, camera, hud, state, presence, comm, nav, MAP, places, getHour, player, onSpot, onChip }) {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition
   // 2026-12-15 使用者「掛斷電話在右下電話介面，然後讓手機介面有 iPhone 樣子，跟我們另一個遊戲一樣概念」（另一個遊戲＝《夜不肯散》的手機道具：全螢幕、圓角、狀態列）
   // → 右下角一支手機：動態島、狀態列（時間是遊戲裡的時間）、通話畫面（名字、通話秒數、對話泡泡）、底下三顆圓鈕（說話／紅色掛斷／打字）。
@@ -996,7 +996,7 @@ export function createPhone({ world, camera, hud, state, presence, comm, nav, MA
   // place(q, ready)：q＝螢幕四個角（左上、右上、右下、左下的 x、y），沒有＝手機不在畫面上
   function place(q, ready) {
     if (ready !== use3d && el.hidden) { use3d = !!ready; el.classList.toggle('ph-3d', use3d); lift() }
-    if (!use3d || el.hidden) return
+    if (!use3d || el.hidden || tucked) return
     if (!q) { if (!on && !home) { clearTimeout(outT); el.hidden = true } return }
     const [x0, y0, x1, y1, x2, y2, x3, y3] = q, r2 = (v) => Math.round(v * 100) / 100
     let t
@@ -1029,18 +1029,56 @@ export function createPhone({ world, camera, hud, state, presence, comm, nav, MA
     for (const k of ['webkitMaskSize', 'maskSize']) el.style[k] = v ? '100% 100%' : ''
     for (const k of ['webkitMaskRepeat', 'maskRepeat']) el.style[k] = v ? 'no-repeat' : ''
   }
+  // ---------- 2026-12-25 使用者：「打完電話後 如果打開圖鑑 讓介面縮小簡化，關閉圖鑑恢復，不然手機會擋住圖鑑」 ----------
+  // tuck(true)＝手機先收起來，通話和導航照常進行；tuck(false)＝原樣拿回來。看圖鑑時（withChip）右下角留一顆小膠囊：
+  // 通話中＝Irene＋通話時間、導航中＝箭頭＋目的地＋剩幾公尺（只是在看主畫面就不留）；點它＝onChip()，main.js 闔上圖鑑、回到手機
+  const chip = document.createElement('button'); chip.type = 'button'; chip.className = 'ph-chip'; chip.hidden = true
+  chip.innerHTML = '<i><svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M12 2.5 20 13h-5v8.5H9V13H4z"/></svg></i><p><b></b><span></span></p>'
+  document.body.appendChild(chip)
+  for (const ev of ['touchstart', 'touchmove', 'touchend', 'pointerdown', 'mousedown', 'mouseup']) chip.addEventListener(ev, (e) => e.stopPropagation(), { passive: true })
+  chip.addEventListener('click', (e) => { e.stopPropagation(); chip.blur(); onChip?.() })
+  const chI = chip.querySelector('svg'), chB = chip.querySelector('b'), chS = chip.querySelector('span')
+  let tucked = false, chipOn = false, chipT = 0
+  function drawChip(dt) {
+    const show = tucked && chipOn && (on || (home && !!nav?.active))
+    if (chip.hidden === show) { chip.hidden = !show; chipT = 0 }
+    if (!show || (chipT -= dt) > 0) return
+    chipT = 0.25; chip.classList.toggle('call', on)
+    const i = on ? null : nav.info(), a = on ? 'Irene' : nav.dest?.name ?? '', b = on ? tEl.textContent : i ? Math.max(5, Math.round(i.rest / 5) * 5) + ' m' : tr('規劃路線中…')
+    if (chB.textContent !== a) chB.textContent = a
+    if (chS.textContent !== b) chS.textContent = b
+    if (i) chI.style.transform = `rotate(${(i.ang * 180 / Math.PI).toFixed(0)}deg)`
+  }
+  function tuck(v, withChip = false) {
+    v = !!v && (tucked || on || home); chipOn = v && withChip
+    if (v === tucked) return
+    if (v) {   // 整支往右下角（小膠囊的位置）縮過去、淡掉（game.css .ph-tuck）
+      const r = el.getBoundingClientRect(), k = 0.16
+      tucked = true; if (document.activeElement === input) input.blur()   // 螢幕鍵盤跟著收
+      drawChip(0); const c = chip.hidden ? { x: innerWidth - 90, y: innerHeight - 30, width: 0, height: 0 } : chip.getBoundingClientRect()
+      const cx = r.x + r.width / 2, cy = r.y + r.height / 2, tx = c.x + c.width / 2, ty = c.y + c.height / 2
+      el.style.setProperty('--tx', (use3d ? tx - k * cx : tx - cx).toFixed(1) + 'px'); el.style.setProperty('--ty', (use3d ? ty - k * cy : ty - cy).toFixed(1) + 'px')   // 3D 版的 transform 以畫面左上角為準，平面版以自己的中心為準
+      el.classList.add('ph-tuck')
+    } else {
+      tucked = false; el.classList.remove('ph-tuck'); drawChip(0)
+      if (use3d) { el.style.transform = 'translate(-4000px, 0)'; lastT = '' }   // 等 3D 的手拿上來再貼上去（跟 openHome 一樣），不會先閃一塊畫面在半空中
+      else { el.style.animation = 'none'; void el.offsetWidth; el.style.animation = '' }   // 平面版：重播一次滑上來的動畫
+      if (on && !input.hidden && !TOUCH_UI) { player?.controls.unlock(); input.focus() }   // 看圖鑑的時候 Irene 講完、換成打字：接著打
+    }
+  }
   addEventListener('resize', lift); lift()
   vv?.addEventListener('resize', lift); vv?.addEventListener('scroll', lift); input.addEventListener('focus', lift); input.addEventListener('blur', () => setTimeout(lift, 50))
   function update(dt) {
+    drawChip(dt); if (tucked && home && !on) return   // 收著的主畫面、導航畫面：不用畫，也不會因為放太久自己關掉
     if (home && !on) { fillHome(); { const h = ((getHour?.() ?? 9) % 24 + 24) % 24; clockEl.textContent = `${Math.floor(h)}:${String(Math.floor((h % 1) * 60)).padStart(2, '0')}` } drawNav(); if (!nav?.active && (idle += dt) > 45) hang(); return }   // 主畫面：資訊跟著遊戲走；45 秒沒動自己收起來
     if (!on) return
     const s = Math.floor((performance.now() - t0) / 1000); tEl.textContent = !connected ? tr('撥號中…') : ending ? tr('通話結束') : `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
     { const h = ((getHour?.() ?? 9) % 24 + 24) % 24; clockEl.textContent = `${Math.floor(h)}:${String(Math.floor((h % 1) * 60)).padStart(2, '0')}` }
     if (mini) { if (!nav?.active) setMini(false); else if (pillT.textContent !== tEl.textContent) pillT.textContent = tEl.textContent }   // 導航結束（到了／按結束）：回到通話畫面
-    drawNav(); toNav.hidden = !(nav?.active && !offer)
+    if (!tucked) drawNav(); toNav.hidden = !(nav?.active && !offer)
     micBtn.classList.toggle('on', listening); kbBtn.classList.toggle('on', !input.hidden); micBtn.classList.toggle('dim', busy); kbBtn.classList.toggle('dim', busy)
-    if (!busy && !listening && input.hidden && (idle += dt) > (mini ? 90 : 30)) hang()   // 30 秒沒講話自動掛斷
+    if (!busy && !listening && input.hidden && (idle += dt) > (mini || tucked ? 90 : 30)) hang()   // 30 秒沒講話自動掛斷（看導航、看圖鑑時 90 秒）
   }
   window.__phone = { answer, ask, understand, lineFor, nowLine, loadLines, scopeLine, get T() { return T }, T_FACT, get lines() { return LINES }, homophone, tile: (t) => tile(t), get segReady() { return segReady }, call, hang, regionOf, factsOf: (id) => { const b = world.birds.find((x) => x.def?.id === id); if (!b) return null; const { b: _b, ...f } = facts(b); const bt = birdText(b.def); return { id, ...f, intro: bt.intro, facts: bt.facts } }, ids: () => world.birds.filter((b) => b.def?.id).map((b) => b.def.id), get on() { return on } }
-  return { key, update, call, hang, tasks, dest, target, place, setMask, get on() { return on || home }, get calling() { return on }, get mini() { return mini }, get busy() { return busy }, get offer() { return offer }, navYes, navNo, setMini, get home() { return home }, openHome, get cursor() { return !TOUCH_UI && on && (micAsk || !input.hidden) }, answer, chat }
+  return { key, update, call, hang, tasks, dest, target, place, setMask, tuck, get tucked() { return tucked }, get on() { return on || home }, get calling() { return on }, get mini() { return mini }, get busy() { return busy }, get offer() { return offer }, navYes, navNo, setMini, get home() { return home }, openHome, get cursor() { return !TOUCH_UI && on && (micAsk || !input.hidden) }, answer, chat }
 }

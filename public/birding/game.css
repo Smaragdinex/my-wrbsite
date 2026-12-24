@@ -567,6 +567,28 @@ body:has(.phone:not([hidden])) #maptip { left: 33%; max-width: 56vw; }
 body:has(#clicktip) #maptip { bottom: 150px; }
 #maptip kbd { min-width: 28px; padding: 3px 7px; border-radius: 7px; background: #d63a28; color: #fff; font: 700 15px system-ui, sans-serif; text-align: center; }
 body:has(#mapview:not([hidden])) .phone { visibility: hidden; }
+/* 2026-12-25 使用者：打完電話打開圖鑑，手機會擋住書 → 圖鑑開著時手機往右下角縮成一顆小膠囊，闔上再原樣拿回來（phone.js tuck） */
+.phone.ph-tuck { pointer-events: none; visibility: hidden; opacity: 0; translate: var(--tx, 0) var(--ty, 0); scale: 0.16; transition: opacity 0.2s 0.06s, translate 0.26s cubic-bezier(0.45, 0, 0.75, 0.3), scale 0.26s cubic-bezier(0.45, 0, 0.75, 0.3), visibility 0s 0.26s; }
+/* 小膠囊放在書下緣和畫面下緣之間的空白（畫面高的 5.9%），畫面矮就跟著變小，不碰到書 */
+.ph-chip { --h: clamp(28px, calc(5.9vh - 6px), 36px); all: unset; box-sizing: border-box; position: fixed; z-index: 7; right: calc(14px + env(safe-area-inset-right)); bottom: 4px; height: var(--h); max-width: 44vw; display: flex; align-items: center; gap: 8px; padding: 3px 14px 3px 3px; border-radius: 18px; background: rgba(16, 24, 20, 0.82); border: 1px solid rgba(255, 255, 255, 0.2); color: #f6efdf; font: 600 14px/1.2 -apple-system, "SF Pro Text", "PingFang TC", "Noto Sans TC", system-ui, sans-serif; cursor: pointer; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; touch-action: manipulation; animation: ph-chip-in 0.24s 0.16s cubic-bezier(0.2, 0.9, 0.3, 1.25) backwards; }
+.ph-chip[hidden] { display: none; }
+.ph-chip:hover { background: rgba(40, 54, 47, 0.92); }
+.ph-chip i { flex: none; width: calc(var(--h) - 8px); height: calc(var(--h) - 8px); border-radius: 50%; display: grid; place-items: center; background: #1d8a4c; }
+.ph-chip i svg { width: 68%; height: 68%; }
+.ph-chip.call i { background: #8a96a0 url(irene-avatar.jpg?v=1) 50% 30% / cover; box-shadow: 0 0 0 2px #1fb24a; }
+.ph-chip.call i svg { display: none; }
+.ph-chip p { margin: 0; min-width: 0; display: flex; align-items: baseline; gap: 8px; }
+.ph-chip b { min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ph-chip span { flex: none; font-size: 13px; font-weight: 500; opacity: 0.85; white-space: nowrap; font-variant-numeric: tabular-nums; }
+@keyframes ph-chip-in { from { opacity: 0; transform: scale(0.6); } }
+/* 寬螢幕：書的上下幾乎頂到邊、左右空很多 → 改成兩行的小卡片，放在書右邊的空白裡（書寬＝畫面高的 1.31 倍） */
+@media (min-aspect-ratio: 17/10) {
+  .ph-chip { --h: 36px; bottom: calc(16px + env(safe-area-inset-bottom)); height: auto; max-width: calc(50vw - 65.5vh - 28px - env(safe-area-inset-right)); padding: 6px 13px 6px 6px; border-radius: 16px; }
+  .ph-chip p { flex-direction: column; align-items: stretch; gap: 1px; }
+  .ph-chip span { font-size: 12px; }
+}
+@media (prefers-reduced-motion: reduce) { .phone.ph-tuck { transition: none; } .ph-chip { animation: none; } }
+body.guide-open #maptip, body.book-up #maptip { display: none; }
 body.touch #maptip { bottom: auto; top: calc(74px + env(safe-area-inset-top)); padding: 11px 20px; }
 #mapview .mv-load { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); color: #fbf6e9; font-size: 16px; }
 /* 2026-12-12 老闆今天的口味 */

@@ -109,13 +109,14 @@ export async function createViewmodel(camera) {
   }
   const pose = new THREE.Object3D()
   const qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = V()
-  function update(dt, { raise = 0, view = 0, speed = 0, t = 0, phone = 0, phoneRect = null } = {}) {
+  function update(dt, { raise = 0, view = 0, speed = 0, t = 0, phone = 0, stow = false, phoneRect = null } = {}) {
     st.raise = damp(st.raise, raise, 14, dt); st.view = damp(st.view, view, 9, dt)
     // 2026-12-15 打電話：同一隻右手 → 相機先放下（stow，掛在胸前、出畫面），手機才拿上來；掛斷反過來，手機先下去、相機再拿回來
     st.rectT = phoneRect ?? st.rectT   // 手機最後要到的位置（fingerMask 用它算手指遮罩）
     if (phoneRect) { const r = st.rect; if (!r || st.phone < 0.01) st.rect = { ...phoneRect }; else for (const k of ['cx', 'cy', 'h']) { r[k] = damp(r[k], phoneRect[k], 16, dt); if (Math.abs(r[k] - phoneRect[k]) < 0.4) r[k] = phoneRect[k] } }
     const want = phone && phoneReady && st.rect ? 1 : 0
-    st.stow = damp(st.stow, want || st.phone > 0.2 ? 1 : 0, want ? 12 : 7, dt)
+    const keep = stow && phoneReady   // 2026-12-25 手機只是暫時收著（看圖鑑）：相機先不要拿回來，闔上書直接把手機拿上來
+    st.stow = damp(st.stow, want || keep || st.phone > 0.2 ? 1 : 0, want ? 12 : 7, dt)
     st.phone = damp(st.phone, want && st.stow > 0.7 ? 1 : 0, want ? 9 : 13, dt); if (!want && st.phone < 0.004) st.phone = 0
     // 舉到眼前（85%）就換成觀景窗，相機那組不畫：觀景窗裡不會看到手指、相機；收起來到底也不畫
     camRig.visible = st.raise < 0.85 && st.stow < 0.985
