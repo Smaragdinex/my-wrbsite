@@ -876,7 +876,7 @@ export const BIRDS = {
   "where": "Mudflat on the northeast shore of the Sunset Lagoon",
   "intro": "Snow white with a black face and bill, and most special of all, a long bill with a flat, wide tip like a rice paddle. It walks through shallow water head down, bill slightly open, sweeping side to side and snapping up any fish or shrimp it touches.",
   "facts": [
-   "Only a few thousand exist worldwide, making it endangered; each winter over half come to Taiwan, and the Zengwen River mouth in Tainan is their most important wintering site.",
+   "The IUCN lists it as Vulnerable; only a few thousand exist. Each winter over half come to Taiwan, and the Zengwen River mouth in Tainan is their most important wintering site.",
    "In breeding season it grows yellow plumes on its head and a yellow band across its chest.",
    "It flies with neck and legs stretched straight, unlike herons that fold their necks into an S.",
    "When resting, flocks stand together and sleep with their bills tucked into their back feathers."

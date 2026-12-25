@@ -441,7 +441,8 @@ export function createPhone({ world, camera, hud, state, presence, comm, nav, MA
   const enWay = (f) => ` From where you're standing, that's ${f.dir}. About ${f.dist} meters.`
   const clockEn = (h, m) => !m && h === 0 ? "It's about midnight." : !m && h === 12 ? "It's about noon."
     : `It's about ${h % 12 || 12}${m ? ':30' : " o'clock"} ${h < 5 || h >= 21 ? 'at night' : h < 12 ? 'in the morning' : h < 18 ? 'in the afternoon' : 'in the evening'}.`
-  const segReady = LANG === 'zh' || LANG === 'en' ? fetch(`${SEG_DIR}/index.json${AUDIO_V}`).then((r) => r.ok ? r.json() : null).then((j) => { SEG = j }).catch(() => {}) : Promise.resolve()
+  // 對照表自己一個版號：只加新句子（沒重錄舊檔）時改這個就好，玩家不用重抓全部錄音（2026-12-26 加 1824 黑面琵鷺「易危」）
+  const segReady = LANG === 'zh' || LANG === 'en' ? fetch(`${SEG_DIR}/index.json?v=1226a`).then((r) => r.ok ? r.json() : null).then((j) => { SEG = j }).catch(() => {}) : Promise.resolve()
   function tile(text) {
     if (!SEG) return null
     const n = text.length, best = new Array(n + 1).fill(null); best[0] = []
