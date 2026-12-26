@@ -28,7 +28,10 @@ export const GAIT = {
   // 其他在地上走的：速度大致照網頁版原本的節奏
   dove: [WK, { V: 0.17, k: 1.45, bob: 0.6, lift: 0.07, fp: 0.5 }], skylark: [WK, { V: 0.15, k: 1.45, bob: 0.25, lift: 0.08, fp: 0.5 }], lapwing: [WK, { V: 0.42, k: 1.4 }], pratincole: [WK, { V: 0.30, k: 1.4, lift: 0.09, fp: 0.6 }],
   burrowowl: [WK, { V: 0.20, k: 1.35, lift: 0.09, fp: 0.5 }], grassowl: [WK, { V: 0.10, k: 1.25, lift: 0.08, fp: 0.4 }], gallinule: [WK, { V: 0.16, k: 1.6, bob: 0.3, lift: 0.10, fp: 0.45 }],
-  secretarybird: [LL, { V: 0.42, k: 1.5, bob: 0.35, lift: 0.09, peak: 1.2 }], shoebill: [LL, { V: 0.14, k: 1.5, lift: 0.10, swmax: 0.8 }], bccrane: [LL, { V: 0.28, k: 1.5, bob: 0.4, lift: 0.08, peak: 1.22 }],
+  // 蛇鷲（UE 版 Tools/secretary，照真鳥影片）：身體放平、脖子往前伸、頭一步一點。pose：每根骨頭的俯仰角（度，正＝往前低）＝身體、胸、脖子三節、頭、尾巴；
+  // ret 頭留在後面、ext 頭送到最前面、dn 偶爾低頭看草裡時再加多少
+  secretarybird: [LL, { V: 0.56, k: 1.24, lift: 0.055, peak: 1.22, fwd: -0.12, fp: 0.8, pose: { ret: [17.9, 13.7, 14.9, 19.9, 24.4, 11.9, 21.1], ext: [19.9, 33.3, 42.2, 42.1, 34.7, 10.9, 21.5], dn: [0, 10, 17, 20, 18, 10, 0] } }],
+  shoebill: [LL, { V: 0.14, k: 1.5, lift: 0.10, swmax: 0.8 }], bccrane: [LL, { V: 0.28, k: 1.5, bob: 0.4, lift: 0.08, peak: 1.22 }],
   woodcock: [WK, { V: 0.065, k: 1.2, lift: 0.075, fp: 0.35, vb: 0, look: 0, lead: 0, beat: 0.2 }],   // 山鷸：腳步跟著身體搖的節拍（beat＝一步抬幾秒），節奏照使用者看過說好的那版
   skimmer: [WK, { V: 0.05, k: 1.3, lift: 0.07, fp: 0.4 }],   // 獵隼、澤鵟只站著不走，腿藏在羽毛裡（模型的小腿是切平的一截），維持原本的腿
   // 平常浮在水上、只有圖鑑頁會看到牠走路的
@@ -349,7 +352,8 @@ export class Gait {
     const fph = this.phs - Math.floor(this.phs)
     this.side = damp(this.side, -(this.sg ?? 1) * Math.cos(Math.PI * fph), 14, dt); this.hb = Math.cos(2 * Math.PI * fph)
     if (this.beat) { this.side = damp(this.side, -Math.cos(2 * Math.PI * (this.beat.ph - 0.15)), 14, dt); this.hb = 0 }
-    if (this.neck) { const h = this.cfg.hold, u = fph, q = u < h ? 0.5 - u / h : -0.5 + ss((u - h) / (1 - h)); this.nod = damp(this.nod, q * Math.min(1, this.af) * 2 * this.neck.amp, 24, dt) }
+    if (this.neck || this.cfg.pose) { const h = this.cfg.hold, u = fph, q = u < h ? 0.5 - u / h : -0.5 + ss((u - h) / (1 - h)); this.nod = damp(this.nod, q * Math.min(1, this.af) * 2 * (this.neck?.amp ?? 1), 24, dt) }
+    if (this.cfg.pose) { const D = this.dn ??= { t: rand(2, 5), on: 0, k: 0, a: 1 }; D.t -= dt; if (D.t <= 0) { D.on ^= 1; D.t = D.on ? rand(0.9, 1.9) : rand(4, 8); D.a = rand(0.5, 1) } D.k = damp(D.k, D.on && go ? D.a : 0, 5, dt) }   // 走一走低頭看一下草裡
     // 轉彎時頭先轉過去；走路時偶爾看旁邊
     const a = go && this.np > 1 ? this.at(T + this.cfg.lead, AT1).h - w.h : 0, K = this.lk; K.t -= dt
     if (K.t <= 0) { if (K.on) { K.on = 0; K.a = 0; K.t = rand(0.7, 2.3) } else { K.on = 1; K.a = rand(8, 24) * (Math.random() < 0.5 ? -1 : 1) * D2R * (this.cfg.look ?? 1); K.t = rand(0.7, 2) } }
@@ -379,7 +383,7 @@ export class Gait {
     }
     if (this.hung) { this.hung = false; this.reset() }
     const sk = Math.max(0, -(o.jy ?? 0) - 0.45 * L); if (sk) for (const F of this.feet) F.H.y += sk   // 身體往下沉得比腿能蹲的還多（穴鴞鑽進地洞、河烏潛到水底）：腳跟著下去，不要留在原來的地面上
-    for (const F of this.feet) this.track(F, T, dt)
+    for (const F of this.feet) { this.track(F, T, dt); const X = o.foot?.[F.sd]; if (X) { F.pos.copy(X.p); F.qo.copy(X.q); F.x = X.x; F.cu = X.cu; F.air = true; F.t = 0.5; const y = this.gnd(X.p.x, X.p.z) + this.depth(F, X.x, X.cu) * s; if (F.pos.y < y) F.pos.y = y } }   // foot：表演自己帶的那隻腳
     // 身體放低多少：踩著的腳（現在和接下來一小段時間）都要搆得到
     let need = 0; const mv = clamp(w.v / 0.06, 0, 1) || (this.feet.some((F) => F.ev) ? 0.5 : 0), lim = lerp(0.9985, this.cfg.lim, mv), la = 0.36 * Math.sqrt(L / 0.35), N = this.np > 1 && (w.v > 1e-3 || this.q.length) ? 5 : 0, y0 = root.position.y
     const RK = this.beat?.amp ? [this.beat.amp - this.beat.z, -this.beat.amp - this.beat.z] : ZERO   // 身體自己還會前後搖（山鷸）：搖到最前、最後都要搆得到
@@ -449,12 +453,18 @@ export class Gait {
     F.ang = Math.acos(clamp(a1.dot(a2), -1, 1)); F.miss = D - Dc
     if (!F.mt) { F.ft.quaternion.copy(_q3.copy(Q2).invert().multiply(_q4.copy(qo).multiply(F.qft))); return }
     F.ft.quaternion.copy(F.qf); const Qf = _q4.copy(Q2).multiply(F.qf).invert()
-    for (const { J, front, ax, dy } of F.toe) {
+    for (const { J, front, ax, dy, ti } of F.toe) {
       const f = front ? 1 : -0.6; let A = cu < 0 ? 0 : cu * (front ? 0.35 : 0.2) * f, B = cu * f
       if (tip) { A = front ? 0 : -0.4 * tip[0]; B = front ? tip[1] - tip[0] : -0.35 * tip[1] - 0.6 * tip[0] }
       if (fist) {   // 握拳：趾根幾乎不動、後面每一節各彎八十度左右；後趾從另一邊包過來；旁邊兩根往中間靠
         J[0].b.quaternion.copy(Qf).multiply(qo).multiply(_q5.setFromAxisAngle(_up, -0.5 * dy * fist)).multiply(_q5.setFromAxisAngle(ax, lerp(A, front ? 0.07 : -1.5, fist))).multiply(J[0].q)
         for (let i = 1; i < J.length; i++) J[i].b.quaternion.copy(_q3.copy(J[i].qp).invert()).multiply(_q5.setFromAxisAngle(ax, lerp(B, front ? (i > 2 ? 1.08 : 1.42) : i > 1 ? -0.77 : -1.01, fist))).multiply(J[i].q)
+        continue
+      }
+      if (F.tw && ti != null) {   // 扣住樹枝（NestGait）
+        const c = F.tc[ti], g = F.tw * (front ? 1 : -1)
+        J[0].b.quaternion.copy(Qf).multiply(qo).multiply(_q5.setFromAxisAngle(XAX, A)).multiply(_q5.setFromAxisAngle(ax, g * c[0])).multiply(J[0].q)
+        for (let i = 1; i < J.length; i++) J[i].b.quaternion.copy(_q3.copy(J[i].qp).invert()).multiply(_q5.setFromAxisAngle(XAX, tip && i > 1 ? 0 : B)).multiply(_q5.setFromAxisAngle(ax, g * (c[i] ?? 0))).multiply(J[i].q)
         continue
       }
       J[0].b.quaternion.copy(Qf).multiply(qo).multiply(_q5.setFromAxisAngle(XAX, A)).multiply(J[0].q)
@@ -477,11 +487,14 @@ const HST = {
   thrush: { n: [0.18, 0.36, 0.28, 0.18], d: [0.19, 0.33], pn: [1, 3], lf: 0.4, up: 0.5, gap: [1.1, 2.6], fl: 0.1, air: 0.15 },
   babbler: { n: [0.28, 0.38, 0.24, 0.10], d: [0.17, 0.31], pn: [1, 3], lf: 0.55, up: 0.28, gap: [0.8, 2.0], fl: 0.15, air: 0.15 },
   dipper: { n: [0.50, 0.36, 0.14], d: [0.075, 0.165], pn: [1, 2], lf: 0, up: 0.25, gap: [0.7, 1.7], fl: 0, air: 0.15, dip: 0.6 },
+  // 犀鳥（UE 版 Tools/hornbill/anim.py）：平常站得比較蹲、落地兩腳前後分開、蹲得深、尾巴甩得大；啄到東西嘴朝天往後一拋吞下去；常常邊啄邊往前跨一步
+  hornbill: { n: [0.42, 0.36, 0.22], d: [0.17, 0.31], pn: [1, 3], lf: 0, up: 0.45, gap: [0.8, 2.2], fl: 0.05, air: 0.15, ext: 0.856, cr: [-14, -17, 13], ln: [-16, -17], split: [0.036, 0.044], toss: 0.85, fwd: 0.32 },
   skulk: { n: [0.22, 0.34, 0.28, 0.16], d: [0.15, 0.26], pn: [1, 3], lf: 0.2, up: 0.15, gap: [0.6, 1.6], fl: 0.55, air: 0.15 },
 }
-const HWHO = { sparrow: 'finch', rosefinch: 'finch', bushrobin: 'robin', whitebrow: 'robin', shortwing: 'robin', pitta: 'thrush', islandthrush: 'thrush', thrush: 'thrush', yhornbill: 'thrush',
+const CR0 = [-14, -12, 10], LN0 = [-15, -12]
+const HWHO = { sparrow: 'finch', rosefinch: 'finch', bushrobin: 'robin', whitebrow: 'robin', shortwing: 'robin', pitta: 'thrush', islandthrush: 'thrush', thrush: 'thrush', yhornbill: 'hornbill',
   hwamei: 'babbler', rustylt: 'babbler', whitethroat: 'babbler', laughingthrush: 'babbler', liocichla: 'babbler', babbler: 'babbler', scimitar: 'babbler', cupwing: 'skulk', bushwarbler: 'skulk', dipper: 'dipper', forktail: 'dipper', redstart: 'dipper' }
-export const hopFor = (name) => { const s = isOpen(name.replace(/-rig$/, '')) && HWHO[name.replace(/-rig$/, '')]; return s ? { ...WK, bob: 0, ...HST[s], style: s, cv: /^(scimitar|babbler)-/.test(name) ? 0.55 : 0 } : null }
+export const hopFor = (name) => { const s = isOpen(name.replace(/-rig$/, '')) && HWHO[name.replace(/-rig$/, '')]; return s ? { ...WK, bob: 0, ...HST[s], style: s, cv: /^(scimitar|babbler|yhornbill)-/.test(name) ? 0.55 : 0 } : null }
 
 const mj = (u) => u <= 0 ? 0 : u >= 1 ? 1 : u * u * u * (10 - 15 * u + 6 * u * u)
 const lin = (u, x, y) => { let i = 0; while (i < x.length - 2 && u > x[i + 1]) i++; return lerp(y[i], y[i + 1], clamp((u - x[i]) / (x[i + 1] - x[i]), 0, 1)) }
@@ -528,7 +541,7 @@ function tipsOf(name, rig, k, cv) {   // 嘴尖、尾巴尖在哪（每個模型
   const o = { bill: best(H, (q) => q[2] - cv * q[1]), tail: best(T, (q) => -q[2]) }; TIPS.set(name, o); return o
 }
 const _eu = new THREE.Euler(), Eq = (y, p, r, out) => out.setFromEuler(_eu.set(-p * D2R, y * D2R, r * D2R, 'YXZ'))   // 左右轉、抬頭低頭、側傾（度；rol＋＝往右倒）
-const _w0 = Qn(), _w1 = Qn(), _w2 = Qn(), _w3 = Qn(), _dq = Qn(), _p1 = V(), _p2 = V(), O2 = [0, 0], O1 = [0], V2 = [0, 0], A1 = [0]
+const _w4 = V(), _w0 = Qn(), _w1 = Qn(), _w2 = Qn(), _w3 = Qn(), _dq = Qn(), _p1 = V(), _p2 = V(), O2 = [0, 0], O1 = [0], V2 = [0, 0], A1 = [0]
 const EXT = 0.982, wrapD = (a) => { a = (a + 180) % 360; return (a < 0 ? a + 360 : a) - 180 }
 export class HopGait extends Gait {
   /* 多要 acts（現在在做什麼）、flick（這種鳥愛不愛抽尾巴） */
@@ -546,10 +559,10 @@ export class HopGait extends Gait {
     }
     // 蹲多低、蹬多高、落地踩多前面：腿搆得到為準
     const h0 = av((F) => F.hj) / u, dlat = av((F) => Math.abs(F.lat - Math.abs(F.hipv.x) / u)), dl = clamp((av((F) => F.tb.z) - this.hipm.z) / u, -0.012, 0.040), Lt = av((F) => F.ab) / u
-    const H0 = h0 + Math.sqrt(Math.max((0.962 * HL) ** 2 - dl * dl - dlat * dlat, (0.6 * HL) ** 2)), kH = H0 / 0.0655
+    const H0 = h0 + Math.sqrt(Math.max(((st.ext ?? 0.962) * HL) ** 2 - dl * dl - dlat * dlat, (0.6 * HL) ** 2)), kH = H0 / 0.0655
     const HC = Math.max(0.748 * H0, Math.min(0.92 * H0, Math.max(...this.feet.map((F) => (F.hj + Math.abs(F.L1 - F.L2) * 1.13 - F.dv) / u + 0.0015))))
     const b0 = dl < 0.015 ? 0.050 : 0.046, hl = 0.057 * kH, sl = clamp(Math.sqrt(Math.max((0.965 * HL) ** 2 - (hl - h0) ** 2, 1e-4)) - dl - 0.010, 0.004, 0.040), sk = 0.8 * sl
-    this.R = { h0, dl, H0, kH, HC, b0, b1: sk + 0.002, sl, st: sk, h2: 0.995 * H0, h1: Math.min(1.31 * H0, h0 + Math.sqrt(Math.max(1e-6, (0.985 * HL + 0.45 * Lt) ** 2 - (b0 - dl + sk * 0.5) ** 2))) }
+    this.R = { h0, dl, H0, kH, HC, b0, b1: st.split ? st.split[0] : sk + 0.002, sl: st.split?.[1] ?? sl, st: st.split?.[0] ?? sk, h2: 0.995 * H0, h1: Math.min(1.31 * H0, h0 + Math.sqrt(Math.max(1e-6, (0.985 * HL + 0.45 * Lt) ** 2 - (b0 - dl + sk * 0.5) ** 2))) }
     this.of = dl + this.hipm.z / u   // 腳的中心在模型原點前面多少
     // 低頭啄：身體、脖子、頭各彎多少，嘴尖才剛好碰到地
     const tp = tipsOf(o.name, this.rig, o.k, st.cv ?? 0), yz = (p) => [p.y / u, p.z / u], J = [yz(this.hipm), yz(this.B0), ...up.map((b) => yz(b.getWorldPosition(V()))), tp.bill ? [tp.bill[1] * o.k / u, tp.bill[2] * o.k / u] : [0, 0]]
@@ -570,6 +583,7 @@ export class HopGait extends Gait {
     const x = lsq((q) => [(this.tipAt(...q)[0] - 0.004 - dg) * 400, ...q.map((v, i) => (v - nom[i]) * w[i]), Math.max(0, R.HC * 0.9 - q[3]) * 400], nom)
     return { P: x[0], N: x[1], E: x[2], h: Math.max(x[3], R.HC * 0.85), f: this.tipAt(...x)[1] }
   }
+  gTail(x, z) { return this.g(x, z) }
   g(x, z) { return this.ground ? this.ground(x * this.lam, z * this.lam) / this.lam : 0 }
   fw(y = this.yaw) { return [Math.sin(y * D2R), Math.cos(y * D2R)] }
   reset() {
@@ -585,23 +599,30 @@ export class HopGait extends Gait {
     if (this.ground) w *= 1 - 0.45 * Math.min(1, Math.abs(this.g(c[0] + l[0] * 0.05, c[1] + l[1] * 0.05) - this.g(c[0] - l[0] * 0.05, c[1] - l[1] * 0.05)) / 0.08)
     return this.setPlant(F, { p: V(), yaw: 0, n: V(0, 1, 0), q: Qn(), f: V(), lat: V() }, (c[0] + f[0] * along + l[0] * F.side * w) * this.lam, (c[1] + f[1] * along + l[1] * F.side * w) * this.lam, (yaw + F.side * out) * D2R)
   }
-  plant(F, on, c, along, yaw, kind = 'hop') { F.q.push({ on, off: 1e9, kind, o: this.foot(F, c, along, yaw) }) }
+  plant(F, on, c, along, yaw, kind = 'hop') {
+    let o = this.foot(F, c, along, yaw)
+    if (this.ground && Math.abs(along) > 0.015) {   // 往下坡跳、腳又伸在前面：站直的時候搆不到地（腳跟會踮得很高）→ 收回來一點
+      const l = this.lam, f = this.fw(yaw), H = _w4.copy(F.hv).applyQuaternion(Eq(yaw, 0, 0, _dq)); H.set((H.x + c[0] - f[0] * this.R.dl) * l, (H.y + this.g(...c) + this.R.H0) * l, (H.z + c[1] - f[1] * this.R.dl) * l)
+      for (let i = 0; i < 7 && Math.abs(along) > 0.006 && this.stance(F, o, H, _p2) > 0.40; i++) { along *= 0.74; o = this.foot(F, c, along, yaw) }
+    }
+    F.q.push({ on, off: 1e9, kind, o })
+  }
   off(F, t) { F.q.at(-1).off = t }
   cut(T) { for (const k of ['Y', 'HY', 'P', 'Ro', 'NP', 'HP', 'HR', 'Tq', 'W']) this[k].cut(T); this.X.cut(T); this.H.cut(T); for (const F of this.feet) if (F.q.length > 1 && F.q[0].off > T) { F.q.length = 1; F.q[0].off = 1e9 } }
 
   /* ---- 動作：從 this.t 開始往後排 ---- */
   crouch() {   // 蹲低、身體往前傾、頭先看好要去的方向
-    const B = this.B, t = Math.max(this.t, this.T), f = B.f, R = this.R, t1 = B.t1 = t + (B.fast ? 0.07 : 0.135 + rand(-0.01, 0.03)), G = B.gS = this.g(...this.p)
+    const B = this.B, t = Math.max(this.t, this.T), f = B.f, R = this.R, cr = this.st.cr ?? CR0, t1 = B.t1 = t + (B.fast ? 0.07 : 0.135 + rand(-0.01, 0.03)), G = B.gS = this.g(...this.p)
     this.HY.to(t - 0.02, 0.12, B.yw); this.HP.to(t, 0.14, -3); this.HR.to(t, 0.14, 0); this.X.to(t, [...this.p]); this.H.to(t, [G + R.H0]); this.X.to(t1, [this.p[0] + f[0] * 0.010, this.p[1] + f[1] * 0.010], [f[0] * 0.14, f[1] * 0.14]); this.H.to(t1, [G + R.HC - 0.001 * R.kH])
-    this.P.to(t, t1 - t, -14); this.NP.to(t + 0.02, t1 - t, -12); this.Tq.to(t, 0.18, 10); B.S = [...this.p]; B.i = 0; B.tn = t1 - 0.05; this.t = t1; this.up = false
+    this.P.to(t, t1 - t, cr[0]); this.NP.to(t + 0.02, t1 - t, cr[1]); this.Tq.to(t, 0.18, cr[2]); B.S = [...this.p]; B.i = 0; B.tn = t1 - 0.05; this.t = t1; this.up = false
   }
   hop() {   // 一跳：蹬 → 騰空 → 落地吸收。下一跳（或站起來）等快落地時再決定
-    const B = this.B, R = this.R, st = this.st, d = B.ds[B.i], last = B.i === B.ds.length - 1, f = B.f, S = B.S, N = [S[0] + f[0] * d, S[1] + f[1] * d], v2 = (k) => [f[0] * k, f[1] * k], at = (p, k) => [p[0] + f[0] * k, p[1] + f[1] * k]
+    const B = this.B, R = this.R, st = this.st, ln = st.ln ?? LN0, d = B.ds[B.i], last = B.i === B.ds.length - 1, f = B.f, S = B.S, N = [S[0] + f[0] * d, S[1] + f[1] * d], v2 = (k) => [f[0] * k, f[1] * k], at = (p, k) => [p[0] + f[0] * k, p[1] + f[1] * k]
     const ta = st.air * (B.fast ? 0.9 : 1) * (0.93 + 0.5 * (d - 0.26)) * rand(0.96, 1.05), to = B.t1 + 0.082, td = to + ta, tr = this.feet[1 - B.ld], ld = this.feet[B.ld], b0 = Math.min(R.b0, 0.32 * d), b1 = Math.min(R.b1, 0.2 * d), va = Math.max((d - b0 - b1) / ta, 0.25)
     const gS = B.gS, gN = this.g(...N), vy = Math.max((0.5 * G9H * ta * ta + (R.h2 + gN - gS - R.h1)) / ta, 0.25), nt = Math.abs(B.dy) < 35 ? 1 : 2, yk = B.y0 + B.dy * Math.min(1, (B.i + 1) / Math.max(1, Math.min(B.ds.length, nt))), s = B.ld === 0 ? 1 : -1
     this.off(tr, to - 0.018); this.off(ld, to); this.X.to(to, at(S, b0), v2(va)); this.H.to(to, [gS + R.h1], [vy]); this.X.to(td, at(N, -b1), v2(va)); this.H.to(td, [gN + R.h2], [vy - G9H * ta])
     this.plant(tr, td, N, -Math.min(R.st, 0.35 * d), yk); this.plant(ld, td + 0.030, N, Math.min(R.sl, 0.4 * d), yk)
-    this.Y.to(to - 0.04, ta + 0.05, yk); this.P.to(to - 0.075, 0.10, -1 + rand(-1.5, 1.5)); this.NP.to(to - 0.05, 0.11, -3); this.P.to(td - 0.03, 0.115, -15 + rand(-1.5, 1.5)); this.NP.to(td - 0.01, 0.11, -12)
+    this.Y.to(to - 0.04, ta + 0.05, yk); this.P.to(to - 0.075, 0.10, -1 + rand(-1.5, 1.5)); this.NP.to(to - 0.05, 0.11, -3); this.P.to(td - 0.03, 0.115, ln[0] + rand(-1.5, 1.5)); this.NP.to(td - 0.01, 0.11, ln[1])
     this.W.to(to - 0.06, 0.07, 1); this.W.to(to + 0.05, 0.10, 0.15); this.W.to(td - 0.03, 0.07, 0.75); this.W.to(td + 0.07, 0.16, 0); this.Ro.to(to - 0.03, 0.12, 2.2 * s); this.Ro.to(td, 0.14, -1.2 * s)
     const tc = td + (last ? 0.10 : B.fast ? 0.065 : 0.088)
     if (last) { this.X.to(tc, at(N, -0.003), v2(0.14)); this.H.to(tc, [gN + R.HC - 0.001 * R.kH]) } else { this.X.to(tc, N, v2(va * 0.45)); this.H.to(tc, [gN + R.HC + rand(-0.001, 0.002) * R.kH]) }
@@ -625,17 +646,60 @@ export class HopGait extends Gait {
     const tc = td + 0.085, te = tc + 0.18; this.X.to(tc, [...N]); this.H.to(tc, [G + R.HC + 0.001 * k]); this.H.to(te, [G + R.H0 + 0.001 * k]); this.H.to(te + 0.15, [G + R.H0]); this.P.to(tc + 0.01, 0.18, 2); this.P.to(tc + 0.2, 0.2, 0); this.NP.to(tc + 0.01, 0.18, 1); this.NP.to(tc + 0.2, 0.2, 0); this.Tq.to(tc + 0.1, 0.45, 0)
     this.yaw = y1; this.te = te; this.t = te + 0.03; this.tl = this.t; this.up = false
   }
-  peck(n = 1, flick = 0, hold = 0.10) {   // 低頭啄 n 下（嘴尖碰到地），或把落葉往旁邊撥 flick 下，再抬頭
-    const R = this.R, yaw = this.yaw, f = this.fw(), p = this.p, G = this.g(...p); let t = Math.max(this.t, this.T); const side = rsgn() * rand(2, 16), dn = 0.20, c1 = [p[0] + f[0] * 0.008, p[1] + f[1] * 0.008]
+  peck(n = 1, flick = 0, hold = 0.10, carry = false) {   // 低頭啄 n 下（嘴尖碰到地），或把落葉往旁邊撥 flick 下，再抬頭；carry＝叼著、不吞
+    const R = this.R, yaw = this.yaw, f = this.fw(), fwd = !carry && !flick && Math.random() < (this.st.fwd ?? 0), adv = fwd ? 0.030 : 0.008; let p = this.p, G = this.g(...p); let t = Math.max(this.t, this.T); const side = rsgn() * rand(2, 16), dn = 0.20, c1 = [p[0] + f[0] * adv, p[1] + f[1] * adv]
     let Q = this.PP; if (this.ground) { const u = Q.f, dg = this.g(p[0] + f[0] * u, p[1] + f[1] * u) - (this.g(p[0] + f[0] * 0.02, p[1] + f[1] * 0.02) + this.g(p[0] - f[0] * 0.02, p[1] - f[1] * 0.02)) / 2; if (Math.abs(dg) > 0.002) Q = this.solvePeck(clamp(dg, -0.05, 0.06)) }
-    this.X.to(t, [...p]); this.H.to(t, [G + R.H0]); this.HY.to(t, 0.14, yaw + side); this.HR.to(t, 0.16, side * 0.4); this.X.to(t + dn, c1); this.H.to(t + dn, [G + Q.h]); this.P.to(t, dn, Q.P); this.NP.to(t + 0.02, dn * 0.95, Q.N); this.HP.to(t, dn * 0.95, Q.E); this.Tq.to(t + 0.02, 0.25, -9); t += dn + hold * rand(0.6, 1.3)
+    this.X.to(t, [...p]); this.H.to(t, [G + R.H0]); let F1 = null
+    if (fwd) {   // 後面那隻腳先往前跨一步，抬頭時另一隻再跟上
+      const al = this.feet.map((F) => { const q = F.q.at(-1).o.p; return (q.x / this.lam - p[0]) * f[0] + (q.z / this.lam - p[1]) * f[1] }); F1 = this.feet[al[0] < al[1] ? 0 : 1]; this.off(F1, t + 0.03); this.plant(F1, t + 0.18, p, 0.052, yaw, 'step')
+    }
+    this.HY.to(t, 0.14, yaw + side); this.HR.to(t, 0.16, side * 0.4); this.X.to(t + dn, c1); this.H.to(t + dn, [G + Q.h]); this.P.to(t, dn, Q.P); this.NP.to(t + 0.02, dn * 0.95, Q.N); this.HP.to(t, dn * 0.95, Q.E); this.Tq.to(t + 0.02, 0.25, -9); this.pkT = t + dn + 0.04; t += dn + hold * rand(0.6, 1.3)
     for (let i = 1; i < n; i++) { const u = rand(0.6, 1.1); this.P.to(t, 0.07, Q.P + 6 * u); this.NP.to(t, 0.07, Q.N + 8 * u); this.HP.to(t, 0.07, Q.E + 12 * u); this.P.to(t + 0.075, 0.065, Q.P); this.NP.to(t + 0.075, 0.065, Q.N); this.HP.to(t + 0.075, 0.065, Q.E); this.HY.to(t, 0.1, yaw + rand(-14, 14)); t += 0.15 + hold * rand(0.5, 1.8) }
     for (let i = 0; i < flick; i++) {
       const u = rsgn() * rand(0.8, 1.15); this.HY.to(t, 0.075, yaw + 46 * u); this.HR.to(t, 0.075, -16 * u); this.HP.to(t, 0.075, Q.E + 16); this.NP.to(t, 0.075, Q.N + 5); this.Ro.to(t, 0.09, 2.5 * u); t += 0.075 + rand(0.03, 0.09)
       this.HY.to(t, 0.12, yaw - 8 * u); this.HR.to(t, 0.12, 0); this.HP.to(t, 0.12, Q.E); this.NP.to(t, 0.12, Q.N); this.Ro.to(t, 0.12, 0); t += 0.13 + rand(0.05, 0.22)
     }
-    const up = 0.17; this.X.to(t, c1); this.H.to(t, [G + Q.h]); this.X.to(t + up + 0.05, [...p]); this.H.to(t + up + 0.02, [G + R.H0 + 0.0006 * R.kH]); this.H.to(t + up + 0.2, [G + R.H0]); this.P.to(t + 0.015, up, 4); this.NP.to(t, up, 3); this.HP.to(t - 0.01, up, 5); this.HR.to(t, 0.15, 0); this.HY.to(t, 0.15, yaw + rand(-9, 9)); this.Tq.to(t + 0.05, 0.3, 0)
+    const up = 0.17; this.X.to(t, c1); this.H.to(t, [G + Q.h])
+    if (fwd) { const F2 = this.feet[1 - F1.li]; this.off(F2, t + 0.05); this.plant(F2, t + 0.21, c1, -0.012, yaw, 'step'); this.p = p = [p[0] + f[0] * 0.026, p[1] + f[1] * 0.026]; G = this.g(...p) }
+    this.X.to(t + up + 0.05, [...p]); this.H.to(t + up + 0.02, [G + R.H0 + 0.0006 * R.kH]); this.H.to(t + up + 0.2, [G + R.H0]); this.P.to(t + 0.015, up, 4); this.NP.to(t, up, 3); this.HP.to(t - 0.01, up, 5); this.HR.to(t, 0.15, 0); this.HY.to(t, 0.15, yaw + rand(-9, 9)); this.Tq.to(t + 0.05, 0.3, 0)
     t += up + 0.02; this.P.to(t + 0.02, 0.22, 0); this.NP.to(t + 0.02, 0.2, 0); this.HP.to(t + 0.05, 0.2, rand(-3, 4)); this.t = t + 0.22; this.tl = this.t; this.up = false
+    if (!carry && !flick && this.st.toss && Math.random() < this.st.toss) this.toss()
+  }
+  toss() {   // 嘴太長、舌頭太短：抬頭把吃的往後一拋，接住再拋一下吞下去
+    let t = this.t - 0.16 + rand(0, 0.17); const u = rand(-5, 7)
+    this.HP.to(t, 0.115, 80 + u); this.NP.to(t, 0.125, 15); this.P.to(t, 0.14, 7); t += 0.115 + rand(0.04, 0.10); this.HP.to(t, 0.055, 58 + u); this.HP.to(t + 0.06, 0.075, 87 + u * 0.5); t += 0.15 + rand(0.07, 0.17)
+    this.HP.to(t, 0.17, 2); this.NP.to(t, 0.18, 0); this.P.to(t + 0.02, 0.2, 0); this.t = t + 0.23; this.tl = this.t
+  }
+  /* ---- 飛走、落地（flight.js 的樹洞餵食用）：地上這隻蹲下蹬出去 → 離地那一刻（this.gone）換成飛的那隻 → 飛回來再從空中接回這一隻 ---- */
+  send(yaw) { this.job = { yaw, k: 0, n: irand(1, 2), at: 1e9 }; this.gone = 1e9 }   // 叼起蟲、看看四周、轉向 yaw（度）、起飛；job.at＝嘴碰到地、叼住的時刻
+  unsend() { const k = this.job?.k; this.job = null; this.gone = 1e9; if (k === 2) this.ready = false }   // 不去了；已經開始蹬的話重新站好
+  launch(h0 = this.R.H0, hc = this.R.HC - 0.0025 * this.R.kH, v = 1.35, vy = 1.75) {   // 蹲下 → 兩腳一起蹬 → 離地
+    const R = this.R, k = R.kH, f = this.fw(), p = this.p, G = this.g(...p), t0 = Math.max(this.t, this.T), to = t0 + 0.36, t1 = to - 0.105, at = (a) => [p[0] + f[0] * a, p[1] + f[1] * a], sp = (a) => [f[0] * a, f[1] * a]
+    this.HY.to(t0 - 0.05, 0.12, this.yaw); this.HR.to(t0 - 0.05, 0.12, 0); this.HP.to(t0, 0.2, 7); this.X.to(t0, [...p]); this.H.to(t0, [G + h0]); this.X.to(t1, at(0.004), sp(0.10)); this.H.to(t1, [G + hc]); this.P.to(t0, t1 - t0, -13); this.NP.to(t0 + 0.02, t1 - t0, -15); this.Tq.to(t0, 0.22, 16)
+    this.X.to(to, at(0.062), sp(v)); this.H.to(to, [G + 0.090 * k], [vy]); this.X.to(to + 0.2, at(0.062 + v * 0.2), sp(v)); this.H.to(to + 0.2, [G + 0.090 * k + vy * 0.2 - 0.5 * G9H * 0.016], [vy * 0.8])
+    this.P.to(t1 - 0.01, 0.13, 13); this.NP.to(t1, 0.13, 1); this.HP.to(t1, 0.13, 10); this.Tq.to(t1, 0.12, -3); this.W.to(t1 - 0.03, 0.12, 3.2); this.HY.to(t1, 0.13, this.yaw + 20); this.off(this.feet[0], to - 0.008);   // 頭偏左一點：飛的那個模型頭就是這樣
+    this.off(this.feet[1], to); this.gone = to + 0.045; this.t = this.tl = this.te = to + 0.2
+  }
+  land(x, z, yaw) {   // 從空中落下來，最後停在 (x,z)、朝 yaw 度：腳往前伸 → 一前一後踩到 → 腿彎下去 → 往前再跳一小步站穩
+    const w = this.w, lam = this.lam = this.u0 * this.s, f = this.fw(yaw), v = 0.95, td = 0.062, out = 0.19; w.goal = null; w.want = null; w.p.x = x - f[0] * this.of * lam; w.p.y = z - f[1] * this.of * lam; w.h = wrap(yaw * D2R); this.reset()
+    const R = this.R, k = R.kH, E = [x / lam, z / lam], A = v * td + 0.018 + out + 0.006, at = (a) => [E[0] + f[0] * (a - A), E[1] + f[1] * (a - A)], sp = (a) => [f[0] * a, f[1] * a], n0 = v * td + 0.018, N = at(n0), M = at(n0 + out), G0 = this.g(...N), G1 = this.g(...M), [ld, tr] = this.feet
+    this.yaw = yaw; this.p = E; this.gone = 1e9; this.job = null; this.X.k = [{ t: 0, v: at(0), d: sp(v) }]; this.H.k = [{ t: 0, v: [G0 + 0.112 * k], d: [-0.62] }]; this.X.to(td, at(v * td * 0.96), sp(v * 0.85)); this.H.to(td, [G0 + R.h2], [-0.80])
+    for (const F of this.feet) { F.q = []; F.sw = null } this.plant(tr, td, N, -0.020, yaw); this.plant(ld, td + 0.03, N, 0.040, yaw)
+    this.P = new Mj(17); this.NP = new Mj(-9); this.HP = new Mj(-6); this.Tq = new Mj(-9); this.W = new Mj(2.6); this.HY = new Mj(yaw + 20); this.HY.to(0.02, 0.17, yaw); this.P.to(0.03, 0.14, -13); this.NP.to(0.05, 0.13, -12); this.HP.to(0.02, 0.15, -4); this.Tq.to(0.02, 0.16, 17); this.W.to(0.03, 0.16, 0.3); this.W.to(0.20, 0.2, 0)
+    let tc = td + 0.095; this.X.to(tc, at(n0 - 0.002), sp(v * 0.42)); this.H.to(tc, [G0 + R.HC - 0.0015 * k])
+    const ta = 0.125, to = tc + 0.085, t2 = to + ta, b0 = 0.040, b1 = 0.034, va = (out - b0 - b1) / ta, h1 = 0.97 * R.h1, vy = (0.5 * G9H * ta * ta + (R.h2 + G1 - G0 - h1)) / ta   // 收住：再往前一小跳
+    this.off(tr, to - 0.02); this.off(ld, to); this.X.to(to, at(n0 + b0), sp(va)); this.H.to(to, [G0 + h1], [vy]); this.X.to(t2, at(n0 + out - b1), sp(va)); this.H.to(t2, [G1 + R.h2], [vy - G9H * ta]); this.plant(tr, t2, M, -0.030, yaw); this.plant(ld, t2 + 0.034, M, 0.040, yaw)
+    this.P.to(to - 0.075, 0.1, -4); this.NP.to(to - 0.05, 0.11, -3); this.P.to(t2 - 0.03, 0.115, -12); this.NP.to(t2 - 0.01, 0.11, -13); this.W.to(to - 0.05, 0.08, 0.9); this.W.to(t2, 0.2, 0)
+    tc = t2 + 0.10; const te = tc + 0.21; this.X.to(tc, at(n0 + out - 0.003), sp(0.14)); this.H.to(tc, [G1 + R.HC - 0.001 * k]); this.X.to(te, [...E]); this.H.to(te, [G1 + R.H0 + 0.003 * k]); this.H.to(te + 0.18, [G1 + R.H0])
+    this.P.to(tc + 0.01, 0.2, 4); this.P.to(tc + 0.22, 0.26, 0); this.NP.to(tc + 0.01, 0.2, 2); this.NP.to(tc + 0.22, 0.24, 0); this.HP.to(tc, 0.18, 1); this.Tq.to(tc + 0.02, 0.14, 24); this.Tq.to(tc + 0.25, 0.5, 0); this.te = te; this.t = te + 0.08; this.tl = this.t
+  }
+  doJob() {
+    const J = this.job, T = this.T; if (T < this.t - 0.02) return false
+    if (J.k === 0) { J.k = 1; this.peck(1, 0, 0.24, true); J.at = this.pkT; return true }
+    if (J.k > 1 || T < this.tl) return false
+    if (J.n-- > 0) { this.look(); return true }
+    const dy = wrapD(J.yaw - this.yaw); if (Math.abs(dy) > 14) { this.turn(this.yaw + clamp(dy, -110, 110)); return true }
+    J.k = 2; this.launch(); return true
   }
   dip(n) {   // 河烏一蹲一蹲地點：腿彎下去、身體整個沉下去再起來，頭大致不動
     const R = this.R, p = this.p, G = this.g(...p); let t = Math.max(this.t, this.T); this.X.to(t, [...p]); this.H.to(t, [G + R.H0])
@@ -686,6 +750,7 @@ export class HopGait extends Gait {
   decide(hold) {
     const w = this.w, T = this.T, A = this.acts, fast = !!w.fast && !!w.goal; this.halt = hold
     if (this.B) { if (T < this.B.tn) return false; this.relay(); return true }
+    if (this.job) return this.doJob()
     if (fast && T < this.t && T > this.te) { this.cut(T); this.t = T }   // 逃命：手上的動作馬上停
     if (T < this.t - 0.02) return false
     if (!hold && w.goal && (fast || T >= this.rest)) { if (this.go(fast)) return true }
@@ -726,11 +791,11 @@ export class HopGait extends Gait {
     this.X.at(T, O2, V2); this.H.at(T, O1, null, A1); const f = this.fw(Yw), fx = f[0], fz = f[1]
     // 尾巴：掛在身體後面的彈簧（起跳、落地會晃），尾尖不准碰地
     const K = this.tw, FR = 16.96, Tq = this.Tq.at(T), dn = dt / this.q, wy = this.pY == null || !dn ? 0 : (Yw - this.pY) / dn; this.pY = Yw; K.a += (clamp(A1[0], -14, 26) - K.a) * (1 - Math.exp(-dn / 0.02))
-    for (let n = Math.min(40, Math.ceil(dn / 0.012)), h = dn / n, i = 0; i < n; i++) { K.v += (-FR * FR * (K.x - Tq) - 0.68 * FR * K.v - 100 * K.a) * h; K.x = clamp(K.x + K.v * h, -10, 24); K.w += (-FR * FR * K.y - 0.8 * FR * K.w - FR * 0.315 * wy) * h; K.y = clamp(K.y + K.w * h, -14, 14) }
+    for (let n = Math.min(40, Math.ceil(dn / 0.012)), h = dn / n, i = 0; i < n; i++) { K.v += (-FR * FR * (K.x - Tq) - 0.68 * FR * K.v - 100 * K.a) * h; K.x = clamp(K.x + K.v * h, this.tlo ?? -10, 26); K.w += (-FR * FR * K.y - 0.8 * FR * K.w - FR * 0.315 * wy) * h; K.y = clamp(K.y + K.w * h, -14, 14) }
     // 身體 → 脖子 → 頭：各自要朝哪（身體前傾時頭還是平的）
     const Db = Eq(0, P, Ro, _w3), o0 = _w0.copy(this.C0).multiply(B.body.quaternion), n0 = _w1.copy(Db).multiply(o0); const o = _q1.copy(o0), n = _q2.copy(n0), inv = _q3.copy(n0).invert()
     const m = this.chain.length, set = (b, q, par) => { b.quaternion.copy(par).multiply(q) }
-    if (B.tail) { const tb = R.H0 && O1[0] - (this.hipm.y - this.B0.y) / this.u0 + this.TV.y, q = _q4.copy(o0).multiply(B.tail.quaternion); let th = K.x; const px = O2[0] - fx * (R.dl + 0.9 * this.tL), pz = O2[1] - fz * (R.dl + 0.9 * this.tL), el = Math.asin(clamp((this.g(px, pz) + 0.016 - tb) / this.tL, -1, 1)) / D2R, nd = el - (this.tEl + this.TB - P); th += 0.5 * (nd - th + Math.sqrt((nd - th) ** 2 + 2.25)); this.tailA = th; set(B.tail, Eq(K.y, -(this.TB + th), 0, _dq).premultiply(Db).multiply(q), inv) }
+    if (B.tail) { const tb = R.H0 && O1[0] - (this.hipm.y - this.B0.y) / this.u0 + this.TV.y, q = _q4.copy(o0).multiply(B.tail.quaternion); let th = K.x; const px = O2[0] - fx * (R.dl + 0.9 * this.tL), pz = O2[1] - fz * (R.dl + 0.9 * this.tL), el = Math.asin(clamp((this.gTail(px, pz) + 0.016 - tb) / this.tL, -1, 1)) / D2R, nd = el - (this.tEl + this.TB - P); th += 0.5 * (nd - th + Math.sqrt((nd - th) ** 2 + 2.25)); this.tailA = th; set(B.tail, Eq(K.y, -(this.TB + th), 0, _dq).premultiply(Db).multiply(q), inv) }
     if (Math.abs(W) > 1e-3) for (const [k, g] of [['wingL', 1], ['wingR', -1]]) if (B[k]) { const a = 5.5 * W * D2R * g, q = _q4.copy(o0).multiply(B[k].quaternion); _dq.setFromAxisAngle(ZAX, a).multiply(_q5.setFromAxisAngle(_up, -a * 0.5)).premultiply(Db); set(B[k], _dq.multiply(q), inv) }
     this.chain.forEach((b, i) => {
       o.multiply(b.quaternion); if (i < m - 1) { const z = (i + 1) / Math.max(1, m - 1); Eq(0.42 * dH * z, P * 0.55 + NP * z, Ro * 0.5 + HR * 0.3 * z, _dq) } else Eq(dH, HP, HR, _dq)
@@ -742,6 +807,8 @@ export class HopGait extends Gait {
     root.position.set(O2[0] * lam - fx * R.dl * lam - (fz * hb.x + fx * hb.z), O1[0] * lam - hb.y + jy, O2[1] * lam - fz * R.dl * lam - (fz * hb.z - fx * hb.x))
     w.p.x = this.lx = (O2[0] - fx * this.of) * lam; w.p.y = this.lz = (O2[1] - fz * this.of) * lam; w.h = this.lh = wrap(Yw * D2R); w.v = this.hopping ? Math.hypot(V2[0], V2[1]) * this.q : 0
   }
+  vel(out) { const T = Math.max(this.T, this.X.k[0].t + 1e-4, this.H.k[0].t + 1e-4); this.X.at(T, O2, V2); this.H.at(T, O1, A1); return out.set(V2[0], A1[0], V2[1]).multiplyScalar(this.lam / this.q) }
+  now(dt = 0) { this.rig.reset(); this.body(dt); this.root.updateWorldMatrix(true, true); this.pose(dt); this.root.updateWorldMatrix(true, true) }
   hipAt(t, F, out) {   // 那個時間，這條腿的根部會在哪（鳥群座標）
     const y = this.Y.at(t), f = this.fw(y); this.X.at(t, O2); this.H.at(t, O1); out.copy(F.hv).applyQuaternion(Eq(y, this.P.at(t), this.Ro.at(t), _dq)); out.x += O2[0] - f[0] * this.R.dl; out.y += O1[0]; out.z += O2[1] - f[1] * this.R.dl; return out.multiplyScalar(this.lam)
   }
@@ -759,7 +826,15 @@ export class HopGait extends Gait {
     while (F.q.length > 1 && T >= F.q[1].on) { F.q.shift(); F.sw = null; this.onLand?.(F.q[0].o.p, F) }
     const c = F.q[0], n = F.q[1], P = c.o
     if (n && T < c.off && F.q.length > 1 && n.on - c.off > 0.02 && c.off - T < 0.03 && this.stance(F, P, F.H, F.pos) >= 1.25) c.off = T   // 腿全伸直還搆不到：這隻腳早一點離地
-    if (!n || T < c.off) { F.air = false; F.t = 1; F.ph = this.stance(F, P, F.H, F.pos); F.pb = 0; F.fy = P.yaw; F.qo.setFromAxisAngle(P.lat, F.ph).multiply(P.q); return }
+    if (T < c.on) {   // 從空中下來、還沒踩到：腿往前伸、腳趾張開
+      if (!F.sw) { const h1 = this.hipAt(c.on, F, _p1), pa = this.stance(F, P, h1, F.pos); F.sw = { t0: T, pa, rb: F.pos.clone().sub(h1).applyAxisAngle(_up, -this.Y.at(c.on) * D2R) } }
+      const S = F.sw, u = mj((T - S.t0) / Math.max(1e-4, c.on - S.t0)); F.air = true; F.t = 0.5; F.fy = P.yaw; F.pos.set(S.rb.x * 0.8, -0.050 * kH * lam - F.dv * s, (F.li ? 0.020 : 0.034) * lam).lerp(S.rb, u).applyAxisAngle(_up, this.root.rotation.y).add(F.H); F.ph = lerp(-0.30, S.pa, u); F.pb = 0.15 * (1 - u); F.qo.setFromAxisAngle(P.lat, F.ph).multiply(P.q); return
+    }
+    if (!n && T >= c.off) {   // 蹬出去了：腿往後收、腳趾垂下
+      const S = F.sw ??= { ra: _p1.copy(F.pos).sub(F.H).applyAxisAngle(_up, -this.root.rotation.y).clone(), pa: F.ph }, u = Math.min(1, (T - c.off) / 0.12), e = mj(u); F.air = true; F.t = 0.5
+      F.pos.set(S.ra.x * 0.7, -0.044 * kH * lam - F.dv * s, -0.040 * lam).sub(S.ra).multiplyScalar(e).add(S.ra).applyAxisAngle(_up, this.root.rotation.y).add(F.H); F.ph = lerp(S.pa, 1.25, e); F.pb = 1.5 * mj(Math.min(1, u * 1.6)); F.pos.y = Math.max(F.pos.y, this.gnd(F.pos.x, F.pos.z) + this.low(F, F.ph, F.pb) * s); F.qo.setFromAxisAngle(P.lat, F.ph).multiply(P.q); return
+    }
+    if (!n || T < c.off) { F.sw = null; F.air = false; F.t = 1; F.ph = this.stance(F, P, F.H, F.pos); F.pb = 0; F.fy = P.yaw; F.qo.setFromAxisAngle(P.lat, F.ph).multiply(P.q); return }
     if (!F.sw) {
       const h0 = this.hipAt(c.off, F, _p1), pa = this.stance(F, P, h0, F.pos), S = F.sw = { pa, xa: F.pos.clone(), y0: this.Y.at(c.off) * D2R, ra: V(), rb: V(), dy: wrap(n.o.yaw - P.yaw) }
       S.ra.copy(F.pos).sub(h0).applyAxisAngle(_up, -S.y0); const h1 = this.hipAt(n.on, F, _p2); S.rb.copy(n.o.p).sub(h1).applyAxisAngle(_up, -this.Y.at(n.on) * D2R)
@@ -935,6 +1010,144 @@ export class PerchLegs {
       F.th.quaternion.copy(F.qp).invert().multiply(Q1); F.sh.quaternion.copy(_q3.copy(Q1).invert().multiply(Q2)); F.ft.quaternion.copy(_q3.copy(Q2).invert().multiply(_q4.copy(_qw).multiply(F.qft)))
       F.miss = D0 - D
     }
+  }
+}
+
+/* ================= 犀鳥停在樹洞口的斷枝上餵食（UE 版 Tools/hornbill/nest.py） =================
+   斜斜停上斷枝、腳趾照樹枝的形狀扣住 → 叼著蟲左右看 → 嘴伸進泥縫塞幾下、放開 → 甩頭 → 跳著轉身 → 蹲下蹬出去。每一趟的動作、時間都不一樣。
+   位置用「洞」來說：s＝洞的左右、o＝往外多少（跟 UE 同一個單位，乘 lam 才是公尺）；朝向從「正對樹洞」算起 */
+const NH = 0.0535, NC = 0.0440, NO = 0.268   // 站著、蹲下時髖離斷枝多高；站在離洞多遠
+// 每隻腳（左、右）：離洞、腳朝哪（從正對樹洞算起，度）、離斷枝中線（公分）、高低（公分）、左右斜、前後斜（度）、三根腳趾各兩節彎幾度。tools/birdlab/nestgrip.mjs 算的
+const NGRIP = [[[0.311, 65.1, 1.605, -0.467, -0.8, 0, -3.4, 71.7, 13.8, 49.2, -4.4, 77.8], [0.225, 132.3, 0.898, -0.148, -0.5, 4.2, 20.7, 44.2, 14.7, 26.2, -9.9, 36.7]],
+  [[0.311, 75.7, 1.1, -0.864, 6.3, 2.1, -1.5, 73, 15.6, 65.4, -9.1, 86.3], [0.225, 144.4, 1.39, -0.495, -5.2, 4.8, 9.3, 34, 9.3, 66.6, -13.2, 40]]]
+export class NestGait extends HopGait {
+  constructor(o) {   // 另外要 inner、toes（birds.js toesOf，兩腳）；放大、放進場景後先呼叫 site()
+    super(o); this.R.dl = 0; this.tlo = -26
+    this.pl = new PerchLegs({ root: o.root, lift: null, inner: o.inner, rig: o.rig, hp: {}, br: { gap: null }, toes: o.toes, grip: 0.4, name: o.name })
+    this.feet.forEach((F, li) => { const nm = o.toes[li].map((q) => q.a); for (const t of F.toe) { const i = nm.indexOf(t.J[0].b.name); t.ti = i < 0 ? null : i } })
+    const B = this.rig.bones, u = this.u0, P = (b) => b.getWorldPosition(V()).divideScalar(u), tp = tipsOf(o.name, this.rig, o.k, this.st.cv ?? 0).bill
+    this.J3 = [this.hipm.clone().divideScalar(u), P(B.body), ...this.chain.map(P), V(tp[0], tp[1], tp[2]).multiplyScalar(o.k / u)]
+  }
+  /* hole 洞心、nrm 洞口朝外、top(o) 斷枝頂多高、ctr(o) 斷枝中線偏左右多少、gap(x,y,z) 離斷枝表面多遠（公尺，跟 root.parent 同一個座標） */
+  site(q) { Object.assign(this, q); this.lam = this.u0 * this.s; this.side = V(q.nrm.z, 0, -q.nrm.x); this.toy = Math.atan2(-q.nrm.x, -q.nrm.z) / D2R; this.pl.gap = q.gap; this.T0 = q.top(NO * this.lam) / this.lam }
+  g() { return this.T0 }
+  gTail() { return -9e3 }
+  gnd() { return this.T0 * this.lam }
+  so(s, o) { const l = this.lam; return [this.hole.x / l + this.side.x * s + this.nrm.x * o, this.hole.z / l + this.side.z * s + this.nrm.z * o] }
+  // 這隻腳踩在斷枝上（kind：0 停上來、1 轉身後）：站哪裡、怎麼斜、每根腳趾彎多少都是先算好的（NGRIP）
+  put(F, on, kind) {
+    const k = this.s, l = this.lam, N = this.nrm, [do_, yw, ds, dy, ro, pi, ...tc] = NGRIP[kind][F.li], d = do_ * l, a = this.ctr(d) + ds * 0.01, y = (this.toy + yw) * D2R
+    const q = { p: V(this.hole.x + this.side.x * a + N.x * d, this.top(d) + F.hj * k + dy * 0.01, this.hole.z + this.side.z * a + N.z * d), yaw: y, n: V(0, 1, 0), q: Qn().setFromAxisAngle(_up, y).multiply(_q5.setFromAxisAngle(ZAX, ro * D2R)).multiply(_q5.setFromAxisAngle(XAX, pi * D2R)), f: V(), lat: V(), c: [0, 1, 2].map((i) => [tc[i * 2] * D2R, tc[i * 2 + 1] * D2R]) }
+    q.n.applyQuaternion(q.q); q.f.set(0, 0, 1).applyQuaternion(q.q); q.lat.crossVectors(q.n, q.f); F.q.push({ on, off: 1e9, kind: 'hop', o: q }); return q
+  }
+  step(F, T) {
+    super.step(F, T); const c = F.q[0], n = F.q[1]; let w = 1; F.tc = c.o.c
+    if (T < c.on) w = ss((T - F.sw.t0) / Math.max(1e-4, c.on - F.sw.t0), 0.55, 1); else if (!n && T >= c.off) w = 1 - ss((T - c.off) / 0.05)
+    else if (n && T >= c.off) { const u = (T - c.off) / Math.max(1e-4, n.on - c.off); if (u < 0.5) w = 1 - ss(u / 0.28); else { w = ss(u, 0.70, 1); F.tc = n.o.c } }
+    F.tw = clamp(w, 0, 1)
+  }
+  // 姿勢 q＝[髖的 x、z 離 this.p 多少, 髖多高, 身體仰角, 脖子, 頭]、頭朝 hy、側 hr：嘴尖在哪
+  tipOf(q, hy, hr = 0) {
+    const J = this.J3, m = this.chain.length, yaw = this.yaw, dy = wrapD(hy - yaw), D = Eq(yaw, q[3], 0, Qn()), v = V(), o = V(this.p[0] + q[0], this.T0 + q[2], this.p[1] + q[1]).sub(v.copy(J[0]).sub(J[1]).applyQuaternion(D))
+    o.add(v.copy(J[2]).sub(J[1]).applyQuaternion(D)); for (let i = 0; i < m - 1; i++) { const z = (i + 1) / Math.max(1, m - 1); o.add(v.copy(J[i + 3]).sub(J[i + 2]).applyQuaternion(Eq(yaw + 0.42 * dy * z, q[3] * 0.55 + q[4] * z, hr * 0.3 * z, D))) }
+    return o.add(v.copy(J[m + 2]).sub(J[m + 1]).applyQuaternion(Eq(hy, q[5], hr, D)))
+  }
+  reach(tg, hy, hr = 0) {   // 嘴尖要到 tg：身體、脖子、頭各動多少（盡量接近平常的樣子）
+    const nom = [0, 0, 0.0525, -8, -4, 2], w = [190, 190, 170, 0.06, 0.05, 0.12]
+    return lsq((x) => { const t = this.tipOf(x, hy, hr); return [(t.x - tg.x) * 600, (t.y - tg.y) * 600, (t.z - tg.z) * 600, ...x.map((v, i) => (v - nom[i]) * w[i])] }, nom.slice(), { n: 40 })
+  }
+  sit(t, d, x, hy, hr = 0, lead = 0) { this.X.to(t + d, [this.p[0] + x[0], this.p[1] + x[1]]); this.H.to(t + d, [this.T0 + x[2]]); this.P.to(t, d, x[3]); this.NP.to(t + 0.01, d * 0.96, x[4]); this.HP.to(t - lead, d, x[5]); this.HY.to(t - lead, d * 0.9, hy); this.HR.to(t, d, hr) }
+  hold(t = this.t) { this.X.to(t, [...this.X.k.at(-1).v]); this.H.to(t, [...this.H.k.at(-1).v]) }
+  landp(vy = rand(11, 17), v = rand(0.74, 0.82)) {   // 腳往前伸、前後腳先後抓到 → 往前晃一下 → 尾巴翹起來平衡 → 站穩
+    const N = this.p, y = this.yb, f = this.fw(this.toy + vy), td = 0.058, G = this.T0, at = (a) => [N[0] + f[0] * a, N[1] + f[1] * a], sp = (a) => [f[0] * a, f[1] * a], [L, R] = this.feet
+    this.X.k = [{ t: 0, v: at(-v * td - 0.020), d: sp(v) }]; this.H.k = [{ t: 0, v: [G + 0.104], d: [-0.36] }]; this.X.to(td, at(-0.020), sp(v * 0.82)); this.H.to(td, [G + 0.0660], [-0.66]); this.put(R, td, 0); this.put(L, td + 0.030, 0)
+    this.Y = new Mj(y - 24); this.Y.to(0, 0.30, y); this.P = new Mj(17); this.NP = new Mj(-9); this.HY = new Mj(y - 6); this.HP = new Mj(-6); this.HR = new Mj(0); this.W = new Mj(2.6); this.Ro = new Mj(3); this.Tq = new Mj(-22)
+    this.P.to(0.03, 0.15, -13); this.NP.to(0.05, 0.14, -6); this.HP.to(0.02, 0.15, 3); this.HY.to(0.03, 0.2, y + 14); this.Tq.to(0.03, 0.17, 22); this.W.to(0.05, 0.17, 0.9); this.Ro.to(0.05, 0.16, -3.5)
+    const tc = td + 0.10, te = tc + 0.21; this.X.to(tc, at(0.007), sp(0.05)); this.H.to(tc, [G + NC - 0.0015]); this.X.to(te, at(-0.006)); this.H.to(te, [G + NH + 0.0035]); this.X.to(te + 0.20, at(0.002)); this.X.to(te + 0.38, [...N]); this.H.to(te + 0.18, [G + NH])
+    this.P.to(tc + 0.01, 0.20, 7); this.P.to(tc + 0.22, 0.22, -1.5); this.P.to(tc + 0.45, 0.2, 0); this.NP.to(tc + 0.01, 0.2, 3); this.NP.to(tc + 0.22, 0.24, 0); this.W.to(tc + 0.02, 0.10, 1.5); this.W.to(tc + 0.14, 0.22, 0); this.Ro.to(tc + 0.03, 0.2, 2); this.Ro.to(tc + 0.25, 0.24, 0); this.Tq.to(tc + 0.06, 0.22, -4); this.Tq.to(tc + 0.30, 0.4, -13); this.t = te + 0.10
+  }
+  see(a, pit = 0, rol = 0, hold = 0.4) { const y = this.toy + a, d = Math.max(0.10, 0.06 + Math.abs(y - this.HY.last) / 600), t = this.t; this.HY.to(t, d, y); this.HP.to(t + 0.01, d * 1.1, pit); this.HR.to(t + 0.02, d * 1.2, rol); this.t = t + d + hold }   // 頭看向「從正對樹洞算幾度」
+  feed(n, depth, hy, hr, d, after, rel = false) {   // 嘴伸進泥縫、一下一下往裡塞 n 次；rel＝最後一下把蟲放開
+    const N = this.nrm, tg = (e, y) => V(this.hole.x / this.lam + N.x * e, this.hole.y / this.lam + y, this.hole.z / this.lam + N.z * e), h = this.toy + hy, e0 = 0.002 - depth; let t = this.t; this.hold(t)
+    const q = this.reach(tg(e0, -0.012), h, hr); let a = q; for (let u = 0.2; u < 5; u += 0.1) { a = q.map((v, i) => v + u * [0, 0, 0.0006, 3.5, 8, 2.5][i]); const p = this.tipOf(a, h, hr); if ((p.x - this.hole.x / this.lam) * N.x + (p.z - this.hole.z / this.lam) * N.z >= 0.034) break }   // 先停在縫前面，再伸進去
+    this.sit(t, d * 0.62, a, h, hr, 0.03); t += d * 0.62; this.sit(t, d * 0.55, q, h, hr); t += d * 0.55; let tm = t
+    for (let i = 0; i < n; i++) { const u = rand(0.55, 1), r1 = hr + rand(-3, 3), r2 = hr + rand(-3, 3); this.sit(t, 0.075, this.reach(tg(e0 + 0.010 * u, -0.012 + rand(-0.004, 0.004)), h, r1), h, r1); t += 0.075 + rand(0, 0.02); this.sit(t, 0.07, this.reach(tg(e0 - 0.003 * u, -0.012), h, r2), h, r2); t += 0.07 + rand(0.03, 0.10); tm = t }
+    this.hold(t); this.t = t + after; this.hold(); if (rel) this.rel = tm - 0.03
+  }
+  back(d, look, hr = 0, hp = 2) {   // 嘴退出來，站直一點
+    const t = this.t, p = this.p, N = this.nrm, a = (u) => [p[0] + N.x * u, p[1] + N.z * u], G = this.T0
+    this.X.to(t + d * 1.25, a(0.010)); this.X.to(t + d * 1.25 + 0.5, a(0.004)); this.H.to(t + d * 1.3, [G + NH + 0.002]); this.H.to(t + d * 1.3 + 0.2, [G + NH]); this.P.to(t, d * 1.3, 5); this.P.to(t + d * 1.35, 0.25, 2); this.NP.to(t, d * 1.1, 9); this.NP.to(t + d * 1.2, 0.2, 6); this.HP.to(t, d, hp); this.HY.to(t + 0.03, d, this.toy + look); this.HR.to(t + 0.02, d, hr); this.Tq.to(t + 0.05, 0.14, -3); this.Tq.to(t + 0.22, 0.35, -13); this.t = t + d * 1.3
+  }
+  shake(n, a, d) { let t = this.t, sg = 1; const h = this.HY.last; for (let i = 0; i < n * 2; i++) { this.HR.to(t, d, sg * a * (1 - 0.25 * i / (n * 2))); this.HY.to(t, d, h - sg * a * 0.5); sg = -sg; t += d } this.HR.to(t, 0.10, 0); this.HY.to(t, 0.10, h); this.t = t + 0.12 }   // 甩頭
+  pivot(yaw, out = 0.010) {   // 原地跳著轉身：先看過去 → 蹲 → 輕輕跳起來轉 → 兩腳先後抓住
+    const y0 = this.yaw, dy = wrapD(yaw - y0), y1 = y0 + dy, G = this.T0, S = this.p, N = [S[0] + this.nrm.x * out, S[1] + this.nrm.z * out], hl = y0 + clamp(dy, -80, 80), ta = 0.105, h1 = 0.0790, h2 = 0.0660; let t = Math.max(this.t, this.X.k.at(-1).t, this.H.k.at(-1).t); this.hold(t)
+    this.HY.to(t, 0.07 + Math.abs(hl - this.HY.last) / 620, hl); this.HP.to(t, 0.12, -2); this.HR.to(t, 0.12, 0); t += 0.16 + rand(0, 0.05); const t1 = t + 0.12, to = t1 + 0.075, td = to + ta, vy = (0.5 * G9H * ta * ta + (h2 - h1)) / ta, v = [(N[0] - S[0]) / (ta + 0.10), (N[1] - S[1]) / (ta + 0.10)], [a, b] = dy > 0 ? this.feet : [this.feet[1], this.feet[0]]
+    this.X.to(t, [...S]); this.H.to(t, [G + NH]); this.X.to(t1, [...S]); this.H.to(t1, [G + NC + 0.003]); this.P.to(t, 0.12, -9); this.NP.to(t, 0.12, -7); this.Tq.to(t, 0.16, -2); this.off(a, to - 0.02); this.off(b, to); this.X.to(to, [S[0] + v[0] * 0.05, S[1] + v[1] * 0.05], v); this.H.to(to, [G + h1], [vy]); this.X.to(td, [N[0] - v[0] * 0.05, N[1] - v[1] * 0.05], v); this.H.to(td, [G + h2], [vy - G9H * ta])
+    this.p = N; this.put(a, td, 1); this.put(b, td + 0.03, 1); const sg = Math.sign(dy), tc = td + 0.085, te = tc + 0.18
+    this.Y.to(t1 - 0.02, ta + 0.13, y1); this.HY.to(to, 0.13, y1); this.Ro.to(to - 0.05, 0.12, -sg * 4); this.Ro.to(td - 0.02, 0.2, 0); this.P.to(to - 0.06, 0.10, -3); this.P.to(td - 0.02, 0.10, -10); this.NP.to(to - 0.05, 0.1, -2); this.NP.to(td - 0.01, 0.1, -8); this.W.to(to - 0.05, 0.07, 1.5); this.W.to(td + 0.02, 0.22, 0)
+    this.X.to(tc, [...N]); this.H.to(tc, [G + NC + 0.001]); this.H.to(te, [G + NH - 0.001]); this.H.to(te + 0.15, [G + NH - 0.003]); this.P.to(tc + 0.01, 0.18, 3); this.P.to(tc + 0.2, 0.2, 0); this.NP.to(tc + 0.01, 0.18, 1); this.NP.to(tc + 0.2, 0.2, 0); this.Tq.to(td, 0.12, 6); this.Tq.to(tc + 0.1, 0.4, -13); this.yaw = y1; this.t = te + 0.02
+  }
+  /* 排好整場。之後每格呼叫 run(dt)；rel＝把蟲放開的時刻、gone＝蹬出去換成飛的那隻的時刻（都是 this.T 的鐘） */
+  visit() {
+    const two = Math.random() < 0.5, yb = two ? rand(54, 58) : rand(58, 62); this.T = 0; this.q = Math.sqrt(this.lam); this.sc = this.s; this.ready = true; this.drop = this.dv = 0; this.hopping = false; this.te = 0; this.rel = this.gone = 1e9; Object.assign(this.tw, { x: -22, v: 0, y: 0, w: 0, a: 0 }); this.pY = null
+    this.yb = this.toy + yb; this.yaw = this.yb; this.p = this.so(this.ctr(NO * this.lam) / this.lam, NO); this.X = new Hm(2); this.H = new Hm(1); for (const F of this.feet) { F.q = []; F.sw = null; F.ph = F.pb = 0 }
+    this.landp(); const see = () => this.see(rsgn() > 0 ? rand(62, 96) : rand(14, 40), rand(2, 8), Math.random() < 0.3 ? rsgn() * rand(10, 18) : 0, rand(0.16, 0.55))
+    this.see(rand(70, 95), rand(3, 7), 0, rand(0.22, 0.6)); if (Math.random() < 0.6) see(); this.see(rand(30, 40), 6, 0, rand(0.08, 0.2))
+    if (two) { this.feed(irand(2, 3), 0.012, -8, 4, 0.28, 0.02); this.back(0.16, rand(16, 24), rsgn() * rand(12, 18), 8); this.t += 0.20; this.feed(2, 0.016, -8, -4, 0.22, 0.10, true) }
+    else { this.feed(irand(2, 4), 0.015, -8, -4, 0.27, 0.12, true); this.back(0.16, rand(18, 26), rsgn() * rand(14, 19), 7); this.t += rand(0.2, 0.5); this.feed(1, 0.009, -8, 6, 0.20, 0.03) }
+    this.back(0.17, rand(32, 42), 0, 8); if (Math.random() < 0.7) this.shake(2, rand(10, 14), 0.06); for (let i = irand(1, 3); i > 0; i--) see(); this.see(rand(60, 80), 7, 0, rand(0.1, 0.3))
+    const y2 = rand(116, 126); this.pivot(this.toy + y2); this.see(y2 + rsgn() * rand(20, 34), 4, 0, rand(0.15, 0.6)); if (Math.random() < 0.5) this.see(y2 + rsgn() * rand(20, 45), 3, 0, rand(0.15, 0.4))
+    this.hold(Math.max(this.t, this.X.k.at(-1).t, this.H.k.at(-1).t)); this.t = Math.max(this.t, this.X.k.at(-1).t + 0.04); this.launch(NH, NC - 0.0005, 1.45, 0.95)
+  }
+  run(dt) { this.T += dt / this.q; this.now(dt) }
+}
+
+/* ---------- 蛇鷲踩獵物（UE 版 Tools/secretary/anim.py，照真鳥影片）：盯著地上 → 右腳連踩幾下 → 踩著、低頭撕幾口 → 抬頭吞 ---------- */
+// 每根骨頭的俯仰角（度，正＝往前低）：身體、胸、脖子三節、頭、尾巴
+const STP = { crown: [0, 0, -3.3, -2.3, 5.8, 47.5, 0.6], eat: [69.5, 101.7, 137.6, 150.7, 160.1, 63.8, 57.4], stand: [13.2, 20.6, 31.7, 40.3, 45.3, 34, 11.1], gulp: [-3, -5, -8, -13, -19, -33, -3], jerk: [0, 0, 0, 4, 8, 2, 0] }
+export class Stomp {
+  constructor(g) { this.g = g; this.on = false; this.A = new Array(7).fill(0); this.f = { p: V(), q: Qn(), x: 0, cu: 0 }; this.p0 = V(); this.o = { lean: 0, neck: 0, head: 0, reach: 0.45, rate: 12, abs: this.A, shift: { x: 0, z: 0 } } }
+  begin(n) {
+    const c = () => Math.random() < 0.5 ? 1 : 0; let t = rand(0.75, 1.05); this.t = 0; this.on = true; this.K = []
+    for (let i = 0; i < n; i++) {   // a 開始抬、r 抬幾秒、h 停在上面幾秒、hit 踩到地、end 下一腳；hh 抬多高（公尺）、dx dz 落點差一點點
+      const z = i === n - 1, r = (i ? z ? 10 : 8 : 11) / 30, h = (z ? 4 : 1 + c()) / 30, hit = t + r + h + 0.1, end = hit + (z ? 9 : 2 + c()) / 30
+      this.K.push({ a: t, r, h, hit, end, hh: z ? 0.41 : i ? rand(0.345, 0.375) : 0.33, dx: i ? rand(-0.012, 0.022) : 0, dz: i ? rand(-0.012, 0.014) : 0, to: null }); t = end
+    }
+    this.e0 = t; const m = 2 + (Math.random() < 0.7 ? 1 : 0) + (Math.random() < 0.25 ? 1 : 0); this.wk = 0.45 + m * 0.58; this.tug = []
+    for (let i = 0; i < m; i++) this.tug.push({ t: t + 0.067 + 0.667 + 0.36 + i * 0.58 + rand(-0.07, 0.07), u: rand(0.13, 0.2), d: rand(0.26, 0.32), k: rand(0.16, 0.31) })   // 往上扯一口：扯起來 u 秒、放回去 d 秒
+    this.back = t + 0.734 + this.wk + 0.6; this.len = t + 0.734 + this.wk + 0.733 + 1.33
+  }
+  // 中途被嚇到：腳還在半空就先踩下來，剩下交給平常的走路
+  stop() {
+    const g = this.g, F = g.feet[1]; if (!this.on) return; this.on = false
+    if (this.air && !F.ev) { g.look(g.l ?? 0.3); g.begin({ li: 1, F, c: g.T + 0.1, lo: g.T, hi: g.T + 0.2, ro: 0.001, nl: 1e9 }); F.ev.w0.copy(this.f.p); this.air = false }
+  }
+  run(dt) {
+    const g = this.g, w = g.w, F = g.feet[1], s = g.s / 1.3058, o = this.o, A = this.A, f = this.f, t = this.t += dt, sh = Math.sin(w.h), ch = Math.cos(w.h), e0 = this.e0
+    let kr = 0, kd = 0; this.air = false; o.foot = null
+    for (const k of this.K) {
+      const x = t - k.hit; if (x > -0.034) kd += x < 0 ? ss(x, -0.034, 0) : Math.exp(-x / 0.107) * Math.cos(22.5 * x)
+      if (t < k.a || t >= k.end) continue
+      if (!k.to) {   // 這一腳要踩在哪：身體前面、中線右邊一點
+        k.to = { p: V(), yaw: 0, n: V(0, 1, 0), q: Qn(), f: V(), lat: V() }; const a = -(0.062 + k.dx) * s, b = g.home(F, 0, 0, 0, 0, _a).z + (0.151 + k.dz) * s
+        g.setPlant(F, k.to, w.p.x + ch * a + sh * b, w.p.y - sh * a + ch * b, w.h); this.p0.copy(F.plant.p); k.q0 = F.plant.q.clone()
+      }
+      if (t >= k.hit) { if (!k.done) { k.done = true; const q = F.plant; F.plant = k.to; F.landT = g.T; g.onLand?.(F.plant.p, F); k.old = q } continue }
+      const p0 = this.p0, p1 = k.to.p, hh = k.hh * s, tx = p0.x * 0.35 + p1.x * 0.65 - sh * 0.05 * s, tz = p0.z * 0.35 + p1.z * 0.65 - ch * 0.05 * s, u = (t - k.a) / k.r
+      if (u < 1) { const h = ss(u), v = Math.sin(Math.PI / 2 * h); f.p.set(p0.x + (tx - p0.x) * h, p0.y + (p1.y + hh - p0.y) * v, p0.z + (tz - p0.z) * h); f.x = 46 * D2R * Math.sin(Math.PI / 2 * Math.min(1, u * 1.25)); f.cu = 62 * D2R * ss(u * 1.2); kr = h }   // 抬：先往上、再往前，腳趾捲起來
+      else if (t < k.a + k.r + k.h) { f.p.set(tx, p1.y + hh + 0.012 * s * (t - k.a - k.r) / k.h, tz); f.x = 46 * D2R; f.cu = 62 * D2R; kr = 1 }
+      else { const v = clamp((t - k.a - k.r - k.h) / 0.1, 0, 1), y = Math.pow(v, 1.65), h = Math.pow(y, 0.8); f.p.set(lerp(tx, p1.x, h), lerp(p1.y + hh + 0.012 * s, p1.y, y), lerp(tz, p1.z, h)); f.x = 46 * D2R * (1 - ss(v)); f.cu = lerp(62, -8, ss(v, 0, 0.7)) * D2R * (1 - ss(v, 0.8, 1)); kr = 1 - ss(v) }   // 踩：0.1 秒
+      f.q.setFromAxisAngle(k.to.lat, f.x).multiply(k.to.q); o.foot = { R: f }; this.air = true
+    }
+    // 低頭吃：e＝1 嘴到地上；扯一口會抬起來一點
+    let e = ss(t, e0 + 0.067, e0 + 0.734) * (1 - ss(t, e0 + 0.734 + this.wk, e0 + 1.467 + this.wk)), tg = 0; for (const q of this.tug) tg += q.k * ss(t, q.t, q.t + q.u) * (1 - ss(t, q.t + q.u, q.t + q.u + q.d)); e *= 1 - tg
+    const g0 = e0 + 1.467 + this.wk, gu = ss(t, g0 - 0.1, g0 + 0.3) * (1 - ss(t, g0 + 0.65, g0 + 1.2)), je = t > g0 + 0.13 && t < g0 + 0.8 ? Math.sin((t - g0 - 0.13) / 0.67 * 2 * Math.PI) ** 2 * gu : 0
+    const st = ss(t, e0, e0 + 0.87), i0 = this.K[0].a, lf = ss(t, i0 - 0.22, i0 + 0.12) * (1 - ss(t, e0 - 0.2, e0 + 0.15)), P = -3 * kr + 4.5 * kd
+    for (let i = 0; i < 7; i++) A[i] = lerp(lerp(STP.crown[i], STP.stand[i], st), STP.eat[i], e) + STP.gulp[i] * gu + STP.jerk[i] * je + (i === 0 ? P : i === 5 ? 0 : i === 6 ? P + 3 * kd : 0.4 * P)
+    o.absw = ss(t, 0, 0.45) * (1 - ss(t, this.len - 0.6, this.len)); o.jump = (0.004 * kr - 0.014 * kd - 0.012 * lf - 0.117 * e - 0.02 * o.absw) * s; o.shift.x = 0.048 * lf * s; o.shift.z = -0.03 * e * s
+    o.roll = 0.038 * lf; o.wing = 0.255 * ss(t, i0 - 0.35, i0) * (1 - ss(t, e0, e0 + 0.5)); o.noStep = t < this.back
+    if (t >= this.len) { this.on = false; return null }
+    return o
   }
 }
 

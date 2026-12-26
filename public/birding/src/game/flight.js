@@ -3,7 +3,7 @@
 // 飛的時候換成另一個翅膀張開的模型（ChatGPT 畫飛行姿勢 → Tripo → tools/rig-distance.py 的 fly 骨架：body、head、tail、wingL/R、wingtipL/R）。
 import * as THREE from 'three'
 import { PIT_ESCAPE } from '../pitbirds.js'
-import { rigged, AX, hasModel, REAL_CM } from '../birds.js'
+import { rigged, AX, hasModel, REAL_CM, nestBird } from '../birds.js'
 import { HIDES } from '../east.js'
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js'
 import { savNest } from '../savanna.js'
@@ -130,7 +130,7 @@ export const ESCAPE = {
   sbstork: { r: 8, run: 2, fly: { speed: 8, hz: 1.8, style: 'glide', k: 2.8 } },   // 2026-11-17 三角洲四種
   bccrane: { r: 7.5, run: 2, fly: { speed: 9, hz: 2.4, style: 'flap', k: 1.95 } },
   ahoopoe: { r: 5, fly: { speed: 7, hz: 6, style: 'flap', k: 0.4 } },
-  yhornbill: { r: 5.5, nest: [30, 70], fly: { speed: 6, hz: 5, style: 'flap', k: 0.66 } },   // nest：每隔幾秒飛去樹洞餵食一次（savanna.js savNest）
+  yhornbill: { r: 5.5, nest: [30, 70], fly: { speed: 6, hz: 5, style: 'flap', k: 0.76 } },   // nest：每隔幾秒飛去樹洞餵食一次（savanna.js savNest）
   secretarybird: { r: 8, run: 3, fly: { speed: 8, hz: 1.8, style: 'glide', k: 2.6 } },   // 2026-11-16 蛇鷲：先跑開（很會跑），逼近才起飛滑翔
   burrowowl: { r: 8, run: 5, burrow: true, fly: { speed: 8, hz: 7, style: 'flap', k: 0.6 } },   // 2026-11-16 穴鴞：人靠近先跑回洞裡躲（birds.js burrowowl 的 w.flee）；還在洞外又被逼到很近才飛
   pratincole: { r: 7, hawk: true, sortie: [20, 45], fly: { speed: 10, hz: 6, style: 'glide', k: 0.62 } },
@@ -436,7 +436,7 @@ export function createFlight(world, player) {
     }
   }
   // 翅膀：繞身體前後軸上下拍（AX.x），翼尖慢一點跟上；takeoff（0～1）拍得最用力；flare 落地前翅膀往前張開煞車
-  function wings(s, f, t, dt, takeoff, flare) {
+  function wings(s, f, t, dt, takeoff, flare, shut = 0) {   // shut：剛離地、快踩到那幾格，翅膀還貼著／要收起來（0～1）
     const r = s.r
     r.reset()
     // 拍翅節奏：bound 拍 0.5 秒、收翅 0.35 秒；glide 拍 3～4 下、滑 1.5 秒；起飛和降落一直拍
@@ -447,96 +447,136 @@ export function createFlight(world, player) {
     s.beat = damp(s.beat ?? 1, beat, 10, dt)
     const hz = f.hz * (1 + 0.25 * takeoff + 0.3 * flare)
     s.phase2 = (s.phase2 ?? 0) + hz * Math.PI * 2 * dt
-    const A = (0.55 + 0.35 * takeoff + 0.3 * flare) * s.beat
+    const A = (0.55 + 0.35 * takeoff + 0.3 * flare) * s.beat * (1 - ss(shut, 0, 0.7))
     const a = A * Math.sin(s.phase2) + 0.1 * A, a2 = A * Math.sin(s.phase2 - 0.9)
     const sweep = 0.9 * fold - 0.35 * flare
     for (const [n, sg] of [['L', 1], ['R', -1]]) {
       r.turn('wing' + n, AX.y, sg * sweep); r.turn('wingtip' + n, AX.y, sg * sweep * 0.8)
       r.turn('wing' + n, AX.x, -sg * a); r.turn('wingtip' + n, AX.x, -sg * a2 * 0.7)
+      if (shut > 0) { r.turn('wing' + n, AX.y, sg * shut * 0.72); r.turn('wingtip' + n, AX.y, sg * shut * 2.2); r.turn('wing' + n, AX.x, -sg * 0.25 * ss(shut, 0, 0.6)) }
     }
     r.turn('tail', AX.z, -0.4 * flare)
   }
 
   /* ---------- 2026-11-17 南方黃嘴犀鳥：樹洞餵食（使用者：每隻鳥一個特別的行為；「親鳥餵食」）----------
-     母鳥孵蛋時把自己用泥封在樹洞裡、只留一條縫，公鳥一趟趟送蟲來。這裡：地上覓食的那隻每 30～70 秒（沒被驚動時）
-     叼著一條綠色毛毛蟲飛到巢樹，站在洞口下面的短枝上，把嘴伸進縫裡兩下（蟲不見），張望一下再飛回地上原本的位置 */
+     母鳥孵蛋時把自己用泥封在樹洞裡、只留一條縫，公鳥一趟趟送蟲來。每 30～70 秒（沒被驚動時）一趟。
+     2026-12-26 整場重做（跟 UE 版 Tools/hornbill 一樣；原本是整隻像木棍往前推兩下、蟲在洞口才憑空出現）：
+     地上啄起一條蟲、叼著看看四周 → 蹲下蹬出去 → 一路叼著飛 → 踩上斷枝、腳趾扣住 → 嘴伸進縫裡塞、放開 → 甩頭、跳著轉身 → 蹬出去飛回來，落地再小跳一步。每一趟都不一樣 */
+  // 嘴尖那一截：跟著哪根骨頭、咬住的地方、嘴朝哪（骨頭自己的座標）。u＝量的時候 1 單位是幾公尺
+  function billGrip(rig, u) {
+    let sk = null; rig.model.traverse((o) => { if (o.isSkinnedMesh && !sk) sk = o }); rig.model.updateWorldMatrix(true, true); sk.skeleton.update()
+    const P = sk.geometry.attributes.position, si = sk.geometry.attributes.skinIndex, sw = sk.geometry.attributes.skinWeight, W = []
+    let f = 0, tip = 0, best = -1e9
+    for (let i = 0; i < P.count; i++) { const v = sk.getVertexPosition(i, V()).applyMatrix4(sk.matrixWorld); W.push(v); if (v.z > W[f].z) f = i }   // 最前面那一點一定在嘴上（飛的那個模型頭偏左 10 公分）
+    W.forEach((v, i) => { if (v.distanceTo(W[f]) * u > 0.06) return; const q = v.z - 0.55 * v.y; if (q > best) { best = q; tip = i } })
+    let b = 0, w = 0; for (let q = 0; q < 4; q++) if (sw.getComponent(tip, q) > w) { w = sw.getComponent(tip, q); b = si.getComponent(tip, q) }
+    const bone = sk.skeleton.bones[b], avg = (lo, hi) => { const c = V(); let n = 0; for (const v of W) { const d = v.distanceTo(W[tip]) * u; if (d > lo && d < hi) { c.add(v); n++ } } return c.multiplyScalar(1 / Math.max(1, n)) }
+    const g = avg(0.008, 0.020), d = W[tip].clone().sub(avg(0.030, 0.045)).normalize(), iq = bone.getWorldQuaternion(new THREE.Quaternion()).invert()
+    return { bone, p: bone.worldToLocal(g), d: d.applyQuaternion(iq) }
+  }
+  // 一節一節的青蟲：頭褐色、兩邊各一條淺黃線、兩端微微下垂（UE 版 Tools/hornbill/worm.py）；長軸 y、上 z
+  function caterpillar() {
+    const L = 0.049, NS = 11, NR = NS * 5 + 1, NA = 14, pos = [], col = [], ix = [], lin = (x, X, Y) => { let i = 0; while (i < X.length - 2 && x > X[i + 1]) i++; return lerp(Y[i], Y[i + 1], clamp((x - X[i]) / (X[i + 1] - X[i]), 0, 1)) }
+    for (let i = 0; i < NR; i++) {
+      const u = i / (NR - 1), w = Math.pow(Math.abs(Math.sin(Math.PI * u * NS)), 0.55), r = 0.0061 * lin(u, [0, 0.03, 0.10, 0.3, 0.6, 0.85, 0.95, 1], [0.25, 0.62, 0.90, 1, 1, 0.88, 0.80, 0.42]) * (0.86 + 0.14 * w), cz = -0.007 * (2 * u - 1) ** 2 + 0.0016, cx = 0.0018 * Math.sin(2.2 * Math.PI * u + 0.4), g = 0.5 + 0.5 * w, hd = clamp((u - 0.925) / 0.02, 0, 1)
+      for (let k = 0; k < NA; k++) {
+        const a = k / NA * Math.PI * 2, up = Math.sin(a), c = [0.17, 0.40, 0.045].map((v) => v * (0.62 + 0.38 * g)), mix = (t, q) => { for (let j = 0; j < 3; j++) c[j] += (t[j] - c[j]) * q }
+        mix([0.36, 0.50, 0.16], clamp((-up - 0.25) / 0.5, 0, 1)); mix([0.075, 0.20, 0.02], Math.exp(-(((up - 1) / 0.08) ** 2)) * 0.75); mix([0.66, 0.62, 0.26], Math.exp(-(((up - 0.02) / 0.18) ** 2)) * (0.35 + 0.65 * g)); mix([0.27, 0.105, 0.03], hd)
+        pos.push(cx + Math.cos(a) * r, (u - 0.5) * L, cz + up * r * 0.92); col.push(...c)
+      }
+    }
+    for (let i = 0; i < NR - 1; i++) for (let k = 0; k < NA; k++) { const p = i * NA + k, q = i * NA + (k + 1) % NA; ix.push(p, q, p + NA, q, q + NA, p + NA) }
+    for (const [e, sg] of [[0, -1], [NR - 1, 1]]) { const c = pos.length / 3; pos.push(pos[e * NA * 3] - 0.0061 * 0.3, (e / (NR - 1) - 0.5) * L + sg * 0.0008, -0.0054); col.push(col[e * NA * 3], col[e * NA * 3 + 1], col[e * NA * 3 + 2]); for (let k = 0; k < NA; k++) { const p = e * NA + k, q = e * NA + (k + 1) % NA; sg < 0 ? ix.push(c, q, p) : ix.push(c, p, q) } }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(ix); g.computeVertexNormals()
+    const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 })); m.castShadow = true; m.frustumCulled = false; return m
+  }
+  function holdWorm(N, G, t, push = 0) {   // 蟲橫著咬在嘴尖後面一點，跟著嘴走、微微擺
+    G.bone.updateWorldMatrix(true, false); const x = V().copy(G.d).applyQuaternion(G.bone.getWorldQuaternion(_qq)), y = V().crossVectors(AX.y, x).normalize(), M = _wm
+    y.applyAxisAngle(x, (9 * Math.sin(13.2 * t) + 7 * Math.sin(21.4 * t + 1) + 6) * Math.PI / 180 * (0.8 + 0.35 * Math.sin(1.19 * t))); y.addScaledVector(x, -x.dot(y)).normalize()
+    N.food.quaternion.setFromRotationMatrix(M.makeBasis(x, y, V().crossVectors(x, y))); G.bone.localToWorld(N.food.position.copy(G.p)); N.food.position.y -= 0.0015
+    if (push) { N.food.position.x -= savNest.nx * push; N.food.position.z -= savNest.nz * push }
+    N.food.visible = true
+  }
+  const _wm = new THREE.Matrix4(), DPIT = 23   // 站著的模型身體軸線比飛的那個多抬 23 度：換模型時兩邊的身體要接得起來
+  const shoulder = (r) => r.bones.wingL.getWorldPosition(V()).add(r.bones.wingR.getWorldPosition(V())).multiplyScalar(0.5)
+  // 站著那隻這一刻的肩膀、速度、朝向、仰角（飛的那隻從這裡接過去／接回來）
+  const endOf = (r, g) => ({ p: shoulder(r), v: g.vel(V()), yaw: g.Y.at(g.T) * Math.PI / 180, pit: (g.P.at(g.T) + DPIT) * Math.PI / 180 })
+  // 排好一趟：路線是平滑的弧，慢慢加速、最後半秒煞車；身體朝著飛的方向、轉彎照速度斜過去。60 分之 1 秒一格
+  function planTrip(a, b, vc) {
+    const D0 = a.p.distanceTo(b.p), La = Math.min(0.36 * D0, 2.4), Lb = Math.min(0.34 * D0, 2.2), va = a.v.length(), vb = b.v.length()
+    const C = new THREE.CubicBezierCurve3(a.p.clone(), a.p.clone().addScaledVector(a.v, La / va), b.p.clone().addScaledVector(b.v, -Lb / vb), b.p.clone()); C.arcLengthDivisions = 400; const D = C.getLength(), Tb = 0.56, mj = (u) => u <= 0 ? 0 : u >= 1 ? 1 : u * u * u * (10 - 15 * u + 6 * u * u)
+    const run = (T) => { const n = Math.ceil(T * 60), q = [0]; let v0 = va, s = 0; for (let i = 1; i <= n; i++) { const t = i * T / n, u = va + (vc - va) * (1 - Math.exp(-Math.pow(t / 0.30, 1.35))), v = vb + (u - vb) * (1 - mj((t - T + Tb) / Tb)); s += (v0 + v) / 2 * T / n; v0 = v; q.push(s) } return q }
+    let lo = 0.8, hi = 12; for (let i = 0; i < 24; i++) { const m = (lo + hi) / 2; if (run(m).at(-1) < D) lo = m; else hi = m }
+    const T = hi, q = run(T), n = q.length - 1, k = D / q[n], P = q.map((x) => C.getPointAt(clamp(x * k / D, 0, 1))), h = [], el = [], om = [], F = []; let h0 = a.yaw
+    for (let i = 0; i <= n; i++) { const g = C.getTangentAt(clamp(q[i] * k / D, 0, 1)); h0 += wrap(Math.atan2(g.x, g.z) - h0); h.push(h0); el.push(Math.asin(clamp(g.y, -1, 1))) }
+    const sm = (A, w) => A.map((_, i) => { let s = 0, c = 0; for (let j = Math.max(0, i - w); j <= Math.min(n, i + w); j++) { const g = Math.exp(-(((j - i) / (0.5 * w)) ** 2)); s += A[j] * g; c += g } return s / c }), hs = sm(h, 6), es = sm(el, 8)
+    for (let i = 0; i <= n; i++) om.push(-Math.atan((q[Math.min(n, i + 1)] - q[Math.max(0, i - 1)]) * 30 * (hs[Math.min(n, i + 1)] - hs[Math.max(0, i - 1)]) * 30 / 9.81)); const ro = sm(om.map((x) => clamp(x, -0.9, 0.9)), 8), da = wrap(a.yaw - h[0]), db = wrap(b.yaw - h[n])
+    for (let i = 0; i <= n; i++) {
+      const t = i / 60, e = (n - i) / 60, y = h[i] + da * (1 - mj(t / 0.30)) + db * mj((0.47 - e) / 0.47); let p = 0.05 + 0.55 * es[i]; p = a.pit + (p - a.pit) * mj(t / 0.43); p += (b.pit - p) * mj((0.47 - e) / 0.47)
+      F.push({ p: P[i], y, x: p, r: ro[i] * mj(t / 0.23) * (1 - mj((0.33 - e) / 0.30)) })
+    }
+    return { F, n, T: n / 60 }
+  }
+  function tripAt(s, N, t, dt, u) {   // 飛的那隻擺到這一刻
+    const X = N.trip, x = clamp(N.k * 60, 0, X.n), i = Math.min(X.n - 1, Math.floor(x)), f = x - i, A = X.F[i], B = X.F[i + 1], e = X.T - N.k
+    s.root.rotation.set(-lerp(A.x, B.x, f), lerp(A.y, B.y, f), lerp(A.r, B.r, f)); s.head = s.root.rotation.y; s.pitch = s.root.rotation.x; s.roll = s.root.rotation.z; s.t += dt
+    wings(s, u.esc.fly, t, dt, 1 - ss(N.k, 0.2, 0.9), ss(0.75 - e, 0, 0.5), Math.max(N.k < 0.1 ? 0.62 * (1 - N.k / 0.1) : 0, e < 0.15 ? 0.9 * ss(0.15 - e, 0, 0.15) : 0))
+    s.root.position.lerpVectors(A.p, B.p, f).sub(_nq.copy(N.sh).applyQuaternion(s.root.quaternion)); s.root.visible = true; s.root.updateMatrixWorld(true)
+    s.act = N.k < 0.8 ? 'takeoff' : e < 0.6 ? 'land' : 'fly'
+  }
   function nestSetup(u) {
-    const s = u.ms[0], m = s.m
-    if (s.nest || !savNest.ready || !s.root) return
-    m.obj.updateMatrixWorld(true)
-    let skin = null; m.obj.traverse((o) => { if (o.isSkinnedMesh && !skin) skin = o })
-    if (!skin) return
-    const sit = skClone(m.obj); sit.traverse((o) => { o.visible = true; o.frustumCulled = false }); sit.visible = false; scene.add(sit)
-    let sk = null; sit.traverse((o) => { if (o.isSkinnedMesh && !sk) sk = o })
-    // 嘴尖：上半身最往前的頂點（照目前朝向）
-    const P0 = m.obj.getWorldPosition(V()), pos = skin.geometry.attributes.position, v = V(), box = new THREE.Box3().setFromObject(m.obj)
-    let tip = -1, best = -Infinity, fw = V()
-    { let cx = 0, cz = 0, n = 0; for (let i = 0; i < pos.count; i += 7) { skin.getVertexPosition(i, v).applyMatrix4(skin.matrixWorld); cx += v.x; cz += v.z; n++ } fw.set(cx / n, 0, cz / n) }
-    // 前方：離身體中心最遠、又在上半身的頂點方向（就是嘴）
-    for (let i = 0; i < pos.count; i++) { skin.getVertexPosition(i, v).applyMatrix4(skin.matrixWorld); if (v.y < box.min.y + (box.max.y - box.min.y) * 0.45) continue; const d = Math.hypot(v.x - fw.x, v.z - fw.z); if (d > best) { best = d; tip = i } }
-    skin.getVertexPosition(tip, v).applyMatrix4(skin.matrixWorld)
-    const f = V(v.x - fw.x, 0, v.z - fw.z).normalize(), toTrunk = V(-savNest.nx, 0, -savNest.nz)
-    // 轉成面向樹幹
-    const turn = Math.atan2(f.x * toTrunk.z - f.z * toTrunk.x, f.dot(toTrunk))
-    const Q = new THREE.Quaternion().setFromAxisAngle(AX.y, -turn).multiply(m.obj.getWorldQuaternion(new THREE.Quaternion()))
-    const off = v.clone().sub(P0).applyQuaternion(new THREE.Quaternion().setFromAxisAngle(AX.y, -turn))
-    const slit = V(savNest.x, savNest.y, savNest.z), stand = slit.clone().addScaledVector(V(savNest.nx, 0, savNest.nz), 0.035).sub(off)
-    // 腳下的斷枝（tools/make-hornbill-nest.py 的 nest_stub：沿 +z 長 0.3、末端往上彎 3.5 cm、半徑 3.2→2.2 cm）：
-    // 根部在樹幹表面，長度縮放到腳站的地方再往外 6 cm；高度讓腳那一點的枝頂剛好在腳底
-    const dF = Math.hypot(stand.x - savNest.cx, stand.z - savNest.cz) - savNest.r, Ls = Math.max(0.12, dF + 0.06), fz = clamp(dF / Ls, 0, 1)
-    const stubY = stand.y - 0.035 * fz * fz - 0.032 * (1 - 0.3 * fz) + 0.004
-    const stub = new THREE.Group(); stub.name = 'hornbillStub'
-    stub.position.set(savNest.cx + savNest.nx * savNest.r, stubY, savNest.cz + savNest.nz * savNest.r); stub.rotation.y = Math.atan2(savNest.nx, savNest.nz); stub.scale.set(1, 1, Ls / 0.3)
-    if (savNest.stub) {
-      const S = savNest.stub
+    const s = u.ms[0], gt = s.m.gait
+    if (s.nest || !savNest.ready || !s.root || !gt?.send) return
+    const H = savNest, sc = s.m.obj.scale.x, B = nestBird(u.b.def.id + '-rig', gt.k), g = B.gait, sbill = billGrip(B.rig, sc), lam = gt.u0 * sc
+    s.r.reset(); s.root.position.set(0, 0, 0); s.root.rotation.set(0, 0, 0); s.root.updateMatrixWorld(true); const sh = shoulder(s.r), fbill = billGrip(s.r, 1)
+    const gbill = { bone: s.m.rig.bones[sbill.bone.name], p: sbill.p, d: sbill.d }
+    B.root.scale.setScalar(sc); B.root.visible = false; scene.add(B.root)
+    // 腳下的斷枝（tools/make-hornbill-nest.py 的 nest_stub：沿 +z 長 0.3、末端往上彎）：拉長到牠站的地方再往外 8 公分；高度＝牠站直時嘴剛好在縫前面
+    const kz = 1.15, S = savNest.stub, geo = S?.stub.geometry, RG = [], yaw = Math.atan2(H.nx, H.nz)
+    if (geo) { const p = geo.attributes.position, by = new Map(); for (let i = 0; i < p.count; i++) { const z = Math.round(p.getZ(i) * 500) / 500; if (!by.has(z)) by.set(z, []); by.get(z).push([p.getX(i), p.getY(i), p.getZ(i)]) } for (const [, q] of [...by].sort((a, b) => a[0] - b[0])) { if (q.length < 12) continue; const c = q.reduce((a, v) => [a[0] + v[0] / q.length, a[1] + v[1] / q.length, a[2] + v[2] / q.length], [0, 0, 0]), A = q.map((v) => [Math.atan2(v[1] - c[1], v[0] - c[0]), Math.hypot(v[0] - c[0], v[1] - c[1])]).sort((a, b) => a[0] - b[0]); RG.push({ z: c[2], x: c[0], y: c[1], A }) } }
+    if (RG.length < 2) RG.splice(0, 9, ...[0, 0.3].map((z) => ({ z, x: 0, y: 0, A: [[-3.14, 0.032 - z / 30], [0, 0.032 - z / 30], [3.14, 0.032 - z / 30]] })))
+    const rad = (r, a) => { const A = r.A, m = A.length; let i = 0; while (i < m && A[i][0] < a) i++; const p = A[(i + m - 1) % m], q = A[i % m], w = (q[0] - p[0] + Math.PI * 4) % (Math.PI * 2) || 1; return lerp(p[1], q[1], clamp(((a - p[0] + Math.PI * 4) % (Math.PI * 2)) / w, 0, 1)) }
+    const ring = (o) => { const z = o / kz; let i = 0; while (i < RG.length - 2 && RG[i + 1].z < z) i++; const a = RG[i], b = RG[i + 1]; return [a, b, clamp((z - a.z) / (b.z - a.z), 0, 1)] }, mid = (o, k) => { const [a, b, f] = ring(o); return lerp(a[k], b[k], f) }, topo = (o) => { const [a, b, f] = ring(o); return lerp(a.y + rad(a, Math.PI / 2), b.y + rad(b, Math.PI / 2), f) }
+    const y0 = H.y - 0.300 * lam - topo(0.268 * lam), hole = V(H.x, H.y, H.z), nrm = V(H.nx, 0, H.nz), zE = RG.at(-1).z * kz
+    g.site({ hole, nrm, ctr: (o) => mid(o, 'x'), top: (o) => y0 + topo(o), gap: (x, y, z) => { const dx = x - H.x, dz = z - H.z, o = dx * H.nx + dz * H.nz, a = dx * H.nz - dz * H.nx, [p, q, f] = ring(o), cx = lerp(p.x, q.x, f), cy = lerp(p.y, q.y, f), an = Math.atan2(y - y0 - cy, a - cx), d = Math.hypot(a - cx, y - y0 - cy) - lerp(rad(p, an), rad(q, an), f); return o > zE ? Math.max(d, o - zE) : d } })
+    const stub = new THREE.Group(); stub.name = 'hornbillStub'; stub.position.set(H.x, y0, H.z); stub.rotation.y = yaw; stub.scale.set(1, 1, kz)
+    if (S) {
       const a = new THREE.Mesh(S.stub.geometry, S.bark), b = S.end && new THREE.Mesh(S.end.geometry, S.end.material)
       if (!a.geometry.attributes.color) a.geometry.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(a.geometry.attributes.position.count * 3).fill(0.62), 3))
       stub.add(a); if (b) stub.add(b)
     } else stub.add(new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.032, 0.3, 8).rotateX(Math.PI / 2).translate(0, 0, 0.15), new THREE.MeshStandardMaterial({ color: 0x4a3a2c, roughness: 1 })))
-    stub.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true } })
-    scene.add(stub)
-    const food = new THREE.Mesh(new THREE.CapsuleGeometry(0.006, 0.03, 3, 6), new THREE.MeshStandardMaterial({ color: 0x6f9a2e, roughness: 0.6 }))
-    food.visible = false; scene.add(food)
-    s.nest = { sit, sk, tip, Q, stand, food, wait: rnd(8, 20), on: false, k: 0, ph: '', curve: null, len: 0, dist: 0, home: V() }
+    stub.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true } }); scene.add(stub)
+    const food = caterpillar(); food.visible = false; scene.add(food)
+    s.nest = { sit: B.root, r: B.rig, g, gt, sh, sbill, fbill, gbill, food, stub, wait: rnd(8, 20), on: false, ph: '', k: 0, trip: null, home: V() }
   }
   const _nq = V(), _nt = V()
+  function nestStop(u, s) {   // 突然不做了（被驚動、時段到了）：全部收起來
+    const N = s.nest, m = s.m; N.ph = ''; N.food.visible = false; N.gt.unsend()
+    if (N.on) { N.on = false; N.sit.visible = false; s.root.visible = false; m.obj.visible = true; s.mode = 'perch'; s.act = '' }
+    N.wait = rnd(...u.esc.nest)
+  }
   function nestStep(u, s, t, dt) {
-    const N = s.nest, m = s.m
+    const N = s.nest, m = s.m, H = savNest
+    if (N.ph === 'pick') {   // 還在地上：啄起一條蟲、叼著看看、轉向、蹬出去（姿勢由 birdgait.js 的 send() 排）
+      const g = N.gt; if (g.T >= g.job?.at) { holdWorm(N, N.gbill, t); s.act = 'grub' }
+      if (g.T < g.gone) return
+      const a = endOf(m.rig, g); N.g.visit(); N.g.now(); N.sit.updateMatrixWorld(true); const b = endOf(N.r, N.g)
+      N.on = true; N.ph = 'out'; s.mode = 'nest'; m.obj.getWorldPosition(N.home); m.obj.visible = false; N.trip = planTrip(a, b, 5.2); N.k = Math.min(dt, (g.T - g.gone) * g.q); s.t = 0; s.beat = 1; s.phase2 = 0; tripAt(s, N, t, dt, u); holdWorm(N, N.fbill, t); return
+    }
+    N.k += dt
     if (N.ph === 'out' || N.ph === 'back') {
-      N.dist = Math.min(N.len, N.dist + u.esc.fly.speed * 0.8 * clamp((N.len - N.dist) / 3, 0.3, 1) * dt); const k = N.dist / N.len
-      N.curve.getPointAt(k, _nq); N.curve.getTangentAt(Math.min(k, 0.999), _nt)
-      s.root.position.copy(_nq); s.root.visible = true
-      const h = Math.atan2(_nt.x, _nt.z), dh = wrap(h - s.head)
-      s.head += dh * (1 - Math.exp(-7 * dt)); s.roll = damp(s.roll, clamp(-dh * 2.6, -0.8, 0.8), 4, dt); s.pitch = damp(s.pitch, -Math.asin(clamp(_nt.y, -1, 1)) * 0.7, 6, dt)
-      s.root.rotation.set(s.pitch, s.head, s.roll); s.t += dt
-      wings(s, u.esc.fly, t, dt, 1 - ss(N.dist, 0, 1.2), ss(1 - (N.len - N.dist) / 2.5, 0, 1))
-      if (N.dist >= N.len) {
-        s.root.visible = false
-        if (N.ph === 'out') { N.ph = 'feed'; N.k = 0; N.sit.visible = true; N.food.visible = true; s.act = 'nestfeed'; nestStep(u, s, t, 0) }   // 同一格就擺到洞口（不然那一格站姿模型還在舊位置，鳥會閃一下不見）
-        else { N.ph = ''; N.on = false; m.obj.visible = true; s.mode = 'perch'; s.act = ''; N.wait = rnd(...u.esc.nest) }
-      }
-      return
+      if (N.k < N.trip.T) { tripAt(s, N, t, dt, u); if (N.ph === 'out') holdWorm(N, N.fbill, t); return }
+      const over = N.k - N.trip.T; s.root.visible = false
+      if (N.ph === 'back') { N.on = false; N.ph = ''; m.obj.visible = true; s.mode = 'perch'; s.act = ''; N.wait = rnd(...u.esc.nest); return }   // 落地那一格的姿勢已經排好（下面 land），接著由牠自己的 update 走下去
+      N.ph = 'feed'; N.sit.visible = true; s.act = 'nestfeed'; N.g.T = 0; dt = over
     }
-    if (N.ph === 'feed') {
-      // 0～1.2 s 站穩張望 → 兩下把嘴伸進縫裡（第二下蟲留在洞裡）→ 再張望 → 飛回去
-      N.k += dt
-      const k = N.k, poke = ss(k, 1.2, 1.45) * (1 - ss(k, 1.8, 2.05)) + ss(k, 2.3, 2.55) * (1 - ss(k, 3.0, 3.3))
-      const look = k < 1.2 || k > 3.4 ? 0.35 * Math.sin(k * 2.2) * ss(Math.sin(k * 0.9 + 1), -0.2, 0.4) : 0
-      N.sit.position.copy(N.stand).addScaledVector(V(-savNest.nx, 0, -savNest.nz), 0.045 * poke)
-      N.sit.quaternion.copy(N.Q).premultiply(_qq.setFromAxisAngle(AX.y, look))
-      N.sit.updateMatrixWorld(true)
-      if (N.food.visible) {
-        N.sk.getVertexPosition(N.tip, _nq).applyMatrix4(N.sk.matrixWorld)
-        N.food.position.copy(_nq).addScaledVector(V(savNest.nx, 0, savNest.nz), 0.012); N.food.position.y -= 0.006
-        N.food.rotation.set(0, Math.atan2(savNest.nx, savNest.nz) + 1.4, 0.2 * Math.sin(t * 9))
-        if (k > 2.75) N.food.visible = false
-      }
-      if (k > 5.2) {   // 飛回去
-        N.sit.visible = false; N.ph = 'back'; s.act = 'fly'; s.t = 0
-        const A = N.stand.clone().add(V(0, 0.15, 0)), B = N.home.clone().add(V(0, 0.2, 0))
-        N.curve = new THREE.CubicBezierCurve3(A, A.clone().add(V(savNest.nx * 1.6, 0.3, savNest.nz * 1.6)), B.clone().add(V(0, 1.6, 0)), B); N.len = N.curve.getLength(); N.dist = 0
-      }
-    }
+    const g = N.g; g.run(dt)
+    if (g.T < g.rel) holdWorm(N, N.sbill, t, 0.030 * ss(g.T - g.rel, -0.17, 0)); else N.food.visible = false
+    if (g.T < g.gone) return
+    // 蹬出去飛回來：落在出發的地方附近，朝著飛來的方向
+    const a = endOf(N.r, g), L = m.obj.parent.worldToLocal(N.home.clone()), w = m.walker, G = m.obj.parent.getWorldPosition(V()), dir = Math.atan2(G.x + L.x - H.x, G.z + L.z - H.z), an = rnd(0, 6.28), x = L.x + 0.25 * Math.sin(an), z = L.z + 0.25 * Math.cos(an)
+    N.gt.land(x, z, (dir + rnd(-0.45, 0.45)) * 180 / Math.PI); N.gt.now(); m.obj.updateWorldMatrix(true, true); const b = endOf(m.rig, N.gt); if (w) { w.goal = null; w.want = null }
+    N.sit.visible = false; N.food.visible = false; N.ph = 'back'; N.trip = planTrip(a, b, 5.4); N.k = Math.min(0.016, (g.T - g.gone) * g.q); s.t = 0; s.beat = 1; s.phase2 = 0; tripAt(s, N, t, dt, u)
   }
   const _qq = new THREE.Quaternion()
   /* ---------- 2026-11-17 珠頸斑鳩展示飛行（Display Flight）----------
@@ -973,18 +1013,12 @@ export function createFlight(world, player) {
       const s = u.ms[0]; if (!s?.root) continue
       if (!s.nest) { nestSetup(u); if (!s.nest) continue }
       const N = s.nest
-      if (N.on) {
-        if (u.b.absent) { N.on = false; N.ph = ''; N.sit.visible = false; N.food.visible = false; s.root.visible = false; s.m.obj.visible = true; s.mode = 'perch'; s.act = ''; continue }
-        u.alarm = 0; nestStep(u, s, t, dt); continue
-      }
+      if (N.on) { if (u.b.absent) { nestStop(u, s); continue } u.alarm = 0; nestStep(u, s, t, dt); continue }
+      if (N.ph === 'pick') { if (u.b.absent || u.state !== 'home' || s.mode !== 'perch' || (u.alarm > 0.35 && N.gt.job && N.gt.job.k < 2)) nestStop(u, s); else { if (N.gt.job?.k === 2) u.alarm = 0; nestStep(u, s, t, dt) } continue }
       if (u.b.absent || u.state !== 'home' || s.mode !== 'perch' || u.alarm > 0.2) continue
       if ((N.wait -= dt) > 0) continue
-      // 出發：從地上目前的位置
-      N.on = true; N.ph = 'out'; s.mode = 'nest'; s.act = 'takeoff'; s.t = 0
-      s.m.obj.getWorldPosition(N.home); s.m.obj.visible = false
-      const A = N.home.clone().add(V(0, 0.2, 0)), B = N.stand.clone().add(V(0, 0.15, 0))
-      N.curve = new THREE.CubicBezierCurve3(A, A.clone().add(V(0, 1.6, 0)), B.clone().add(V(savNest.nx * 1.6, 0.35, savNest.nz * 1.6)), B); N.len = N.curve.getLength(); N.dist = 0
-      s.head = Math.atan2(B.x - A.x, B.z - A.z); s.pitch = 0; s.roll = 0
+      const p = s.m.obj.getWorldPosition(V()); N.ph = 'pick'; s.act = ''   // 出發：先在地上啄起一條蟲
+      N.gt.send(Math.atan2(savNest.x + savNest.nx * 0.8 - p.x, savNest.z + savNest.nz * 0.8 - p.z) * 180 / Math.PI + rnd(-16, 16))
     }
   }
 
@@ -2366,6 +2400,7 @@ export function createFlight(world, player) {
     if (s.hunt?.on) { const H = s.hunt; if (H.sit.visible) return { obj: H.sit, act: s.act || 'look' }; return s.root.visible ? { obj: s.root, act: s.act || 'fly' } : null }   // 2026-11-18 貓頭鷹狩獵
     if (s.dig?.on) { const X = s.dig; if (X.ph === 'out' || X.ph === 'back') return { obj: s.root, act: 'fly' }; return X.sit.visible ? { obj: X.sit, act: s.act || 'look' } : null }
     if (s.disp?.on) return { obj: s.root, act: s.act || 'displayflight' }
+    if (s.nest?.ph === 'pick' && s.act === 'grub') return { obj: m.obj, act: 'grub' }
     if (s.nest?.on) return s.nest.ph === 'feed' ? { obj: s.nest.sit, act: 'nestfeed' } : { obj: s.root, act: s.act || 'fly' }
     if (s.mode === 'out' || s.mode === 'back' || s.mode === 'hover' || s.mode === 'swoop') return { obj: s.root, act: s.act }
     return { obj: m.obj, act: s.mode === 'flee' ? 'run' : m.acts?.name ?? '' }
