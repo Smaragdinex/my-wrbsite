@@ -1604,7 +1604,7 @@ function groundTripo(env, cfg) {
         const b = ex?.toBill?.[q]; if (b && c.billTip && root.parent) { const F = gt.feet[q === 'L' ? 0 : 1], to = root.parent.worldToLocal(_t.copy(c.billTip)); to.y -= b.below ?? 0.06; off[q] = (off[q] ?? V()).add(to.sub(F.plant.p).multiplyScalar(b.w ?? 1)) }   // 抬起的腳往嘴尖伸
       }
       gt.gy = c.gy
-      gt.pose(dt, { hang: root.userData.landPos ? 0 : jy > 0.03 ? Math.min(jy, 0.05 * cfg.H) : null, off, tilt: ex?.footUp, grip: ex?.grip, busy: !!ex })
+      gt.pose(dt, { hang: root.userData.landPos ? 0 : jy > 0.03 ? Math.min(jy, 0.05 * cfg.H) : null, off, tilt: ex?.footUp, grip: ex?.grip, busy: !!ex, jy })
     }
     // 山鷸的頭：要等整隻鳥這一格的位置擺好之後才能釘（以前在擺位置前釘，頭永遠慢一格，每抬一次腳就上下抖 4～5 mm）。
     // 目標 = 沒搖時頭的位置，扣掉抬腳那一下的身體升起，再低通平滑一下（速度變化不會一頓一頓）

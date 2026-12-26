@@ -375,6 +375,7 @@ export class Gait {
       this.q.length = 0; this.bout = false; this.hung = true; this.drop = 0; this.dv = 0; root.updateMatrixWorld(true); return
     }
     if (this.hung) { this.hung = false; this.reset() }
+    const sk = Math.max(0, -(o.jy ?? 0) - 0.45 * L); if (sk) for (const F of this.feet) F.H.y += sk   // 身體往下沉得比腿能蹲的還多（穴鴞鑽進地洞、河烏潛到水底）：腳跟著下去，不要留在原來的地面上
     for (const F of this.feet) this.track(F, T, dt)
     // 身體放低多少：踩著的腳（現在和接下來一小段時間）都要搆得到
     let need = 0; const mv = clamp(w.v / 0.06, 0, 1) || (this.feet.some((F) => F.ev) ? 0.5 : 0), lim = lerp(0.9985, this.cfg.lim, mv), la = 0.36 * Math.sqrt(L / 0.35), N = this.np > 1 && (w.v > 1e-3 || this.q.length) ? 5 : 0, y0 = root.position.y
@@ -406,6 +407,7 @@ export class Gait {
       const of = o.off?.[F.sd]; if (of) { F.pos.add(of) }
       if (F.air && this.cfg.mind) { const x = F.pos.x - F.H.x, z = F.pos.z - F.H.z, r = this.cfg.mind * F.L * s, y = F.H.y - F.pos.y; if (x * x + y * y + z * z < r * r) F.pos.y = Math.max(Math.min(F.pos.y, F.H.y - Math.sqrt(Math.max(0, r * r - x * x - z * z))), this.gnd(F.pos.x, F.pos.z) + this.depth(F, F.x, F.cu) * s) }
       if (o.tilt?.[F.sd]) { _x.set(ch, 0, -sh); F.qo.premultiply(_q5.setFromAxisAngle(_x, -o.tilt[F.sd])) }
+      if (sk) { F.pos.y -= sk; F.H.y -= sk }
       this.ik(F, yaw, F.pos, F.qo, (o.grip?.[F.sd] ?? 0) + F.cu)
     }
     root.updateMatrixWorld(true)
