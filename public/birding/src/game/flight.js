@@ -353,7 +353,7 @@ export function createFlight(world, player) {
     if (!w) return
     if (s.mode !== 'flee') { s.speed0 = w.speed; s.turn0 = w.turn; s.radius0 = w.radius }
     s.mode = 'flee'
-    w.speed = s.speed0 * (u.esc.run ?? u.esc.swim ?? 2.5); w.turn = 7
+    { const rk = u.esc.run ?? u.esc.swim ?? 2.5; w.speed = w.fleeV ? w.fleeV(rk) : s.speed0 * rk } w.turn = 7   // fleeV：新走法的鳥平常走路的速度改了，逃跑還是原本那麼快（birds.js）
     if (u.esc.burrow) { w.flee = true; if (!w.inBurrow && w.home) { w.goal = new THREE.Vector2(...w.home); w.want = null; m.acts.next('walk') } return }   // 穴鴞：跑回洞口（鑽進去由 birds.js 接手）
     const g = u.b.group.position, P = world.camera.position
     const a0 = Math.atan2(g.x + w.p.x - P.x, g.z + w.p.y - P.z)

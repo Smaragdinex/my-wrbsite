@@ -10,6 +10,7 @@ import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js'
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js'
 import { ripple } from './structures.js'
 import { fixBill, BILL_FIX as BILL_SHAPE } from './billfix.js'
+import { Gait, HopGait, gaitFor, hopFor, lawStep } from './birdgait.js'
 import { FishSchool, fishGeo, fishMat } from './fish.js'
 import { FIG_FORCED, BURROW } from './layout.js'
 import { canopyGeometry, leafify, barkify, leafCardGeometry, leafCardMaterial } from './fju-foliage.js'
@@ -367,7 +368,7 @@ export function ensureModel(n) {
       if (BILL_FIX[n]) straightenBill(g.scene, BILL_FIX[n])
       if (AUTO_BILL.has(n)) autoStraightenBill(g.scene)
       if (BILL_SHAPE[n]) fixBill(g.scene, BILL_SHAPE[n])   // 2026-12-02 嘴巴修形（src/billfix.js）：黑面琵鷺嘴整支綁頭
-      cleanFootWeights(g.scene)
+      if (!ms.some((o) => o.userData.legs)) cleanFootWeights(g.scene)   // legs＝腿和腳趾的皮膚已經修好、存在模型檔裡（tools/birdlab/bake.mjs），不用再算
       if (WING_SPLIT.has(n)) { g.scene.userData.rigName = n; splitWings(g.scene) }
       GLB[n] = g.scene
       return true
@@ -1049,8 +1050,10 @@ function ruffShow() {
 const _altV = new THREE.Vector3(), _altM = new THREE.Matrix4()
 function groundTripo(env, cfg) {
   // 圖鑑：拿掉招牌行為（潛水、衝刺、表演…）；用跳的鳥不走路，只站著看
-  if (calmNow()) { globalThis.__guideNoWalk = !!cfg.hop; cfg = { ...cfg, show: undefined, hop: 0, patrol: undefined } }
-  // 2026-12-22 使用者「圖鑑的鴨子要跟 UE 一樣站著、走路，不要游泳」
+  const HC = cfg.swim ? null : hopFor(cfg.name)   // 在地上用跳的鳥（src/birdgait.js HopGait）
+  if (calmNow()) { globalThis.__guideNoWalk = !!(cfg.hop || HC); cfg = { ...cfg, show: undefined, hop: 0, patrol: undefined } }
+  const flick0 = cfg.flick; if (HC) cfg = { ...cfg, hop: 0, flick: 0 }
+  // 2026-12-22 使用者：「鴨子類型在圖鑑上都是站著走動版本，網上還是游泳，要修正」→ 圖鑑（calm）也用這套走路；公園裡照樣游泳
   if (calmNow() && cfg.swim) cfg = { ...cfg, swim: false, toeDrop: 0.1, show: undefined, patrol: undefined, lift: 0.07 * cfg.H, knee: [0.7, 1.4], stride: 0.15 * cfg.H, swingT: 0.32, bob: cfg.bob ?? 0.03,
     walk: { radius: 0.6, speed: Math.min(0.2, 0.4 * cfg.H), turn: 0.75 }, acts: { walk: [4, 99, 99], look: [3, 1.2, 2.4], stand: [2.5, 1.2, 2.6], turn: [0.6, 99, 99] } }
   const r = rigged(cfg.name)
@@ -1062,6 +1065,15 @@ function groundTripo(env, cfg) {
   root.add(inner)
   const w = new Walker({ radius: 0.7, speed: 0.16, turn: 1.0, ...cfg.walk })
   w.h = env.face(sgn(), rnd(0.3, 0.8))
+  // 2026-12-26 走路重做（從 UE 版搬來，src/birdgait.js）：每一種照自己的步伐數字排好每一步——踩著的腳釘在地上、腳跟先離地、
+  // 腿中間那個關節往後彎、腿搆不到時身體放低；身體起步慢慢加速、到點前煞住。gt＝這套走法（沒有數字的鳥照舊）
+  const GC = cfg.swim || cfg.hop || HC ? null : gaitFor(cfg.name)
+  if (GC) {
+    const v0 = w.speed; w.speed = w.v0 = GC.V * (calmNow() ? 0.75 : 1)
+    w.fleeV = (m) => Math.max(v0 * m, w.v0 * 1.7)   // 逃跑的速度跟以前一樣（flight.js fleeOnGround 用）
+    w.update = (dt) => { w.fast = w.speed > w.v0 * 1.5; w.bx = w.p.x; w.bz = w.p.y; const d = dt > 0 ? lawStep(w, dt) : 0; w.qx = w.p.x; w.qz = w.p.y; return d }
+  }
+  if (HC) { w.v0 = w.speed; w.fleeV = (m) => w.v0 * Math.max(m, 1.7); w.update = () => { w.fast = w.speed > w.v0 * 1.5; return 0 } }   // 跳的鳥：什麼時候跳、跳多遠由 gt 決定
   // cfg.patrol：[[x,z],[x,z]]（鳥群座標）在兩點之間走過去、走回來（山鷸在步道上）；每次走到端點附近隨機一點
   if (cfg.patrol) { let e = 0; w.pick = () => { e ^= 1; const [x, z] = cfg.patrol[e]; w.goal = new THREE.Vector2(x + rnd(-0.15, 0.15), z + rnd(-0.15, 0.15)); w.want = null; return true } }
   let prevAct = ''
@@ -1137,6 +1149,10 @@ function groundTripo(env, cfg) {
       lat0: ankle.clone().sub(hip).dot(N), rollSgn: 0, plant: null, from: V(), to: V(), t: 1, pos: V(), restS: ankle.distanceTo(hip) }
   })
   const stride = cfg.stride ?? 0.22 * cfg.H, lift = cfg.lift ?? 0.06 * cfg.H, swing = cfg.swingT ?? 0.32
+  const NKC = Object.keys(r.bones).filter((q) => /^neck\d*$/.test(q)).sort((p, q) => (+p.slice(4) || 1) - (+q.slice(4) || 1))
+  const gt = GC ? new Gait({ root, rig: r, name: cfg.name, k, w, cfg: GC, ground: env.groundAt ?? null, neck: [...NKC, 'head'],
+    onLand: (p) => { if (!root.parent || !(cfg.wade || cfg.sweep)) return; root.parent.localToWorld(_t.copy(p)); if (cfg.wade) ripple(_t.x, _t.z, 0.35); if (cfg.sweep) sweepStep(_t) } })
+    : HC ? new HopGait({ root, rig: r, name: cfg.name, k, w, cfg: HC, ground: env.groundAt ?? null, acts, flick: flick0, calm: calmNow() }) : null
   const [KA, KB] = cfg.knee ?? [0.5, 1.1]   // 抬腳時：腳跟（看起來像膝蓋）往前上抬多少、跗蹠往後折多少
   const ik = (L, target) => {
     const hip = mp('thigh' + L.sd), tg = r.model.worldToLocal(_t.copy(target))
@@ -1332,7 +1348,7 @@ function groundTripo(env, cfg) {
   const C0 = { ...c }
   const update = (t, dt) => {
     if (!(dt > 0)) return   // dt = 0（同一格第二次）不用動
-    acts.tick(dt)
+    acts.tick(dt); const n0 = acts.name
     // 山鷸（照影片）：只在身體往前搖的那半拍往前走（速度 sin² 曲線，平均速度不變），往後坐時腳不動、頭停在原地
     let gate = 1
     if (cfg.rock) {
@@ -1345,6 +1361,7 @@ function groundTripo(env, cfg) {
       c.kph = (c.kph ?? 0) + dt * c.rf * (cfg.rockMul ?? 1) * Math.PI * 2    // 搖擺相位（身體）一直在跑，跟腳步各自獨立
       gate = c.mv * (1 + 0.08 * Math.sin(c.kph))   // 速度幾乎固定（原本 0.4～2.8 倍的忽快忽慢是不順的主因之一）
     }
+    if (gt && !HC) w.cont = n0 === 'sweep' || cfg.patrol ? 1.2 * (gt.l ?? 0.1) : 0
     const d = w.update(dt * gate)
     // 用跳的：身體停在 dp，落後 walker 一個步幅就整隻跳過去（兩腳一起），walker 停了也要跳到定點
     let hopY = 0, hopStart = false
@@ -1365,7 +1382,7 @@ function groundTripo(env, cfg) {
     // 山鷸：腳步跟搖擺共用同一個相位（一個搖擺週期＝左右各一步），不再各算各的而慢慢錯開
     if (cfg.rock) c.phase += w.busy ? dt * c.rf * c.mv : 0
     else c.phase += d / stride
-    c.amp = damp(c.amp, w.busy ? 1 : 0, 6, dt)
+    c.amp = damp(c.amp, w.busy && !HC ? 1 : 0, 6, dt)
     const n = acts.name, kk = acts.k
     // 目標姿勢：lean 身體前傾、neck 脖子往前下伸、head 頭抬回水平、reach 脖子伸長（cfg.reach 倍）
     let lean = 0, neck = 0, head = 0, reach = 0.45, rate = 4
@@ -1397,24 +1414,27 @@ function groundTripo(env, cfg) {
     // 2026-11-11 求偶／群體展示（cfg.show，見 showDirector）：回傳這一格的目標姿勢，蓋掉上面照動作名字給的
     // 2026-11-11 cfg.feed：長脖子的鳥低頭覓食的姿勢（跟 show 同一種回傳值；沒有展示在演才用）。使用者：琵鷺、紅鶴低頭時身體往下彎、脖子動得很怪
     // ——原本只有「身體前傾＋整條脖子一起轉」，S 形的長脖子根本伸不到水面
+    if (HC) lean = neck = head = 0   // 跳的鳥：啄、看、跳的姿勢都由 gt.body 給，這裡只留表演的
     const ex = (cfg.show ? cfg.show({ c, n, t, dt, w, acts, root, r, cfg }) : null) ?? (cfg.feed ? cfg.feed({ c, n, kk, t }) : null)
     if (ex) { lean = ex.lean ?? lean; neck = ex.neck ?? neck; head = ex.head ?? head; reach = ex.reach ?? reach; rate = ex.rate ?? rate }
     // 跑（被人嚇到逃跑，速度是走路的好幾倍）：身體前傾、脖子往前伸；腳改用跑步循環（下面）
     const baseV = cfg.walk?.speed ?? 0.16
-    c.run = damp(c.run, w.v > baseV * 2.5 ? 1 : 0, 8, dt)
+    if (gt && cfg.rock) gt.beat = { ph: c.phase, rf: c.rf * c.mv, r0: c.rf, mv: c.mv, pz: c.pz, pl: c.pzLen, d: GC.beat }
+    if (gt) { gt.tick(dt, !!(ex?.legs || ex?.noStep || root.userData.landPos)); if (!cfg.rock) c.phase = gt.phs / 2; if (HC) c.hopT = gt.hopping ? 0.5 : 1 }
+    c.run = damp(c.run, !HC && w.v > (gt ? w.v0 * 1.5 : baseV * 2.5) ? 1 : 0, 8, dt)
     lean += 0.28 * c.run; neck += 0.25 * c.run; head -= 0.15 * c.run
     c.lean = damp(c.lean, lean, rate, dt); c.neck = damp(c.neck, neck, rate, dt); c.head = damp(c.head, head, rate, dt)
     c.reach = damp(c.reach, reach * (cfg.reach ?? 0), rate, dt)
     if (n === 'look' || n === 'stand') glance.update(dt)
-    c.yaw = damp(c.yaw, n === 'look' || n === 'stand' ? glance.yaw * (n === 'look' ? 1 : 0.4) : 0, 10, dt)
+    c.yaw = damp(c.yaw, !HC && (n === 'look' || n === 'stand') ? glance.yaw * (n === 'look' ? 1 : 0.4) : 0, 10, dt)
     // 盯地面時脖子左右慢慢晃（頭保持對著同一點，用視差判斷獵物位置），晃一陣停一陣
     c.sway = damp(c.sway, ex?.sway != null ? ex.sway : n === 'stare' && cfg.sway ? 0.35 * ss(Math.sin(t * 0.45), -0.3, 0.3) * Math.sin(t * 3.4)
       : n === 'worm' && kk > 0.55 && kk < 0.75 ? 0.3 * Math.sin(t * 13) : n === 'fishcatch' && kk > 0.32 && kk < 0.55 ? 0.22 * Math.sin(t * 12) : 0, n === 'worm' || n === 'fishcatch' ? 20 : 8, dt)   // 叼著蚯蚓／小魚時頭左右甩
     const ph = c.phase * Math.PI * 2
     r.reset()
     // 走路時重心移到踩地的那隻腳（身體側傾）、每一步前後點一下；站著時慢慢呼吸
-    c.roll = damp(c.roll, 0.05 * ((legs[0].t < 1) - (legs[1].t < 1)), 5, dt)
-    const roll = c.roll, pitch = 0.035 * Math.sin(ph * 2) * c.amp, breath = 0.025 * Math.sin(t * 1.7)
+    c.roll = gt ? 0.028 * gt.side * gt.af : damp(c.roll, 0.05 * ((legs[0].t < 1) - (legs[1].t < 1)), 5, dt)
+    const roll = c.roll, pitch = gt ? (cfg.rock ? 0 : -0.0175 * gt.hb * gt.af) : 0.035 * Math.sin(ph * 2) * c.amp, breath = 0.025 * Math.sin(t * 1.7)
     if (r.bones.chest) {
       // 身體兩節分攤前傾，脖子三節分攤彎曲和伸長，頭整顆不變形
       r.turn('body', LAT, -c.lean * 0.6 + pitch + 0.015 * Math.sin(t * 1.3)); r.turn('body', FWD, roll)
@@ -1438,6 +1458,10 @@ function groundTripo(env, cfg) {
       r.turn('neck', LAT, -c.neck * 0.8); r.turn('neck', AX.y, c.yaw * 0.5 + c.sway)
       r.stretch('head', c.reach)
     }
+    if (gt) {   // 走路時頭一步一點（停住→往前送，脖子每一節分著彎、頭保持水平）；轉彎時頭先轉過去
+      if (gt.neck) NKC.concat('head').forEach((b, i) => r.turn(b, LAT, -gt.neck.at(i, gt.nod)))
+      if (gt.lead) { const n = NKC.length; NKC.forEach((b, i) => r.turn(b, AX.y, gt.lead * 0.6 * (0.6 + 0.8 * (n > 1 ? i / (n - 1) : 0.5)) / n)); r.turn('head', AX.y, gt.lead * 0.4) }
+    }
     // cfg.rock：山鷸的「搖擺步」（2026-11-10 照影片與研究重做）：身體在腳上前後搖、頭在空中幾乎完全不動。
     // 頭和身體分開算：先記下「沒搖時」頭在鳥本身座標的位置，套上身體的搖擺後，再把脖子／頭的骨頭推回那個位置
     // （2026-11-10 骨架加到身體兩節＋脖子三節，位移分給脖子根、中段、頭），頭的角度也反向補回身體的前傾，看起來就是身體在頭底下滑來滑去
@@ -1450,6 +1474,7 @@ function groundTripo(env, cfg) {
       inner.position.z = 0; inner.position.y = 0; inner.updateWorldMatrix(true, true)        // 上一格的位移要先歸零再量
       headAnchor = root.worldToLocal(r.bones.head.getWorldPosition(V()))
       inner.position.z = A * cfg.H * 0.069 * rk                               // 身體前後移
+      if (gt?.beat) { gt.beat.z = inner.position.z * root.scale.x; gt.beat.amp = Math.abs(A) * cfg.H * 0.069 * root.scale.x }
       inner.position.y = A * cfg.H * 0.0077 * rockCurve(rp - 0.25)                    // 往後坐時身體微微下沉
       r.turn('body', LAT, -0.025 * A * rk); r.turn('chest', LAT, -0.015 * A * rockCurve(rp - 0.04))   // 往前推時身體前傾、尾端翹起（兩節分攤，背部彎得比較順）
       r.turn('tail', LAT, 0.035 * A * rockCurve(rp - 0.08))   // 尾巴跟著身體、慢一點點
@@ -1566,9 +1591,21 @@ function groundTripo(env, cfg) {
     const runBob = c.run * 0.02 * cfg.H * Math.abs(Math.sin(c.runPh * Math.PI * 2))   // 每一步身體上下一下
     const liftY = (cfg.hop ? 0 : 0.012 * cfg.H * up * (1 - c.run)) + runBob, gyHere = env.groundAt ? env.groundAt(P.x, P.y) : 0
     c.gy = c.gy == null ? gyHere : damp(c.gy, gyHere, 12, dt)
-    root.position.set(P.x, c.gy + liftY + hopY + hopDip + (c.jy ?? 0) - (c.fb ?? 0) + (cfg.raise ?? 0), P.y); root.rotation.y = w.h   // cfg.raise：模型的腳底比校準的低一點（帝雉 2026-11-15）
+    if (HC) gt.body(dt, c.jy ?? 0)
+    else if (gt) { const s = root.scale.x, sw = 0.013 * gt.L * gt.side * gt.af; root.position.set(P.x + Math.cos(w.h) * sw, c.gy + gt.y0 * s + GC.vb * gt.L * gt.hb * gt.af + (c.jy ?? 0), P.y - Math.sin(w.h) * sw); root.rotation.y = w.h }
+    else root.position.set(P.x, c.gy + liftY + hopY + hopDip + (c.jy ?? 0) - (c.fb ?? 0) + (cfg.raise ?? 0), P.y); root.rotation.y = w.h   // cfg.raise：模型的腳底比校準的低一點（帝雉 2026-11-15）
+    if (gt && alt?.model.visible) root.position.set(w.p.x, c.gy + (c.jy ?? 0) + (cfg.raise ?? 0), w.p.y)   // 換成另一個姿勢模型的時候（麻雀沙浴），高度照那個模型自己的算
     if (root.userData.landPos && root.parent) { root.parent.updateWorldMatrix(true, false); root.position.copy(root.parent.worldToLocal(root.userData.landPos.clone())) }   // 2026-11-19 小辮鴴降落：著地前 0.3 s 站姿模型就接手，位置由 flight.js 給（腳伸直、還沒踩到地）
     root.updateWorldMatrix(true, true)
+    if (gt) {
+      const jy = c.jy ?? 0, off = {}, fx = Math.sin(w.h), fz = Math.cos(w.h)
+      for (const q of ['L', 'R']) {
+        const o = ex?.legs?.[q]; if (o) off[q] = V(fx * (o.f ?? 0), o.u ?? 0, fz * (o.f ?? 0))   // 站著時把那隻腳抬起來（蛇鷲踢蛇）
+        const b = ex?.toBill?.[q]; if (b && c.billTip && root.parent) { const F = gt.feet[q === 'L' ? 0 : 1], to = root.parent.worldToLocal(_t.copy(c.billTip)); to.y -= b.below ?? 0.06; off[q] = (off[q] ?? V()).add(to.sub(F.plant.p).multiplyScalar(b.w ?? 1)) }   // 抬起的腳往嘴尖伸
+      }
+      gt.gy = c.gy
+      gt.pose(dt, { hang: root.userData.landPos ? 0 : jy > 0.03 ? Math.min(jy, 0.05 * cfg.H) : null, off, tilt: ex?.footUp, grip: ex?.grip, busy: !!ex })
+    }
     // 山鷸的頭：要等整隻鳥這一格的位置擺好之後才能釘（以前在擺位置前釘，頭永遠慢一格，每抬一次腳就上下抖 4～5 mm）。
     // 目標 = 沒搖時頭的位置，扣掉抬腳那一下的身體升起，再低通平滑一下（速度變化不會一頓一頓）
     if (headAnchor) {
@@ -1629,7 +1666,7 @@ function groundTripo(env, cfg) {
     // 2026-12-05 cfg.footGround（用跳的鳥，目前只開栗背林鴝）在斜坡上：腳落在「這隻腳正下方」的地面，不是身體正下方的高度（栗背林鴝站在溪岸斜坡上，一隻腳浮 2～3 cm、另一隻插進土）
     //   home 是照這一格身體的高度算的：身體＝地面 c.gy＋這一跳的高度 hopY＋落地下沉 hopDip（crouchPlant 已經扣過）→ 換成腳正下方的地面
     const footGround = (to) => { if (!cfg.footGround || !env.groundAt || !root.parent) return; const q = root.parent.worldToLocal(_fg.copy(to)); to.y += env.groundAt(q.x, q.z) - c.gy - hopY - (cfg.crouchPlant ? 0 : hopDip) }
-    if (!cfg.swim) legs.forEach((L, li) => {
+    if (!cfg.swim && !gt) legs.forEach((L, li) => {
       const home = r.model.localToWorld(L.rest.clone()); home.y -= liftY
       if (cfg.crouchPlant) home.y -= Math.min(0, c.jy ?? 0) + hopDip   // 2026-12-04 蹲低（jy<0）、跳落地壓低（hopDip）時腳留在地上、腿彎（以前腳跟著身體沉進土裡 12～30 mm）
       if (!L.plant) { L.plant = home.clone(); L.pos.copy(home) }
@@ -1689,7 +1726,7 @@ function groundTripo(env, cfg) {
     if (fbOn) c.fb = clamp((c.fb ?? 0) + (fbErr > 0 ? fbErr : -fbNear) * 1.0 - 0.004 * dt, 0, Math.max(0.05, 0.1 * cfg.H)); else if (c.fb) c.fb = Math.max(0, c.fb - 0.05 * dt)
     // 鳩鴿類走路點頭：其實是頭前後移動，不是轉。每跨一步，頭很快往前推（thrust），
     // 之後身體往前走、頭停在空中原地不動（hold），所以相對身體慢慢往後退，下一步再推
-    if (cfg.bob) {
+    if (cfg.bob && !gt) {
       const A = cfg.bob, TH = cfg.thrustT ?? 0.13
       if (c.thrust < TH) { c.thrust += dt; const e = Math.min(1, c.thrust / TH); c.hb = lerp(c.hb0, A, e * e * e * (e * (e * 6 - 15) + 10)) }
       // 真的鳥頭在空中完全不動，但斑鳩腳短、每步只走 5 公分，從網頁的鏡頭距離看不出來，
@@ -1716,7 +1753,7 @@ function groundTripo(env, cfg) {
     for (const b of Object.values(r.bones)) if (!Number.isFinite(b.quaternion.x + b.quaternion.w + b.position.x + b.position.y)) { b.quaternion.copy(b.userData.rest); b.position.copy(b.userData.restP) }
     if (!Number.isFinite(w.p.x + w.p.y + w.h)) { w.p.set(0, 0); w.h = 0; w.goal = null; w.want = null }
   }
-  return { obj: root, focus, update, acts, walker: w, legs, rig: r, st: c, bw: () => bw, sw: SW, tip: () => (skin && tipIdx >= 0 ? skin.getVertexPosition(tipIdx, V()).applyMatrix4(skin.matrixWorld) : null), get behavior() { return acts.name === 'show' ? 'display' : null } }   // rig／tip：測試量嘴尖、腳趾的位置
+  return { obj: root, focus, update, acts, walker: w, legs: gt ? gt.feet : legs, gait: gt, rig: r, st: c, bw: () => bw, sw: SW, tip: () => (skin && tipIdx >= 0 ? skin.getVertexPosition(tipIdx, V()).applyMatrix4(skin.matrixWorld) : null), get behavior() { return acts.name === 'show' ? 'display' : null } }   // rig／tip：測試量嘴尖、腳趾的位置
 }
 // 夜鷺（ChatGPT 參考圖 → Tripo，跟黑冠麻鷺一樣綁法：脖子三節、頭剛性、腳趾）：站著等、慢慢走、很快啄下去
 function nightHeron(env) {
