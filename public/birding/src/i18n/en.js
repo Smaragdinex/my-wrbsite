@@ -1588,7 +1588,7 @@ export const BIRDS = {
    "What looks like a black tail is the folded wing feathers; the real tail is white.",
    "Pairs dance together: bowing, leaping, spreading their wings and tossing grass in the air.",
    "Its call is very loud and carries for several kilometres.",
-   "Only a little over three thousand remain in the wild; it is endangered."
+   "The IUCN lists it as Vulnerable; only a little over three thousand remain in the wild."
   ]
  },
  "ruff": {

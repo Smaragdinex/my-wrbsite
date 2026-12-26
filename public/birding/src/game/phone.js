@@ -147,6 +147,9 @@ const TOPICS = [
   [/叫|聲|唱|鳴|call|song|sing|sound|voice|울음|소리|노래|鳴き|声|歌/i, /叫聲|叫得|叫起|聲|唱|鳴|call|song|sing|sound|voice|울|소리|노래|鳴|声|歌/i],
   [/長什麼|長怎樣|長相|顏色|什麼顏色|嘴|喙|羽|腳|翅|認|分辨|look|colou?r|bill|beak|feather|leg|wing|identify|tell|생김|색|부리|깃|見た目|色|くちばし|羽/i, /色|嘴|喙|羽|腳|翅|頭|冠|眼|look|colou?r|bill|beak|feather|leg|wing|crest|eye|색|부리|깃|다리|날개|色|くちばし|羽|脚|翼/i],
   [/飛|遷徙|過冬|候鳥|fly|flight|migrat|winter|날|이동|겨울|飛|渡り|冬/i, /飛|遷徙|過冬|候鳥|fly|flight|migrat|winter|날|이동|겨울|飛|渡|冬/i],
+  // 2026-12-26 問保育等級／還剩幾隻：挑真的在講等級、數量的那一句（以前靠字重複，「是不是瀕危的鳥」會對到「頭頂的紅色不是羽毛」）。endange 少一個字是故意的：上面拿掉鳥名的 red 時，endangered 會被切掉尾巴
+  [/瀕危|瀕臨|易危|近危|極危|絕種|滅絕|保育|保護動物|受保護|數量|剩(下)?(多少|幾|不多)|(世界上?|全球|野外|總共|一共|還)(還)?(剩|有)?(大概|大約)?(多少|幾)(千|百)?隻|endange|threaten|extinct|vulnerable|protected|conservation|iucn|red list|dying out|population|how many .{0,30}(left|remain|exist|alive|in the w)|멸종|위기|취약|보호종|몇 ?마리|개체 ?수|絶滅|危惧|危急|保護|何羽|個体数/i,
+    /瀕危|瀕臨|易危|近危|極危|絕種|滅絕|保育類|受威脅|只剩[^，。]{0,8}隻|只找到|數量|endanger|threatened|extinct|vulnerable|IUCN|below 50 birds|멸종|위기|취약|준위협|[천백] ?마리 ?(뿐|만|이상|남|정도)|絶滅|危惧|危急|千羽(しか|以上|あまり|ほど)|数が減/i],
 ]
 const INTRO_ASK = /介紹|特別|特色|知識|了解|是什麼鳥|跟我說|講一下|tell me about|about the|special|interesting|fact|소개|특별|알려|紹介|特別|教えて/i
 const STOP = /[的是了牠它在怎麼什為嗎呢啊有一會要那這個樣長鳥]/g
@@ -441,8 +444,8 @@ export function createPhone({ world, camera, hud, state, presence, comm, nav, MA
   const enWay = (f) => ` From where you're standing, that's ${f.dir}. About ${f.dist} meters.`
   const clockEn = (h, m) => !m && h === 0 ? "It's about midnight." : !m && h === 12 ? "It's about noon."
     : `It's about ${h % 12 || 12}${m ? ':30' : " o'clock"} ${h < 5 || h >= 21 ? 'at night' : h < 12 ? 'in the morning' : h < 18 ? 'in the afternoon' : 'in the evening'}.`
-  // 對照表自己一個版號：只加新句子（沒重錄舊檔）時改這個就好，玩家不用重抓全部錄音（2026-12-26 加 1824 黑面琵鷺「易危」）
-  const segReady = LANG === 'zh' || LANG === 'en' ? fetch(`${SEG_DIR}/index.json?v=1226a`).then((r) => r.ok ? r.json() : null).then((j) => { SEG = j }).catch(() => {}) : Promise.resolve()
+  // 對照表自己一個版號：只加新句子（沒重錄舊檔）時改這個就好，玩家不用重抓全部錄音（2026-12-26 加 1824 黑面琵鷺、1825 丹頂鶴「易危」）
+  const segReady = LANG === 'zh' || LANG === 'en' ? fetch(`${SEG_DIR}/index.json?v=1226b`).then((r) => r.ok ? r.json() : null).then((j) => { SEG = j }).catch(() => {}) : Promise.resolve()
   function tile(text) {
     if (!SEG) return null
     const n = text.length, best = new Array(n + 1).fill(null); best[0] = []

@@ -545,7 +545,8 @@ function prefacePage(nRec, nNew) {
     ctx.fillStyle = INK; ctx.font = `600 46px ${SERIF}`; ctx.fillText(tr('前言'), X, 176)
     let y = 252
     ctx.font = `28px ${SERIF}`
-    for (const l of wrap(ctx, tr('這本圖鑑收錄臺灣有紀錄的 {t} 種鳥（依《2026 臺灣鳥類名錄》），以及園區裡來自世界各地的 {w} 種鳥。其中 {m} 種可以在《Birdwatching》園區遇見，有會動的插圖、棲地、出沒時間和介紹。', { t: TW.length, w: N_ALL - TW.length, m: BIRDS.length }), W)) { ctx.fillText(l, X, y); y += 46 }
+    // 2026-12-26 只列園區走得到的鳥時（PARK_ONLY），種數＝這本書真的有的；原本寫「臺灣 703 種＋世界各地 -610 種」
+    for (const l of wrap(ctx, PARK_ONLY ? tr('這本圖鑑收錄《Birdwatching》園區裡可以遇見的 {m} 種野鳥：每一種都有會動的插圖、在園區的棲地、出沒時間，還有介紹和小知識。', { m: N_ALL }) : tr('這本圖鑑收錄臺灣有紀錄的 {t} 種鳥（依《2026 臺灣鳥類名錄》），以及園區裡來自世界各地的 {w} 種鳥。其中 {m} 種可以在《Birdwatching》園區遇見，有會動的插圖、棲地、出沒時間和介紹。', { t: TW.length, w: N_ALL - TW.length, m: BIRDS.length }), W)) { ctx.fillText(l, X, y); y += 46 }
     y += 60
     spaced(ctx, tr('使用方法'), X, y, 18, ACCENT, 'left', 0.25); y += 22
     rule(ctx, X, X + W, y, 0.25, 1); y += 56
