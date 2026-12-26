@@ -37,7 +37,7 @@ export const GAIT = {
 for (const n of ['mandarin', 'mandarinf', 'spotbill', 'shelduck', 'harlequin', 'smew', 'fduck', 'smerganser', 'smerganserf', 'tuftedduck', 'tuftedduckf']) GAIT[n] = [WK, { V: 0.18, k: 1.3, lift: 0.10, fp: 0.55 }]   // 鴨子：小步搖搖擺擺
 for (const k in GAIT) GAIT[k] = Object.assign({}, ...GAIT[k])
 // 一類一類上線：還沒逐隻看過的先維持原本的動作，看過了就從這裡拿掉（__gaitAll：實驗室裡全部打開）
-const HOLD = new Set('rosefinch bushrobin whitebrow shortwing pitta islandthrush thrush yhornbill hwamei rustylt whitethroat laughingthrush liocichla babbler scimitar cupwing bushwarbler dipper forktail redstart gallinule moorhen waterhen pelican grebe mandarin mandarinf spotbill shelduck harlequin smew fduck smerganser smerganserf tuftedduck tuftedduckf skimmer'.split(' '))
+const HOLD = new Set()
 const isOpen = (n) => !HOLD.has(n) || !!globalThis.__gaitAll
 export const gaitFor = (name) => { const n = name.replace(/-rig$/, ''); return isOpen(n) ? GAIT[n] ?? null : null }
 
@@ -150,6 +150,8 @@ const _q1 = Qn(), _q2 = Qn(), _q3 = Qn(), _q4 = Qn(), _q5 = Qn(), _pq = Qn(), _r
 const quatOf = (o, out) => { const e = o.matrixWorld.elements, s = 1 / Math.hypot(e[0], e[1], e[2]); _m.set(e[0] * s, e[4] * s, e[8] * s, 0, e[1] * s, e[5] * s, e[9] * s, 0, e[2] * s, e[6] * s, e[10] * s, 0, 0, 0, 0, 1); return out.setFromRotationMatrix(_m) }
 const basisQ = (a, n, out) => { _c.crossVectors(a, n); _m.makeBasis(a, n, _c); return out.setFromRotationMatrix(_m) }
 const HZ = 30, NP = 96   // 往前算幾格（3.2 秒）
+// 小型鳥的腿骨搬過位置（tools/birdlab/toeskin.js raiseHock：關節搬到羽毛邊，露出來的那一節才會是直的）。身體多高、步子多大仍然照原來的髖和關節算，只有最後擺腿用新的
+function plan0(th, hip, hock) { const v = th.userData.leg0; return v ? [th.parent.localToWorld(V(v[0], v[1], v[2])), th.parent.localToWorld(V(v[3], v[4], v[5]))] : [hip, hock] }
 export class Gait {
   /* o：{ root, rig, name, k（模型縮放）, w（Walker）, cfg（GAIT 那一份）, ground(x,z)→高度（鳥群座標）, onLand(腳的位置), toes（{L,R}: 每根腳趾的骨頭鏈） } */
   constructor(o) {
@@ -163,7 +165,7 @@ export class Gait {
       const chains = Object.values(by).map((c) => c.sort()), mt = chains.length > 0
       // 小腿骨從腳跟關節直到腳趾根部當成一根直的（腳掌在腳趾根部轉）；沒有腳趾骨頭的模型就在腳踝轉
       const tb = V(); if (mt) { for (const c of chains) tb.add(P(c[0])); tb.multiplyScalar(1 / chains.length) } else tb.copy(ank)
-      const d1 = hock.clone().sub(hip), d2 = tb.clone().sub(hock), L1 = d1.length(), L2 = d2.length()
+      const d1 = hock.clone().sub(hip), d2 = tb.clone().sub(hock), L1 = d1.length(), L2 = d2.length(), [hipv, hv] = plan0(th, hip, hock), Lv = hv.distanceTo(hipv) + tb.distanceTo(hv)
       const ref = V(-1, 0, 0), fr = (d) => { const a = d.clone().normalize(), n = ref.clone().addScaledVector(a, -ref.dot(a)).normalize(); return basisQ(a, n, Qn()) }
       const c1 = fr(d1).invert().multiply(quatOf(th, Qn())), c2 = fr(d2).invert().multiply(quatOf(sh, Qn()))
       // 腿往外張多少（休息姿勢裡腳跟關節偏左右多少）；腿幾乎是直的就不算
@@ -178,16 +180,17 @@ export class Gait {
           for (const a of [-0.5, 0, 0.5, 1, 1.5, 2.1]) { let best = null, m = 1e9; for (const q of own) { const y = ry(q[1] * k - p.y, q[2] * k - p.z, a); if (y < m) { m = y; best = q } } if (best && !pts.includes(best)) pts.push(best) }
           return { b, q: quatOf(b, Qn()), qp: quatOf(i ? B[ch[i - 1]] : ft, Qn()), y: p.y - tb.y, z: p.z - tb.z, pts: pts.map((q) => [q[1] * k - p.y, q[2] * k - p.z]) }
         })
-        return { J, front }
+        const e = P(ch.at(-1)).sub(P(ch[0])), m = Math.hypot(e.x, e.z) || 1, fs = front ? 1 : -1   // 這根腳趾自己的橫軸（握拳時每根照自己的方向彎，不會歪著折）
+        return { J, front, ax: V(fs * e.z / m, 0, -fs * e.x / m), dy: ch.length > 1 ? Math.atan2(fs * e.x, fs * e.z) : 0 }
       })
-      const lowP = g.P.filter((q) => q[1] * k < sole + 0.25 * Math.max(hj, 1e-3) + 0.002).map((q) => q[2] * k - tb.z).sort((a, b) => a - b), pc = (x) => lowP.length ? lowP[Math.min(lowP.length - 1, Math.floor(x * lowP.length))] : 0.02 * (L1 + L2)
-      const L = L1 + L2, fw = pc(0.97), Nw = tb.x * 0.92, bias = clamp(tb.z - hip.z, -0.10 * L, 0.12 * L)
-      return { sd, li, th, sh, ft, mt, L1, L2, L, c1, c2, splay, hj, sole, toe, qf: ft.userData.rest.clone(), qft: quatOf(ft, Qn()), hip, tb, hz: hip.z, Nx: Nw, bias, Lt: 0.62 * Math.max(fw, 0.02 * L), bk: Math.max(0, -pc(0.03)),
+      const lowP = g.P.filter((q) => q[1] * k < sole + 0.25 * Math.max(hj, 1e-3) + 0.002).map((q) => q[2] * k - tb.z).sort((a, b) => a - b), pc = (x) => lowP.length ? lowP[Math.min(lowP.length - 1, Math.floor(x * lowP.length))] : 0.02 * Lv
+      const L = L1 + L2, fw = pc(0.97), Nw = tb.x * 0.92, bias = clamp(tb.z - hipv.z, -0.10 * Lv, 0.12 * Lv)
+      return { sd, li, th, sh, ft, mt, L1, L2, L, Lv, c1, c2, splay, hj, sole, toe, qf: ft.userData.rest.clone(), qft: quatOf(ft, Qn()), hip, hipv, tb, hz: hipv.z, Nx: Nw, bias, Lt: 0.62 * Math.max(fw, 0.02 * Lv), bk: Math.max(0, -pc(0.03)),
         // 現在的狀態：plant 踩在哪（腳趾根部的位置、朝向、地面法線）、ev 正在抬的這一步
         plant: { p: V(), yaw: 0, n: V(0, 1, 0), q: Qn(), f: V(), lat: V() }, ev: null, last: -9, landT: -9, pos: V(), t: 1, x: 0, cu: 0, air: false, qo: Qn() }
     })
     this.y0 = -(this.feet[0].sole + this.feet[1].sole) / 2   // root 要抬多高腳底才剛好在地面（以前用手調的 raise）
-    this.L0 = (this.feet[0].L + this.feet[1].L) / 2
+    this.L0 = (this.feet[0].Lv + this.feet[1].Lv) / 2
     this.T = 0; this.q = []; this.px = new Float32Array(NP); this.pz = new Float32Array(NP); this.ph = new Float32Array(NP); this.pv = new Float32Array(NP); this.pq = new Float32Array(NP); this.pg = new Float32Array(NP); this.np = 0; this.pT = 0
     this.ready = false; this.next = 0; this.qt = 0; this.bout = false; this.sig = ''; this.af = 0; this.phs = 0; this.side = 0; this.hb = 0; this.drop = 0; this.dv = 0; this.nod = 0; this.lead = 0; this.lk = { a: 0, t: rand(0.5, 1.5), on: 0 }; this.still = 0
     // 頭一步一點
@@ -303,7 +306,7 @@ export class Gait {
   }
   begin(E) {   // 開始這一步（腳跟先離地）
     const F = E.F; F.ev = E; this.aim(F, E); E.cur = V().copy(E.to.p); E.cq = E.to.q.clone(); E.cl = E.to.lat.clone(); const p0 = F.plant.p, ds = Math.hypot(E.to.p.x - p0.x, E.to.p.z - p0.z), d = E.hi - E.lo, kk = clamp(ds / (0.75 * this.L), 0.22, 1) * this.cfg.fp
-    E.kk = kk; E.d = d; E.h = this.cfg.lift * this.L * (0.45 + 0.55 * kk) * ((E.F.L) / this.L0)
+    E.kk = kk; E.d = d; E.h = this.cfg.lift * this.L * (0.45 + 0.55 * kk) * (E.F.Lv / this.L0)
     const a = E.lo - E.ro - 1e-3; E.K = pchip([a, E.lo, E.lo + 0.30 * d, E.lo + 0.70 * d, E.lo + 0.90 * d, E.hi], [0, 24, 52, 8, -9, 0].map((x) => x * D2R * kk)); E.C = pchip([a, E.lo, E.lo + 0.38 * d, E.lo + 0.80 * d, E.hi], [0, -18, 40, 4, 0].map((x) => x * D2R * kk))
     const th0 = 24 * D2R * kk, Lt = F.Lt * this.s; E.th0 = th0; E.w0 = V().copy(p0).addScaledVector(F.plant.f, Lt * (1 - Math.cos(th0))).addScaledVector(F.plant.n, Lt * Math.sin(th0))
     this.next = 1 - F.li; if (this.bout) this.began = true
@@ -407,8 +410,9 @@ export class Gait {
       const of = o.off?.[F.sd]; if (of) { F.pos.add(of) }
       if (F.air && this.cfg.mind) { const x = F.pos.x - F.H.x, z = F.pos.z - F.H.z, r = this.cfg.mind * F.L * s, y = F.H.y - F.pos.y; if (x * x + y * y + z * z < r * r) F.pos.y = Math.max(Math.min(F.pos.y, F.H.y - Math.sqrt(Math.max(0, r * r - x * x - z * z))), this.gnd(F.pos.x, F.pos.z) + this.depth(F, F.x, F.cu) * s) }
       if (o.tilt?.[F.sd]) { _x.set(ch, 0, -sh); F.qo.premultiply(_q5.setFromAxisAngle(_x, -o.tilt[F.sd])) }
+      if (o.roll?.[F.sd]) { _x.set(sh, 0, ch); F.qo.premultiply(_q5.setFromAxisAngle(_x, (F.li ? 1 : -1) * o.roll[F.sd])) }   // 腳掌側過來，腳心朝身體中間（紫水雞抓草）
       if (sk) { F.pos.y -= sk; F.H.y -= sk }
-      this.ik(F, yaw, F.pos, F.qo, (o.grip?.[F.sd] ?? 0) + F.cu)
+      this.ik(F, yaw, F.pos, F.qo, (o.grip?.[F.sd] ?? 0) + F.cu, null, o.fist?.[F.sd] ?? 0)
     }
     root.updateMatrixWorld(true)
   }
@@ -433,7 +437,7 @@ export class Gait {
     const y = this.gnd(F.pos.x, F.pos.z) + this.depth(F, x, F.cu) * s + clr; if (T >= E.lo ? F.pos.y < y : F.pos.y < y && this.ground == null) F.pos.y = y
   }
   // 兩節腿：腳跟關節往後彎；P＝腳趾根部、qo＝腳掌朝向（鳥群座標）
-  ik(F, yaw, P, qo, cu, tip = null) {
+  ik(F, yaw, P, qo, cu, tip = null, fist = 0) {
     const s = this.s, H = F.H, l1 = F.L1 * s, l2 = F.L2 * s; _d.subVectors(P, H); const D = _d.length(), u = _u.copy(_d).multiplyScalar(1 / Math.max(D, 1e-6)), Dc = clamp(D, Math.abs(l1 - l2) * 1.02 + 1e-6, 0.9995 * (l1 + l2))
     const sp = F.splay, bk = _b.set(-Math.sin(yaw) + Math.cos(yaw) * sp, 0, -Math.cos(yaw) - Math.sin(yaw) * sp); bk.addScaledVector(u, -bk.dot(u)).normalize()
     const x = (l1 * l1 - l2 * l2 + Dc * Dc) / (2 * Dc), y = Math.sqrt(Math.max(l1 * l1 - x * x, 0))
@@ -445,9 +449,14 @@ export class Gait {
     F.ang = Math.acos(clamp(a1.dot(a2), -1, 1)); F.miss = D - Dc
     if (!F.mt) { F.ft.quaternion.copy(_q3.copy(Q2).invert().multiply(_q4.copy(qo).multiply(F.qft))); return }
     F.ft.quaternion.copy(F.qf); const Qf = _q4.copy(Q2).multiply(F.qf).invert()
-    for (const { J, front } of F.toe) {
+    for (const { J, front, ax, dy } of F.toe) {
       const f = front ? 1 : -0.6; let A = cu < 0 ? 0 : cu * (front ? 0.35 : 0.2) * f, B = cu * f
       if (tip) { A = front ? 0 : -0.4 * tip[0]; B = front ? tip[1] - tip[0] : -0.35 * tip[1] - 0.6 * tip[0] }
+      if (fist) {   // 握拳：趾根幾乎不動、後面每一節各彎八十度左右；後趾從另一邊包過來；旁邊兩根往中間靠
+        J[0].b.quaternion.copy(Qf).multiply(qo).multiply(_q5.setFromAxisAngle(_up, -0.5 * dy * fist)).multiply(_q5.setFromAxisAngle(ax, lerp(A, front ? 0.07 : -1.5, fist))).multiply(J[0].q)
+        for (let i = 1; i < J.length; i++) J[i].b.quaternion.copy(_q3.copy(J[i].qp).invert()).multiply(_q5.setFromAxisAngle(ax, lerp(B, front ? (i > 2 ? 1.08 : 1.42) : i > 1 ? -0.77 : -1.01, fist))).multiply(J[i].q)
+        continue
+      }
       J[0].b.quaternion.copy(Qf).multiply(qo).multiply(_q5.setFromAxisAngle(XAX, A)).multiply(J[0].q)
       for (let i = 1; i < J.length; i++) J[i].b.quaternion.copy(_q3.copy(J[i].qp).invert()).multiply(_q5.setFromAxisAngle(XAX, tip && i > 1 ? 0 : B)).multiply(J[i].q)
     }
@@ -529,16 +538,16 @@ export class HopGait extends Gait {
     this.fl = Math.max(st.fl, (o.flick ?? 0) - 0.15); this.calm = !!o.calm
     const up = this.chain = []; for (let b = B.head; b && b !== B.body; b = b.parent) up.unshift(b)   // 脖子一節一節到頭
     this.C0 = quatOf(B.body.parent, Qn()); this.B0 = P('body'); const rq = this.C0.clone().multiply(B.body.userData.rest).invert()
-    this.hipm = L.hip.clone().add(R.hip).multiplyScalar(0.5); this.hb = this.hipm.clone().sub(this.B0).applyQuaternion(rq)
+    this.hipm = L.hipv.clone().add(R.hipv).multiplyScalar(0.5); this.hb = this.hipm.clone().sub(this.B0).applyQuaternion(rq)
     for (const F of this.feet) {
       const f = F.toe.filter((x) => x.front && x.J.length > 1)
       F.ab = f.length ? f.reduce((s, x) => s + x.J[1].z - x.J[0].z, 0) / f.length : 0.25 * HL * u   // 腳趾第一節多長（腳跟抬起來時繞著它的前端翻）
-      F.side = Math.sign(F.tb.x) || (F.li ? -1 : 1); F.lat = Math.abs(F.tb.x) / u; F.hv = F.hip.clone().sub(this.hipm).divideScalar(u); F.q = []; F.ph = F.pb = 0
+      F.side = Math.sign(F.tb.x) || (F.li ? -1 : 1); F.lat = Math.abs(F.tb.x) / u; F.hv = F.hip.clone().sub(this.hipm).divideScalar(u); F.dv = F.hip.y - F.hipv.y; F.q = []; F.ph = F.pb = 0
     }
     // 蹲多低、蹬多高、落地踩多前面：腿搆得到為準
-    const h0 = av((F) => F.hj) / u, dlat = av((F) => Math.abs(F.lat - Math.abs(F.hip.x) / u)), dl = clamp((av((F) => F.tb.z) - this.hipm.z) / u, -0.012, 0.040), Lt = av((F) => F.ab) / u
+    const h0 = av((F) => F.hj) / u, dlat = av((F) => Math.abs(F.lat - Math.abs(F.hipv.x) / u)), dl = clamp((av((F) => F.tb.z) - this.hipm.z) / u, -0.012, 0.040), Lt = av((F) => F.ab) / u
     const H0 = h0 + Math.sqrt(Math.max((0.962 * HL) ** 2 - dl * dl - dlat * dlat, (0.6 * HL) ** 2)), kH = H0 / 0.0655
-    const HC = Math.max(0.748 * H0, Math.min(0.92 * H0, Math.max(...this.feet.map((F) => (F.hj + Math.abs(F.L1 - F.L2) * 1.13) / u + 0.0015))))
+    const HC = Math.max(0.748 * H0, Math.min(0.92 * H0, Math.max(...this.feet.map((F) => (F.hj + Math.abs(F.L1 - F.L2) * 1.13 - F.dv) / u + 0.0015))))
     const b0 = dl < 0.015 ? 0.050 : 0.046, hl = 0.057 * kH, sl = clamp(Math.sqrt(Math.max((0.965 * HL) ** 2 - (hl - h0) ** 2, 1e-4)) - dl - 0.010, 0.004, 0.040), sk = 0.8 * sl
     this.R = { h0, dl, H0, kH, HC, b0, b1: sk + 0.002, sl, st: sk, h2: 0.995 * H0, h1: Math.min(1.31 * H0, h0 + Math.sqrt(Math.max(1e-6, (0.985 * HL + 0.45 * Lt) ** 2 - (b0 - dl + sk * 0.5) ** 2))) }
     this.of = dl + this.hipm.z / u   // 腳的中心在模型原點前面多少
@@ -758,12 +767,12 @@ export class HopGait extends Gait {
     const S = F.sw, u = clamp((T - c.off) / Math.max(1e-4, n.on - c.off), 0, 1); F.air = true; F.t = clamp(u, 1e-3, 0.999); F.fy = P.yaw + S.dy * mj(u); let ph, pb
     if (n.kind === 'step') { const e = mj(u); F.pos.lerpVectors(S.xa, n.o.p, e); F.pos.y += 0.015 * lam * Math.sin(Math.PI * u); ph = lin(u, [0, 0.3, 0.8, 1], [S.pa, 0.5, -0.05, 0]); pb = lin(u, [0, 0.35, 0.8, 1], [0, 0.7, 0, 0]) }
     else {
-      const e = mj(u * 0.92 + 0.04), q = F.pos; q.lerpVectors(S.ra, S.rb, u <= 0 ? 0 : u >= 1 ? 1 : e); q.y = lerp(S.ra.y, S.rb.y, u) + (-0.047 * kH * lam - (S.ra.y + S.rb.y) / 2) * Math.pow(Math.sin(Math.PI * u), 1.2)
+      const e = mj(u * 0.92 + 0.04), q = F.pos; q.lerpVectors(S.ra, S.rb, u <= 0 ? 0 : u >= 1 ? 1 : e); q.y = lerp(S.ra.y, S.rb.y, u) + (-0.047 * kH * lam - F.dv * s - (S.ra.y + S.rb.y) / 2) * Math.pow(Math.sin(Math.PI * u), 1.2)
       q.applyAxisAngle(_up, this.root.rotation.y).add(F.H); ph = lin(u, [0, 0.28, 0.66, 0.88, 1], [S.pa, 1, 0.35, -0.16, 0]); pb = lin(u, [0, 0.12, 0.34, 0.70, 0.90, 1], [0, 0.5, 1.3, 0.7, -0.05, 0])
     }
     // 腳尖不可以戳進地裡；抬高之後腿會被擠太短的話，腳掌少翻一點
-    const g = this.gnd(F.pos.x, F.pos.z), y0 = F.pos.y, e0 = 0.0016 * lam
-    for (const k of [1, 0.8, 0.6, 0.4, 0.2, 0]) { F.ph = ph > 0 ? ph * k : ph; F.pb = pb > 0 ? pb * k : pb; const l = g + Math.max(F.hj, this.low(F, F.ph, F.pb)) * s, d = y0 - l; F.pos.y = l + 0.5 * (d + Math.sqrt(d * d + e0 * e0)); if (F.pos.distanceTo(F.H) >= 0.036 * kH * lam) break }
+    const g = this.gnd(F.pos.x, F.pos.z) + (n.kind === 'step' ? 0.005 : 0.012) * kH * lam * Math.sin(Math.PI * u), y0 = F.pos.y, e0 = 0.0016 * lam   // 在空中時整隻腳（連垂下來的趾尖）至少離地幾公釐：棕噪眉腳趾長，以前趾尖會貼著地面掃過去
+    for (const k of [1, 0.8, 0.6, 0.4, 0.2, 0]) { F.ph = ph > 0 ? ph * k : ph; F.pb = pb > 0 ? pb * k : pb; const l = g + Math.max(F.hj, this.low(F, F.ph, F.pb)) * s, d = y0 - l; F.pos.y = l + 0.5 * (d + Math.sqrt(d * d + e0 * e0)); if (F.pos.distanceTo(F.H) >= 0.036 * kH * lam + F.dv * s) break }
     const k = mj(u); F.qo.slerpQuaternions(P.q, n.o.q, k); _x.copy(P.lat).lerp(n.o.lat, k).normalize(); F.qo.premultiply(_q5.setFromAxisAngle(_x, F.ph))
   }
   pose(dt, o = {}) {
@@ -772,13 +781,174 @@ export class HopGait extends Gait {
     for (const F of this.feet) { F.H ??= V(); const e = F.th.matrixWorld.elements; F.H.set(e[12], e[13], e[14]); if (pm) { F.H.x -= pm[12]; F.H.y -= pm[13]; F.H.z -= pm[14]; if (this.rp) F.H.applyQuaternion(_q5.copy(this.rp).invert()) } }
     if (o.hang != null) { this.hung = true; for (const F of this.feet) { const h = this.home(F, root.position.x, root.position.z, yaw, 0, _a); F.pos.set(h.x, root.position.y + F.tb.y * s - o.hang, h.z); F.qo.setFromAxisAngle(_up, yaw); F.air = true; this.ik(F, yaw, F.pos, F.qo, o.grip?.[F.sd] ?? 0.25) } root.updateMatrixWorld(true); return }
     if (this.hung) { this.hung = false; this.reset() }
+    const sk = Math.max(0, -(o.jy ?? 0) - 0.45 * this.L); if (sk) for (const F of this.feet) F.H.y += sk   // 身體沉得比腿能蹲的還多（河烏潛到水底）：腳跟著下去
     for (const F of this.feet) this.step(F, T)
     // 斜坡：低的那隻腳搆不到就把身體平順地放低一點
     let need = 0; if (!this.hopping) for (const F of this.feet) if (!F.air) { const P = F.q[0].o.p, x = P.x - F.H.x, z = P.z - F.H.z, R = 0.995 * F.L * s; need = Math.max(need, F.H.y - P.y - Math.sqrt(Math.max(R * R - x * x - z * z, (0.25 * F.L * s) ** 2))) }
     need = Math.min(need, 0.35 * this.L); { const k = 14 / Math.max(0.5, this.q), x = this.drop - need, e = Math.exp(-k * dt), v = (this.dv + k * x) * dt; this.dv = (this.dv - k * v) * e; this.drop = need + (x + v) * e }
     const dr = Math.max(0, this.drop); if (dr > 1e-5) { root.position.y -= dr; for (const F of this.feet) { F.H.y -= dr; if (!F.air) { F.ph = this.stance(F, F.q[0].o, F.H, F.pos); F.qo.setFromAxisAngle(F.q[0].o.lat, F.ph).multiply(F.q[0].o.q) } } }
-    for (const F of this.feet) { const g = o.grip?.[F.sd]; this.ik(F, yaw + 0.5 * wrap(F.fy - yaw), F.pos, F.qo, 0, g ? [F.ph, F.pb + g] : [F.ph, F.pb]) }
+    for (const F of this.feet) { if (sk) { F.pos.y -= sk; F.H.y -= sk } const g = o.grip?.[F.sd]; this.ik(F, yaw + 0.5 * wrap(F.fy - yaw), F.pos, F.qo, 0, g ? [F.ph, F.pb + g] : [F.ph, F.pb]) }
     root.updateMatrixWorld(true)
   }
 }
 const ZAX = V(0, 0, 1), G9H = 9.81
+
+/* ================= 停在樹枝上的鳥：腳釘在樹枝上（UE 版 Tools/rest95 的停枝修法） =================
+   身體、頭、尾巴照原本的動作，這裡只管腿和腳：站著時兩腳釘在樹皮上（身體蹲、晃、轉身，腳都不動、腳底貼著樹皮），
+   腿中間的關節一律往後彎；跳的時候腿先蹬直、腳最後才離開樹枝，空中收在肚子下面，再先伸出去踩住。
+   全部在「休息座標」裡算（臉朝 +z、左邊 +x、還沒套 root／lift 的移動和放大），所以貓頭鷹把身體拉高變瘦時腳也不會跑掉 */
+const _T = new THREE.Matrix4(), _iv = new THREE.Matrix4(), _p = V(), _qb = Qn(), _qr = Qn(), _qw = Qn(), _g1 = V(), _g2 = V(), _g3 = V(), _g4 = V()
+// 每種鳥量一次：腳掌底、每根腳趾每一節的底面（相對腳踝，休息姿勢），用來把腳趾彎到貼住樹皮
+const GRIPS = new Map()
+function gripOf(mesh, feet, toes, mq, key) {
+  let D = GRIPS.get(key); if (D) return D
+  const g = mesh.geometry, si = g.attributes.skinIndex, sw = g.attributes.skinWeight, nm = mesh.skeleton.bones.map((b) => b.name), by = {}
+  for (let i = 0; i < si.count; i++) { let b = 0, w = 0; for (let k = 0; k < 4; k++) { const x = sw.getComponent(i, k); if (x > w) { w = x; b = si.getComponent(i, k) } } if (/^(foot|toe)/.test(nm[b])) (by[nm[b]] ??= []).push(i) }
+  D = feet.map((F, li) => {
+    const low = (ix, d, n, m, ax) => {   // 沿著 d 切 n 段，每段拿最低的 m 個點
+      const P = (ix ?? []).map((i) => mesh.localToWorld(mesh.getVertexPosition(i, V())).sub(F.ank)); if (!P.length) return []
+      const u = P.map((p) => p.dot(d)), a = Math.min(...u), b = Math.max(...u) + 1e-9, B = Array.from({ length: n }, () => []); P.forEach((p, i) => B[Math.floor((u[i] - a) / (b - a) * n)].push(p)); return B.map((q) => {
+        q.sort((x, y) => x.y - y.y); if (!ax || q.length < 2 * m) return q.slice(0, m)
+        let w0 = 1e9, w1 = -1e9; for (const p of q) { const w = p.dot(ax); w0 = Math.min(w0, w); w1 = Math.max(w1, w) } if (w1 - w0 < 2 * (q.at(-1).y - q[0].y)) return q.slice(0, m)
+        const c = (w0 + w1) / 2; return [...q.filter((p) => p.dot(ax) < c).slice(0, m), ...q.filter((p) => p.dot(ax) >= c).slice(0, m)]   // 有些模型兩根腳趾共用一串骨頭（黃鸝、星鴉、黑翅鳶）：兩根都要量
+      })
+    }
+    const T = toes[li].map((tt) => {
+      const n = tt.axis.clone().applyQuaternion(mq).normalize(), d = V(0, -1, 0).cross(n), seg = tt.chain.map((b) => low(by[b], d, 5, 2, n))
+      return { n, J: tt.chain.map((b) => F.B[b].getWorldPosition(V()).sub(F.ank)), P: seg.map((s) => s.flat()), root: seg[0]?.[0] ?? [] }
+    })
+    return { T, pad: [...low(by['foot' + F.sd], V(0, 0, 1), 4, 3).flat(), ...T.flatMap((q) => q.root)] }
+  })
+  GRIPS.set(key, D); return D
+}
+export const perchFor = (name) => name !== 'wbwood2-rig'   // 大赤啄木在樹幹上用的是專門生成的攀樹姿勢模型，腿本來就對，不要動
+export class PerchLegs {
+  /* o：{ root, lift, inner, rig, hp（Hopper）, br（env.branch）, toes（左右腳的腳趾，birds.js toesOf）, grip（平常抓多緊）, name } */
+  constructor(o) {
+    o = { ...o, toes: o.toes.map((l) => l.map((tt) => tt.chain ? tt : { ...tt, chain: [tt.a, tt.b] })) }   // 線上那份的 toesOf 沒有 chain（只有兩節），補上
+    Object.assign(this, o)
+    const { root, lift, inner, rig } = o, B = rig.bones, P = (n) => B[n].getWorldPosition(V())
+    inner.updateMatrix(); this.i0 = inner.matrix.clone(); this.i1 = this.i0.clone().invert(); this.iq = inner.quaternion.clone(); this.ip = inner.position.clone()
+    rig.reset(); root.updateMatrixWorld(true)
+    this.feet = ['L', 'R'].map((sd, li) => {
+      const th = B['thigh' + sd], sh = B['shin' + sd], ft = B['foot' + sd], hip = P('thigh' + sd), hock = P('shin' + sd), ank = P('foot' + sd), [hipv, hv] = plan0(th, hip, hock)
+      const d1 = hock.clone().sub(hip), d2 = ank.clone().sub(hock), L1 = d1.length(), L2 = d2.length()
+      const ref = V(-1, 0, 0), fr = (d) => { const a = d.clone().normalize(), n = ref.clone().addScaledVector(a, -ref.dot(a)).normalize(); return basisQ(a, n, Qn()) }
+      const u = ank.clone().sub(hip).normalize(), bd = d1.clone().addScaledVector(u, -d1.dot(u)), bl = bd.length()
+      const up = []; for (let b = th.parent; b && b !== inner; b = b.parent) up.push(b)
+      return { sd, li, th, sh, ft, up, L1, L2, L: L1 + L2, Lv: hv.distanceTo(hipv) + ank.distanceTo(hv), vl: th.parent.worldToLocal(hipv.clone()), c1: fr(d1).invert().multiply(quatOf(th, Qn())), c2: fr(d2).invert().multiply(quatOf(sh, Qn())), qft: quatOf(ft, Qn()), splay: clamp(bd.x / Math.max(bl, 1e-6), -0.35, 0.35) * ss(bl / (L1 + L2), 0.01, 0.06),
+        ank, v0: ank.clone().sub(hipv), a: { p: V(), q: Qn(), y: 0 }, b: { p: V(), q: Qn(), y: 0 }, pos: V(), qo: Qn() }
+    })
+    this.L = (this.feet[0].Lv + this.feet[1].Lv) / 2; this.ready = false; this.fly = false; this.pen = clamp(0.02 * this.L, 0.0008, 0.003)
+    // 腳趾：量底面、記每一節怎麼轉（跟 birds.js curlToes 同一條軸）
+    let mesh = null; rig.model.traverse((x) => { if (x.isSkinnedMesh && !mesh) mesh = x }); mesh.skeleton.update()
+    for (const F of this.feet) F.B = B
+    const mq = rig.model.getWorldQuaternion(Qn()), D = gripOf(mesh, this.feet, o.toes, mq, mesh.geometry.uuid + '|' + rig.model.scale.x.toFixed(4))
+    this.feet.forEach((F, li) => {
+      F.g = D[li]; F.toe = o.toes[li].map((tt) => tt.chain.map((n) => ({ b: B[n], ax: tt.axis.clone().applyQuaternion(B[n].userData.inv).normalize() })))
+      const c0 = o.toes[li].map((tt) => { const m = tt.chain.length, g = o.grip ?? 0.4; return m <= 2 ? [g * 0.6, g * 0.9].slice(0, m) : tt.chain.map(() => g * 1.5 / m) })
+      for (const s of [F.a, F.b]) s.c = c0.map((q) => q.slice()); F.cc = c0
+    })
+    // 離樹皮多遠：直的細枝（草莖）、雀榕的枝條只知道頂線的高度，自己補一個粗細
+    const br = o.br, r = br.r ?? 0; this.gap = r ? (x, y, z) => Math.hypot(y - br.top(x) + r, z - (br.z?.(x) ?? 0)) - r : br.gap
+  }
+  // 這隻腳放在 (x, y, z)、腳掌朝 q：每根腳趾彎多少才剛好貼住樹皮（UE 版 Tools/rest95/legs/anim.py 的做法：從翹起來開始往下彎，碰到就停）
+  curl(F, k, x, y, z, q, out) {
+    const G = this.gap, lim = -this.pen, near = (P, J, n, a, o) => { let g = 9; for (const p of P) { _g1.copy(p).sub(J).applyAxisAngle(n, a).add(o).multiplyScalar(k).applyQuaternion(q); const e = G(x + _g1.x, y + _g1.y, z + _g1.z); if (e < g) g = e } return g }
+    F.g.T.forEach((t, i) => {
+      const m = t.J.length, c = out[i], o = _g2.copy(t.J[0]); let S = 0
+      for (let j = 0; j < m; j++) {
+        const lo = j ? -15 * D2R : -25 * D2R, hi = j ? 58 * D2R : 48 * D2R, nx = j + 1 < m
+        const f = (a) => { let g = near(t.P[j], t.J[j], t.n, S + a, o); if (nx) { _g3.copy(t.J[j + 1]).sub(t.J[j]).applyAxisAngle(t.n, S + a).add(o); g = Math.min(g, near(t.P[j + 1], t.J[j + 1], t.n, S + a - 12 * D2R, _g3)) } return g }
+        let a = lo, g = f(lo), best = lo, bg = g
+        if (g < lim) { for (let e = lo + 0.14; e <= hi; e += 0.14) { const v = f(e); if (v > bg) { bg = v; best = e } } for (let e = lo - 0.1; bg < lim && e > lo - 0.55; e -= 0.1) { const v = f(e); if (v > bg) { bg = v; best = e } } a = best }   // 一開始就碰到（樹枝那裡鼓起來）：再張開一點，不行就挑離最遠的
+        else { let b = lo; while (b < hi) { const e = Math.min(hi, b + 0.14); if (f(e) < lim) { let p = b, r = e; for (let n = 0; n < 4; n++) { const u = (p + r) / 2; if (f(u) < lim) r = u; else p = u } b = p; break } b = e } a = b }
+        c[j] = a; if (nx) { _g4.copy(t.J[j + 1]).sub(t.J[j]).applyAxisAngle(t.n, S + a); o.add(_g4) } S += a
+      }
+    })
+  }
+  // 這隻腳現在的樣子（腳踝 P、腳掌 Q、腳趾 F.cc）離樹皮最近多少
+  clear(F, k, P, Q) {
+    let g = 9; const G = this.gap, on = (v) => { v.multiplyScalar(k).applyQuaternion(Q); const e = G(P.x + v.x, P.y + v.y, P.z + v.z); if (e < g) g = e }
+    for (const q of F.g.pad) on(_g1.copy(q))
+    F.g.T.forEach((t, i) => { const o = _g2.copy(t.J[0]); let S = 0; for (let j = 0; j < t.J.length; j++) { S += F.cc[i][j]; for (const p of t.P[j]) on(_g1.copy(p).sub(t.J[j]).applyAxisAngle(t.n, S).add(o)); if (j + 1 < t.J.length) o.add(_g4.copy(t.J[j + 1]).sub(t.J[j]).applyAxisAngle(t.n, S)) } })
+    return g
+  }
+  // 站在枝條的 s、臉朝 h：這隻腳的腳踝在哪、腳掌朝哪（obj 座標）
+  settle(F, s, h, o) {
+    const k = this.root.scale.x, br = this.br, c = Math.cos(h), n = Math.sin(h), a = F.ank.x * k, b = F.ank.z * k
+    let d = wrap(h); if (Math.abs(d) > Math.PI / 2) d = wrap(h - Math.PI)
+    const yw = h - d * 0.4 * (1 - ss(Math.abs(d), 0.7, 1.3)), y0 = br.top(s) + F.ank.y * k   // 腳掌盡量跟樹枝垂直（抓得住）
+    let x = s + a * c + b * n, z = (br.z?.(s) ?? 0) - a * n + b * c, y = y0
+    if (br.r && br.r < 0.12 * F.Lv) { x = s + Math.sign(F.ank.x) * 0.13 * F.Lv * k * (c >= 0 ? 1 : -1); z = br.z?.(x) ?? 0; y = br.top(x) + F.ank.y * k }   // 很細的草莖：兩隻腳一前一後都抓在莖上
+    else if (br.z && br.side && Math.abs(d) < 1.2) z = lerp(z, br.z(x), 0.55)   // 往樹枝正上方靠
+    o.q.setFromAxisAngle(_up, yw)
+    const sl = (br.top(x + 0.02) - br.top(x - 0.02)) / 0.04; if (Math.abs(sl) > 0.01) o.q.premultiply(_qw.setFromUnitVectors(_up, _p.set(-sl, 1, 0).normalize()))   // 樹枝斜的：腳掌跟著斜
+    if (this.gap && F.g.pad.length) {
+      for (let i = 0; i < 4; i++) { let g = 9; for (const q of F.g.pad) { _p.copy(q).multiplyScalar(k).applyQuaternion(o.q); g = Math.min(g, this.gap(x + _p.x, y + _p.y, z + _p.z)) } y += clamp(-(g + this.pen), -0.08, 0.05) }   // 腳掌剛好壓進樹皮一點點
+      this.curl(F, k, x, y, z, o.q, o.c)
+    }
+    o.p.set(x, y, z); o.y = y - y0; return o
+  }
+  /* 每格最後呼叫（身體、root、lift 都擺好之後） */
+  pose(dt) {
+    const { root, lift, inner, hp } = this, k = root.scale.x, h = root.rotation.y, [fl, fr] = this.feet
+    if (hp.hopping) {
+      if (!this.fly) {
+        if (!this.ready) for (const F of this.feet) this.settle(F, hp.s0, h, F.b)
+        this.fly = this.ready = true; for (const F of this.feet) { F.a.p.copy(F.b.p); F.a.q.copy(F.b.q); F.a.y = F.b.y; F.b.c.forEach((q, i) => q.forEach((v, j) => { F.a.c[i][j] = v })); this.settle(F, hp.s1, hp.wantH, F.b) }
+        const c = Math.cos(hp.wantH); this.first = (fl.ank.x - fr.ank.x) * c * (hp.s1 - hp.s0) >= 0 ? 0 : 1   // 靠前進方向那隻腳先動
+      }
+    } else {
+      if (this.fly) { this.fly = false; this.ps = hp.s; this.ph = hp.wantH }
+      if (!this.ready || this.sc !== k || Math.abs(hp.s - this.ps) > 0.015 || Math.abs(wrap(hp.wantH - this.ph)) > 0.02) { this.ready = true; this.ps = hp.s; this.ph = hp.wantH; for (const F of this.feet) this.settle(F, hp.s, hp.wantH, F.b) }
+    }
+    this.sc = k
+    const u = this.fly ? hp.k : 1, e = ss(u), ym = (fl.b.y + fr.b.y) / 2
+    lift.position.y += (this.fly ? lerp((fl.a.y + fr.a.y) / 2, ym, e) : ym) / k
+    // T：休息座標 → obj 座標
+    const T = () => { root.updateMatrix(); lift.updateMatrix(); inner.updateMatrix(); _T.multiplyMatrices(root.matrix, lift.matrix).multiply(inner.matrix).multiply(this.i1); _iv.copy(_T).invert(); _qr.copy(root.quaternion).multiply(lift.quaternion).invert() }
+    T()
+    for (const F of this.feet) { _p.copy(F.th.position); _g1.copy(F.vl); _qb.identity(); for (const b of F.up) { _p.multiply(b.scale).applyQuaternion(b.quaternion).add(b.position); _g1.multiply(b.scale).applyQuaternion(b.quaternion).add(b.position); _qb.premultiply(b.quaternion) } F.H = (F.H ?? V()).copy(_p).applyQuaternion(this.iq).add(this.ip); F.Hv = (F.Hv ?? V()).copy(_g1).applyQuaternion(this.iq).add(this.ip); (F.qp ??= Qn()).copy(this.iq).multiply(_qb) }
+    if (!this.fly) {   // 站著：腿搆不到就把身體放低一點點
+      let need = 0; for (const F of this.feet) { _p.copy(F.b.p).applyMatrix4(_iv); const x = _p.x - F.H.x, z = _p.z - F.H.z; need = Math.max(need, F.H.y - _p.y - Math.sqrt(Math.max((0.997 * F.L) ** 2 - x * x - z * z, (0.3 * F.L) ** 2))) }
+      if (need > 0) { lift.position.y -= Math.min(need, 0.3 * this.L); T() }
+    }
+    for (const F of this.feet) {
+      const P = F.pos, Q = F.qo; let wa = 0, wb = 1
+      if (!this.fly) { P.copy(F.b.p); Q.copy(F.b.q) }
+      else {
+        const lead = F.li === this.first, sw = ss(u, 0.3, 0.72); wa = lead ? 1 - ss(u, 0.07, 0.30) : 1 - ss(u, 0.10, 0.34); wb = lead ? ss(u, 0.50, 0.90) : ss(u, 0.56, 0.97)
+        // 空中：收在肚子下面，先往後、再往前伸
+        P.copy(F.v0).multiplyScalar(0.60); P.z += F.Lv * lerp(-0.24, 0.20, sw); P.add(F.Hv).applyMatrix4(_T)
+        Q.copy(_qr).invert().multiply(_qw.setFromAxisAngle(XAX, lerp(0.95, -0.2, sw)))
+        if (u < 0.5) { P.lerp(F.a.p, wa); Q.slerp(F.a.q, wa) } else { P.lerp(F.b.p, wb); Q.slerp(F.b.q, wb) }
+      }
+      const wt = clamp(1 - wa - wb, 0, 1); const cu = wt * lerp(-0.2, 0.62, ss(wt, 0.45, 1)); F.toe.forEach((ch, i) => ch.forEach((s, j) => { const a = F.cc[i][j] = F.a.c[i][j] * wa + F.b.c[i][j] * wb + cu; s.b.quaternion.copy(s.b.userData.rest).multiply(_qw.setFromAxisAngle(s.ax, a)) }))   // 腳趾：抓著的樣子 → 先張開 → 空中收起 → 張開 → 新的地方抓住
+      if (this.fly && this.gap) { const g = this.clear(F, k, P, Q); if (g < -this.pen) P.y += Math.min(-this.pen - g, 0.5 * F.Lv * k) }   // 不可以穿過樹枝：抬高一點
+      const H = F.H; _p.copy(P).applyMatrix4(_iv); _qw.copy(_qr).multiply(Q)   // 換回休息座標
+      const D0 = _d.subVectors(_p, H).length(), un = _u.copy(_d).multiplyScalar(1 / Math.max(D0, 1e-6)), D = clamp(D0, Math.abs(F.L1 - F.L2) * 1.02 + 1e-6, (this.fly ? 0.985 : 0.9995) * F.L)
+      const bk = _b.set(F.splay, 0, -1); bk.addScaledVector(un, -bk.dot(un)).normalize()
+      const x = (F.L1 * F.L1 - F.L2 * F.L2 + D * D) / (2 * D), y = Math.sqrt(Math.max(F.L1 * F.L1 - x * x, 0)); _k.copy(un).multiplyScalar(x).addScaledVector(bk, y)
+      const a1 = _e.copy(_k).normalize(), a2 = _f.copy(un).multiplyScalar(D).sub(_k).normalize(); _n.crossVectors(bk, un).normalize()
+      const Q1 = basisQ(a1, _n, _q1).multiply(F.c1), Q2 = basisQ(a2, _n, _q2).multiply(F.c2)
+      F.th.quaternion.copy(F.qp).invert().multiply(Q1); F.sh.quaternion.copy(_q3.copy(Q1).invert().multiply(Q2)); F.ft.quaternion.copy(_q3.copy(Q2).invert().multiply(_q4.copy(_qw).multiply(F.qft)))
+      F.miss = D0 - D
+    }
+  }
+}
+
+/* ---------- 划水（花嘴鴨倒立）：腳掌的位置、方向都不動，中間看得到的關節翻到尾巴那一側（真的鳥只會往後彎；跟 UE 版一樣） ---------- */
+const _h0 = V(), _h1 = V(), _h2 = V(), _h3 = V(), _h4 = V(), _hq = Qn(), _hp = Qn(), _hw = Qn(), _hf = Qn()
+export function hockBack(rig, sd) {
+  const B = rig.bones, T = B['thigh' + sd], K = B['shin' + sd], F = B['foot' + sd]; if (!T || !K || !F || !B.tail) return
+  B.body.updateWorldMatrix(true, true)
+  const h = T.getWorldPosition(_h0), q = K.getWorldPosition(_h1), a = F.getWorldPosition(_h2), u = _h3.subVectors(a, h).normalize(); F.getWorldQuaternion(_hf)
+  const m = _h4.subVectors(q, h), pr = m.clone().addScaledVector(u, -m.dot(u)), back = B.tail.getWorldPosition(V()).sub(h); back.addScaledVector(u, -back.dot(u))
+  if (pr.dot(back) >= 0) return   // 本來就在後面
+  const d1 = m.clone().normalize(), d2 = V().subVectors(a, q).normalize(); q.addScaledVector(pr, -2)   // 對著「腿根到腳踝」那條線翻過去，兩段的長度不變
+  const aim = (b, from, to) => { b.getWorldQuaternion(_hw); b.parent.getWorldQuaternion(_hp).invert(); b.quaternion.copy(_hp.multiply(_hq.setFromUnitVectors(from, to)).multiply(_hw)); b.updateWorldMatrix(false, true) }
+  aim(T, d1, V().subVectors(q, h).normalize()); K.updateWorldMatrix(true, true)
+  aim(K, V().subVectors(F.getWorldPosition(V()), K.getWorldPosition(V())).normalize(), V().subVectors(a, K.getWorldPosition(V())).normalize())
+  F.quaternion.copy(F.parent.getWorldQuaternion(_hp).invert().multiply(_hf))
+}

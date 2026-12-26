@@ -10,7 +10,7 @@ import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js'
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js'
 import { ripple } from './structures.js'
 import { fixBill, BILL_FIX as BILL_SHAPE } from './billfix.js'
-import { Gait, HopGait, gaitFor, hopFor, lawStep } from './birdgait.js'
+import { Gait, HopGait, PerchLegs, gaitFor, hopFor, perchFor, lawStep, hockBack } from './birdgait.js'
 import { FishSchool, fishGeo, fishMat } from './fish.js'
 import { FIG_FORCED, BURROW } from './layout.js'
 import { canopyGeometry, leafify, barkify, leafCardGeometry, leafCardMaterial } from './fju-foliage.js'
@@ -361,7 +361,7 @@ export function ensureModel(n) {
     pr = loader().loadAsync(`models/birds/${n}.glb?v=${VER}`).then(async (g) => {
       // 2026-11-20 卡頓：fixWinding 一個模型要算 100～500 ms，以前在遊戲進行中直接算＝畫面卡住。改到背景執行緒算（fixWindingAsync）
       const ms = []; g.scene.traverse((o) => { if (o.isMesh) ms.push(o) })
-      for (const o of ms) { cutBridges(o); await fixWindingAsync(o.geometry); await new Promise((r) => setTimeout(r, 0)) }
+      for (const o of ms) { cutBridges(o); if (!o.userData.wind && !o.parent?.userData.wind) await fixWindingAsync(o.geometry); await new Promise((r) => setTimeout(r, 0)) }   // wind＝面的方向本來就對，不要再翻（2026-12-26 黃嘴角鴞脖子那圈被翻反，轉頭時看穿到天空）
       // Tripo 生成的羽色太鮮豔的，載入時壓暗（紫嘯鶇真實是深藍黑、只有光澤是亮藍）
       const k = TINT[n.replace('-fly', '')]
       if (k) g.scene.traverse((o) => { if (o.isMesh) { o.material = o.material.clone(); o.material.color.multiplyScalar(k) } })
@@ -1311,7 +1311,7 @@ function groundTripo(env, cfg) {
     const par = root.parent; if (!par || !skin) return
     if (!FF.stem) {
       // 2026-11-18 ChatGPT 審 #74（P2）：白色直棍像吸管 → 細的淡綠水草莖，微微彎（單位長度的管子，長度用 y 縮放）＋頂端一片小嫩葉（另一個網格，不跟著縮放）
-      const cv = new THREE.QuadraticBezierCurve3(V(0, 0, 0), V(0.06, 0.5, 0), V(0, 1, 0))
+      const cv = new THREE.QuadraticBezierCurve3(V(0, 0, 0), V(r.bones.neck5 ? 0.012 : 0.06, 0.5, 0), V(0, 1, 0))   // 握在拳頭裡的（新的腿）幾乎是直的，才會穿過拳頭中間
       const g = new THREE.TubeGeometry(cv, 8, 0.0035, 5, false), pa = g.attributes.position, col = new Float32Array(pa.count * 3)
       for (let i = 0; i < pa.count; i++) { const y = pa.getY(i); col[i * 3] = lerp(0.72, 0.42, y); col[i * 3 + 1] = lerp(0.8, 0.62, y); col[i * 3 + 2] = lerp(0.55, 0.24, y) }
       g.setAttribute('color', new THREE.BufferAttribute(col, 3))
@@ -1328,7 +1328,10 @@ function groundTripo(env, cfg) {
     if (!st) return
     const tip = c.billTip, k = cfg.H / 0.3
     let base, top
-    if (st.inBill) {   // 叼在嘴裡：莖的上端在嘴尖，往下垂進水裡
+    if (st.hang != null) {   // 新的腿：先從嘴尖垂進水裡 → 腳握住（草穿過拳頭、下面露出一小段）→ 最後一段吞進嘴裡
+      const F = gt.feet[st.foot === 'L' ? 0 : 1], s = gt.s * gt.k, g = par.localToWorld(V(0, -0.038, 0.058).multiplyScalar(s).applyQuaternion(F.qo).add(F.pos))
+      top = tip.clone(); g.addScaledVector(_d.subVectors(g, top).normalize(), 0.045 * s); base = g.lerp(_hd.set(0, -st.len * k * 0.85, 0).add(tip), st.hang).lerp(top, st.gone * 0.98)
+    } else if (st.inBill) {   // 叼在嘴裡：莖的上端在嘴尖，往下垂進水裡
       top = tip.clone(); base = tip.clone().add(_hd.set(0, -st.len * k * 0.85, 0))
     } else {
       // 握在腳裡（P1）：莖的下端卡在兩根相鄰腳趾（末節離得最近的兩根）中段的 V 形夾縫裡；上端一直接到嘴尖（不會浮在嘴下面）
@@ -1415,7 +1418,7 @@ function groundTripo(env, cfg) {
     // 2026-11-11 cfg.feed：長脖子的鳥低頭覓食的姿勢（跟 show 同一種回傳值；沒有展示在演才用）。使用者：琵鷺、紅鶴低頭時身體往下彎、脖子動得很怪
     // ——原本只有「身體前傾＋整條脖子一起轉」，S 形的長脖子根本伸不到水面
     if (HC) lean = neck = head = 0   // 跳的鳥：啄、看、跳的姿勢都由 gt.body 給，這裡只留表演的
-    const ex = (cfg.show ? cfg.show({ c, n, t, dt, w, acts, root, r, cfg }) : null) ?? (cfg.feed ? cfg.feed({ c, n, kk, t }) : null)
+    const ex = (cfg.show ? cfg.show({ c, n, t, dt, w, acts, root, r, cfg }) : null) ?? (cfg.feed ? cfg.feed({ c, n, kk, t, fist: !!gt && !!r.bones.neck5 }) : null)
     if (ex) { lean = ex.lean ?? lean; neck = ex.neck ?? neck; head = ex.head ?? head; reach = ex.reach ?? reach; rate = ex.rate ?? rate }
     // 跑（被人嚇到逃跑，速度是走路的好幾倍）：身體前傾、脖子往前伸；腳改用跑步循環（下面）
     const baseV = cfg.walk?.speed ?? 0.16
@@ -1455,8 +1458,10 @@ function groundTripo(env, cfg) {
       }
     } else {
       r.turn('body', LAT, -c.lean - (cfg.swim ? 0.08 : 0) + 0.02 * Math.sin(t * 1.3)); r.turn('body', FWD, roll)
-      r.turn('neck', LAT, -c.neck * 0.8); r.turn('neck', AX.y, c.yaw * 0.5 + c.sway)
-      r.stretch('head', c.reach)
+      if (NKC.length > 3) {   // 紫水雞（2026-12-26 換成 UE 那隻的腿和脖子）：脖子五節，低頭每一節分著彎，轉頭靠上面那幾節
+        const m = NKC.length; NKC.forEach((b, i) => { r.turn(b, LAT, -c.neck * 0.8 / m); r.turn(b, AX.y, (c.yaw * 0.5 + c.sway) * 2 * (i + 0.5) / (m * m)) })
+        for (const b of [...NKC.slice(1), 'head']) r.stretch(b, c.reach)
+      } else { r.turn('neck', LAT, -c.neck * 0.8); r.turn('neck', AX.y, c.yaw * 0.5 + c.sway); r.stretch('head', c.reach) }
     }
     if (gt) {   // 走路時頭一步一點（停住→往前送，脖子每一節分著彎、頭保持水平）；轉彎時頭先轉過去
       if (gt.neck) NKC.concat('head').forEach((b, i) => r.turn(b, LAT, -gt.neck.at(i, gt.nod)))
@@ -1601,10 +1606,16 @@ function groundTripo(env, cfg) {
       const jy = c.jy ?? 0, off = {}, fx = Math.sin(w.h), fz = Math.cos(w.h)
       for (const q of ['L', 'R']) {
         const o = ex?.legs?.[q]; if (o) off[q] = V(fx * (o.f ?? 0), o.u ?? 0, fz * (o.f ?? 0))   // 站著時把那隻腳抬起來（蛇鷲踢蛇）
-        const b = ex?.toBill?.[q]; if (b && c.billTip && root.parent) { const F = gt.feet[q === 'L' ? 0 : 1], to = root.parent.worldToLocal(_t.copy(c.billTip)); to.y -= b.below ?? 0.06; off[q] = (off[q] ?? V()).add(to.sub(F.plant.p).multiplyScalar(b.w ?? 1)) }   // 抬起的腳往嘴尖伸
+        const b = ex?.toBill?.[q]
+        if (b?.stop != null) {   // 紫水雞拿著草：腳放在「嘴尖往下一段草」的地方；嘴尖用慢慢跟的（咬的時候頭點一下，腳不動）
+          const F = gt.feet[q === 'L' ? 0 : 1], m = q === 'L' ? -1 : 1, s = gt.s * gt.k, A = ex.footRoll?.[q] ?? 0; if (!c.billTip || !b.w) { c.fbt = null; continue }
+          root.updateWorldMatrix(true, false); const bl = root.worldToLocal(_t.copy(c.billTip)); c.fbt = c.fbt ? c.fbt.lerp(bl, 1 - Math.exp(-(b.w < 1 ? 9 : 1.2) * dt)) : bl.clone()
+          const to = root.parent.worldToLocal(root.localToWorld(_t.copy(c.fbt))), up = V(m * Math.cos(A), Math.sin(A), 0).applyAxisAngle(AX.y, w.h), g = V(m * 0.038 * Math.sin(A), -0.038 * Math.cos(A), 0.058).applyAxisAngle(AX.y, w.h)
+          off[q] = to.clone().addScaledVector(up, -b.stop * s).addScaledVector(g, -s).sub(F.plant.p).multiplyScalar(b.w); off[q].y += 0.03 * s * Math.sin(Math.PI * b.w)
+        } else if (b && c.billTip && root.parent) { const F = gt.feet[q === 'L' ? 0 : 1], to = root.parent.worldToLocal(_t.copy(c.billTip)); to.y -= b.below ?? 0.06; off[q] = (off[q] ?? V()).add(to.sub(F.plant.p).multiplyScalar(b.w ?? 1)) }   // 抬起的腳往嘴尖伸
       }
       gt.gy = c.gy
-      gt.pose(dt, { hang: root.userData.landPos ? 0 : jy > 0.03 ? Math.min(jy, 0.05 * cfg.H) : null, off, tilt: ex?.footUp, grip: ex?.grip, busy: !!ex, jy })
+      gt.pose(dt, { hang: root.userData.landPos ? 0 : jy > 0.03 ? Math.min(jy, 0.05 * cfg.H) : null, off, tilt: ex?.footUp, roll: ex?.footRoll, fist: ex?.fist, grip: ex?.grip, busy: !!ex, jy })
     }
     // 山鷸的頭：要等整隻鳥這一格的位置擺好之後才能釘（以前在擺位置前釘，頭永遠慢一格，每抬一次腳就上下抖 4～5 mm）。
     // 目標 = 沒搖時頭的位置，扣掉抬腳那一下的身體升起，再低通平滑一下（速度變化不會一頓一頓）
@@ -1649,6 +1660,7 @@ function groundTripo(env, cfg) {
         r.turn('shin' + L.sd, LAT, -1.6 - 0.35 * kick + pk * (PD.sh - PD.a2 * sp))
         r.turn('foot' + L.sd, LAT, 1.2 + 0.3 * kick + pk * (PD.ft + PD.a3 * Math.sin(L.pph + 0.6)))
         curlToes(r, L.toes, 0.6 - 0.4 * kick - pk * (0.5 + 0.5 * Math.cos(L.pph)))
+        if (pk > 0.01) hockBack(r, L.sd)   // 2026-12-26 倒立划水：中間那個關節要朝尾巴那一側彎（以前朝頭、方向反了）
         // 每推一下水，在那隻腳的位置冒一圈小水紋（左右交替）
         const cyc = Math.floor(L.pph / (Math.PI * 2))
         if (pk > 0.8 && cyc !== L.pcyc && r.bones['foot' + L.sd]) { const fp = r.bones['foot' + L.sd].getWorldPosition(_d); ripple(fp.x, fp.z, PD.rip ?? 0.13) }
@@ -1852,11 +1864,12 @@ function perchTripo(env, cfg) {
   const LEG = { tib: 0.05 * ls, tar: 0.031 * ls }, LH = 0.05 * ls, HIPX = 0.022 * ls, HIP_IN = 0.025 * ls   // 髖關節埋進肚子裡
   const [fx, fy, fz] = cfg.feet
   const root = new THREE.Group(), lift = new THREE.Group(), inner = new THREE.Group()
-  r.model.scale.setScalar(k); r.model.position.set(-fx * k, -fy * k + 0.006 * ls, -fz * k)
+  const LG = !!(r.bones.thighL && r.bones.footL)   // 2026-12-26 模型接了真的腿（tools/birdlab/addlegs.mjs，跟 UE 版同一雙）：腳釘在樹枝上，不用程式畫的細腿
+  r.model.scale.setScalar(k); r.model.position.set(-fx * k, LG ? -cfg.sole * k : -fy * k + 0.006 * ls, -fz * k)
   inner.add(r.model); inner.rotation.y = cfg.rotY
   lift.add(inner); root.add(lift)
   const [ca, cb, ct] = cfg.legC ?? [0x4e5a45, 0x56614f, 0x4f5a4a]
-  const legs = [1, -1].map((sx) => {
+  const legs = LG ? [] : [1, -1].map((sx) => {
     const l = makeLeg({ a: LEG.tib, b: LEG.tar, ra: 0.0075 * ls, rb: 0.0042 * ls, ca, cb, bend: 1, x: sx * HIPX })
     birdFoot(l, 0.0042 * ls, 0.022 * ls, ct)
     root.add(l.hip)
@@ -1865,6 +1878,7 @@ function perchTripo(env, cfg) {
   const hp = new Hopper(env, { rest: [2, 7], dur: 0.32, ...cfg.hopper })
   const gl = new Glance([0.5, 1.6], 0.8, 0.3)
   const acts = new Acts({ idle: [4, 2, 5], call: [3, 2, 4], preen: [0.8, 1.5, 3] })
+  const plegs = LG ? new PerchLegs({ root, lift, inner, rig: r, hp, br: env.branch, toes: [toesOf(r, 'L'), toesOf(r, 'R')], grip: cfg.grip }) : null
   const c = { yaw: 0, pitch: 0, call: 0 }, focus = V()
   // 2026-12-05 #6 白頭翁 Alert crest（簡單版，cfg.crestAlert）：停住→頭頂羽毛微豎（crest 骨，tools/rig-bulbul-crest.py）、脖子伸長站直→
   //   頭一下轉向一邊的動靜、再一下轉向另一邊→收冠放鬆。3.2～4.6 s、每隻 20～45 秒一次；被嚇到（flight.js 警戒）立刻結束。?nocrestalert 關
@@ -1894,7 +1908,7 @@ function perchTripo(env, cfg) {
     const k01 = hp.hopping ? hp.k : 1
     const air = hp.hopping ? Math.sin(Math.PI * k01) : 0
     const push = hp.hopping ? Math.max(0, 1 - k01 / 0.25) : 0                      // 剛起跳那一下腿還是直的
-    const land = hp.hopping ? 0 : Math.exp(-hp.landed * 7) * (1 + 0.4 * Math.sin(hp.landed * 22))
+    const land = hp.hopping ? 0 : (LG ? ss(hp.landed, -0.012, 0.045) : 1) * Math.exp(-hp.landed * 7) * (1 + 0.4 * Math.sin(hp.landed * 22))
     const crouch = clamp(0.75 * hp.pre + 0.6 * land, 0, 1)
     c.yaw = damp(c.yaw, ay ?? (acts.name === 'preen' ? 1.2 * acts.sgn : gl.yaw), acts.name === 'preen' ? 6 : 18, dt)
     c.pitch = damp(c.pitch, ay != null ? 0.06 : acts.name === 'preen' ? 0.5 : gl.hp, 18, dt)
@@ -1910,7 +1924,7 @@ function perchTripo(env, cfg) {
     if (CA && A > 1e-3) { r.turn('neck', LAT, (CA.neck ?? 0.14) * A); r.turn('head', LAT, -(CA.neck ?? 0.14) * 0.6 * A) }   // 脖子往上伸、頭補回來（嘴保持水平）
     // 身體：蹲下時壓低、往前傾；起跳時伸直；空中略抬頭
     const h = LH * (1 - 0.42 * crouch + 0.08 * push) - 0.02 * ls * air + 0.004 * ls * A   // 警戒時站高一點
-    lift.position.set(0, h, 0.004 * ls * crouch)
+    lift.position.set(0, LG ? h - LH : h, 0.004 * ls * crouch)   // 真腿的模型腳底在 0，所以只加「比站著高多少」
     lift.rotation.x = 0.28 * crouch - 0.12 * push + 0.08 * air - (CA?.upright ?? 0.08) * A
     // 腳：在地上時腳掌抓在枝頂（root 座標 y=0）；空中往身體收
     const hipY = h + HIP_IN, hipZ = (-0.004 + 0.004 * crouch) * ls
@@ -1924,9 +1938,10 @@ function perchTripo(env, cfg) {
     })
     root.position.set(hp.s, env.branch.top(hp.s) + hp.y, env.branch.z?.(hp.s) ?? 0)
     root.rotation.y = hp.h
+    plegs?.pose(dt)
     focus.set(hp.s, 0.3, 0)
   }
-  return { obj: root, focus, update, hopper: hp, acts }
+  return { obj: root, focus, update, hopper: hp, acts, ...(LG ? { rig: r } : {}) }
 }
 /* ---------- 停枝的鳥：用模型自己的腳（骨頭 thigh → shin → foot） ---------- */
 // 跳的節奏和 perchTripo 一樣，只是腳不另外做：蹲低時大腿往前、小腿往後折、身體跟著降低，空中把腳收起來。
@@ -1977,8 +1992,10 @@ function perchRigged(env, cfg) {
   const acts = new Acts(cfg.acts ?? (cfg.eat ? { idle: [3, 2, 4], call: [1.5, 2, 3], preen: [0.6, 1.5, 3], eat: [3.5, 2.2, 3.2] } : { idle: [4, 2, 5], call: [3, 2, 4], preen: [0.8, 1.5, 3] }))
   // cfg.plant：腳底貼枝。挑出兩隻腳最低的一些頂點（腳掌、腳趾），每格算它們離枝條表面多遠，
   // 把身體慢慢上下調到剛好踩在樹皮上（不同位置的枝條粗細、彎度、鳥的朝向都不一樣，寫死高度一定有的浮有的陷）
-  const sole = cfg.plant ? soleSamples(r) : null, _sv = V()
+  const LG = !cfg.cling && r.bones.thighL && r.bones.footL && perchFor(cfg.name)   // 2026-12-26 腳釘在樹枝上（src/birdgait.js PerchLegs）
+  const sole = cfg.plant && !LG ? soleSamples(r) : null, _sv = V()
   let plantY = 0
+  const plegs = LG ? new PerchLegs({ root, lift, inner, rig: r, hp, br: env.branch, toes, grip: cfg.owlHop ? 0.38 : cfg.grip ?? 0.55 }) : null
   const dv = { on: false, from: V(), to: V(), h: 0 }
   // 2026-11-10 翠鳥抓魚（ChatGPT 給的數字）：每次俯衝約 6 成抓到；抓到 → 叼魚（橫叼、5 公分）飛回枝頭 → 往側下方甩頭摔魚 3 下（每下 0.25 秒）
   // → 把魚轉成頭朝內、仰頭吞（約 1 秒）。抓到後 20–35 秒才再衝、沒抓到 6–12 秒；水裡有一群小魚，影子衝下來會散開
@@ -2275,7 +2292,7 @@ function perchRigged(env, cfg) {
     const k01 = hp.hopping ? hp.k : 1
     const air = hp.hopping ? Math.sin(Math.PI * k01) : 0
     const push = hp.hopping ? Math.max(0, 1 - k01 / 0.25) : 0
-    const land = hp.hopping ? 0 : Math.exp(-hp.landed * 7) * (1 + 0.4 * Math.sin(hp.landed * 22))
+    const land = hp.hopping ? 0 : (plegs ? ss(hp.landed, -0.012, 0.045) : 1) * Math.exp(-hp.landed * 7) * (1 + 0.4 * Math.sin(hp.landed * 22))
     let crouch = clamp(0.75 * hp.pre + 0.6 * land, 0, 1)
     // 翠鳥抓魚：盯著水面 → 頭朝下俯衝進水裡（濺起水波）→ 拍翅飛回原本的枝頭 → 落地一壓
     let dive = null
@@ -2369,7 +2386,7 @@ function perchRigged(env, cfg) {
     root.rotation.y = hp.h
     lift.rotation.x = 0; lift.rotation.z = 0
     if (cfg.rich && !dive) rich(t, dt, crouch, land, air, beat)
-    if (sole && !dive && env.branch.gap) {
+    if (!plegs && sole && !dive && env.branch.gap) {
       // 跳的時候不貼（在空中），落地後馬上貼回去
       root.updateMatrixWorld(true); sole.mesh.skeleton.update()
       // 只看踩在枝條上半部的腳掌、腳趾（離正上方 0.6 個半徑內）：勾過枝條前後緣的趾尖本來就該包住樹皮往下，
@@ -2386,6 +2403,7 @@ function perchRigged(env, cfg) {
       lift.position.y += plantY
     }
     if (dive) { root.position.copy(dive.p); root.rotation.y = dive.head; lift.rotation.x = dive.pitch }
+    if (plegs && !(dive && acts.k > 0.12 && acts.k < 0.9)) plegs.pose(dt)
     focus.set(hp.s, 0.3, 0)
   }
   return { obj: root, focus, update, hopper: hp, acts, get behavior() { return fk?.tag ?? null }, fishing: fk }
@@ -2459,12 +2477,12 @@ function whiteeye(env) {
 }
 // 樹鵲、白頭翁常成對出現：兩隻在同一根枝上
 function treepie(env) {
-  return perchGroup(2, 0.55, -1.2, (blocked) => perchTripo(env, { name: 'treepie-rig', k: 0.82, rotY: Math.PI / 2, lat: V(0, 0, 1), feet: [-0.19, 0.16, 0], leg: 1.15, legC: [0x1c1c1c, 0x222222, 0x1c1c1c], beat: 6,
+  return perchGroup(2, 0.55, -1.2, (blocked) => perchTripo(env, { name: 'treepie-rig', k: 0.82, rotY: Math.PI / 2, lat: V(0, 0, 1), feet: [-0.19, 0.16, 0], sole: 0.054, leg: 1.15, legC: [0x1c1c1c, 0x222222, 0x1c1c1c], beat: 6,
     hopper: { blocked } }))
 }
 function bulbul(env) {
   const crestAlert = env.guide || (globalThis.location && /[?&]nocrestalert/.test(location.search)) ? null : {}   // 2026-12-05 #6 Alert crest（見 perchTripo）
-  return perchGroup(2, 0.32, -0.9, (blocked) => perchTripo(env, { name: 'bulbul-rig', k: 0.42, rotY: Math.PI / 2, lat: V(0, 0, 1), feet: [-0.07, 0.165, 0], leg: 0.86, legC: [0x2c2a26, 0x33302c, 0x2c2a27], beat: 7,
+  return perchGroup(2, 0.32, -0.9, (blocked) => perchTripo(env, { name: 'bulbul-rig', k: 0.42, rotY: Math.PI / 2, lat: V(0, 0, 1), feet: [-0.07, 0.165, 0], sole: 0.0503, leg: 0.86, legC: [0x2c2a26, 0x33302c, 0x2c2a27], beat: 7,
     hopper: { blocked }, crestAlert }))
 }
 
@@ -3305,8 +3323,17 @@ function flamingo(env) {
 function ajacana(env) { return endemicGround('ajacana-rig', 0.29, 0.979, { hop: 0, flick: 0.05, radius: 1.1, speed: 0.09, stride: 0.1 })(env) }
 // 2026-11-18 紫水雞 #74 Foot-held Plant Feeding：長腳趾抓住水草嫩莖、抬腳送到嘴邊，一口一口咬（ChatGPT 規格；真的紫水雞會這樣吃）
 // 0～0.16 低頭從水裡拔起一根莖（叼在嘴上）→ 0.16～0.28 抬起右腳、腳趾握住莖（莖換到腳上）→ 0.28～0.86 腳舉在胸前、頭低下來咬 4 口（莖變短）→ 0.86～1 放下腳
-const footFeedPose = ({ n, kk, t }) => {
+const footFeedPose = ({ n, kk, t, fist }) => {
   if (n !== 'footfeed') return null
+  if (fist) {   // 2026-12-26 換成 UE 那隻的腿：右腳側過來（腳心朝身體中間）握成拳頭，把草直直拿在嘴巴正下方；咬的時候腳不跟著頭上下動。節奏跟原本一樣
+    const up = ss(kk, 0.14, 0.28) * (1 - ss(kk, 0.86, 0.96)), eat = clamp((kk - 0.32) / 0.5, 0, 1), bite = kk > 0.32 && kk < 0.82 ? Math.max(0, Math.sin(eat * Math.PI * 8)) : 0, pluck = kk < 0.16
+    const ate = Math.floor(eat * 4) / 4 + ss((eat * 4) % 1, 0.05, 0.3) / 4, O = globalThis.__ffOver
+    return {
+      lean: pluck ? 0.55 : (O?.lean ?? 0.2) * up, neck: pluck ? 0.85 * ss(kk, 0, 0.06) : up * ((O?.neck ?? 0.75) + 0.12 * bite), head: pluck ? -0.1 : up * ((O?.head ?? -0.05) + 0.1 * bite), rate: pluck ? 8 : 10,
+      toBill: { R: { stop: lerp(0.2, 0.075, ate), w: up } }, footRoll: { R: 1.22 * up }, fist: { R: ss(kk, 0.24, 0.3) * (1 - ss(kk, 0.86, 0.91)) },
+      stem: kk < 0.06 || kk > 0.89 ? null : { foot: 'R', len: 0.2, hang: 1 - ss(kk, 0.21, 0.29), gone: ss(kk, 0.83, 0.88) },
+    }
+  }
   const O = globalThis.__ffOver   // 測試用：調姿勢參數
   const up = ss(kk, 0.14, 0.28) * (1 - ss(kk, 0.86, 0.96)), bitesK = clamp((kk - 0.32) / 0.5, 0, 1), bite = kk > 0.32 && kk < 0.82 ? Math.max(0, Math.sin(bitesK * Math.PI * 8)) : 0
   const len = kk < 0.32 ? 0.2 : lerp(0.2, 0.06, Math.floor(bitesK * 4) / 4 + ss((bitesK * 4) % 1, 0.4, 0.6) / 4)
@@ -3685,6 +3712,24 @@ const limb = {
   radius: (x) => lerp(0.11, 0.038, clamp(x / 2.95, 0, 1)) + 0.1 * Math.exp(-Math.max(x, 0) / 0.32),
   z: (x) => 0.03 * Math.sin(x * 2.1 + 0.5) * ss(x, 0.3, 1),
 }
+// 枝條真正的表面：每一圈都垂直於枝條的走向，靠近樹幹那段斜到 40 度，用「中心＋半徑」會低估 3～4 公分（腳陷進樹皮）。先做成表，之後查表就好
+const LX0 = -0.24, LDX = 0.02
+let limbTab = null
+function limbAt(x, o) {
+  if (!limbTab) { limbTab = []; for (let i = 0; i <= 159; i++) { const u = LX0 + i * LDX; limbTab.push([limb.center(u), limb.z(u), limb.radius(u)]) } }
+  const f = clamp((x - LX0) / LDX, 0, 158.999), i = Math.floor(f), a = limbTab[i], b = limbTab[i + 1], k = f - i
+  o.c = a[0] + (b[0] - a[0]) * k; o.z = a[1] + (b[1] - a[1]) * k; o.r = a[2] + (b[2] - a[2]) * k; o.m = (b[0] - a[0]) / LDX; return o
+}
+const _la = {}
+function limbGap(x, y, z) {   // 點到枝條表面的距離：正的在外面、負的陷進去
+  let u = x; for (let i = 0; i < 3; i++) { limbAt(u, _la); u -= ((u - x) + (_la.c - y) * _la.m) / (1 + _la.m * _la.m) }
+  limbAt(u, _la); return Math.hypot(x - u, y - _la.c, z - _la.z) - _la.r
+}
+function limbTop(x) {   // 枝條正上方那條線的高度
+  limbAt(x, _la); const c = _la.c, z = _la.z, w = Math.sqrt(1 + _la.m * _la.m); let y = c + _la.r * w
+  for (let i = 0; i < 3; i++) y -= limbGap(x, y, z) * w
+  return y
+}
 const barkPaint = (o, u, s, c, p) => o.copy(tmp.set(BARK)).multiplyScalar(0.85 + 0.25 * ss(s, -0.6, 0.8))
 // 沿 [[x, y, z, r], ...] 長一根逐漸變細的枝
 function bough(pts) {
@@ -3860,9 +3905,9 @@ export function placeAnimal(def, { strict = false } = {}) {
     // 枝條表面的高度（obj 座標，s = 樹的 x - len）
     // z(s)：枝條中心左右微微彎（limb.z），鳥要站在正上方，不然會偏到枝條側面、腳踩空
     env.branch = { min: -len * 0.8, max: -0.18,   // max：2026-11-09 以前 0.15 超出枝條末端，鳥站在葉團上、腳踩空（藍鵲）
-      top: (s) => limb.center(s + len) + limb.radius(s + len) - y, z: (s) => limb.z(s + len),
+      top: (s) => limbTop(s + len) - y, z: (s) => limb.z(s + len),
       // 點（obj 座標）到枝條表面的距離：正的是浮在外面、負的是陷進去
-      gap: (px, py, pz) => { const x = px + len; return Math.hypot(py - (limb.center(x) - y), pz - limb.z(x)) - limb.radius(x) },
+      gap: (px, py, pz) => limbGap(px + len, py + y, pz),
       side: (px, pz) => { const x = px + len; return Math.abs(pz - limb.z(x)) / limb.radius(x) } }   // 離枝條正上方多遠（半徑的倍數）
     env.waterLocal = waterY - gy - y   // 水面在 obj 座標的高度（翠鳥俯衝用）
     target.set(x, 3.6, z)
@@ -3883,7 +3928,7 @@ export function placeAnimal(def, { strict = false } = {}) {
     obj.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(u, up, V().crossVectors(u, up)))
     env.toCam = toCam.clone().applyQuaternion(obj.quaternion.clone().invert())
     const L = def.figLen, k = def.figSlope ?? 0
-    env.branch = { min: -L, max: L, lock: true, top: (s) => s * k, z: () => 0, gap: (px, py) => py - px * k, side: () => 0 }
+    env.branch = { min: -L, max: L, lock: true, top: (s) => s * k, z: () => 0, gap: (px, py) => py - px * k, side: () => 0, r: 0.05 }
     target.set(x, 0, z)
     dist = 3.6; camH = def.figCamH ?? -1.6
   } else if (def.perch === 'sacred') {
@@ -3947,7 +3992,7 @@ export function placeAnimal(def, { strict = false } = {}) {
     st0.add(nest)
     obj.position.set(0.12, H + 0.004, 0); st.add(obj)
     env.toCam = lc.clone()
-    env.branch = { min: -0.004, max: 0.004, lock: true, top: () => 0, z: () => 0, gap: (px, py) => py, side: () => 0 }
+    env.branch = { min: -0.004, max: 0.004, lock: true, top: () => 0, z: () => 0, gap: (px, py) => py, side: () => 0, r: 0.003 }
     env.sway = (t) => { st.rotation.z = 0.035 * Math.sin(t * 1.3) + 0.015 * Math.sin(t * 3.1 + 1); st.rotation.x = 0.025 * Math.sin(t * 1.7 + 2) }
     target.set(x, H * 0.8, z)
     dist = 3.2; camH = 1.25
