@@ -7,6 +7,7 @@ import { rigged, AX, hasModel, REAL_CM, nestBird } from '../birds.js'
 import { HIDES } from '../east.js'
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js'
 import { savNest } from '../savanna.js'
+import { CraneFlight } from '../crane.js'
 // 2026-11-11 使用者：躲在觀察屋裡，鳥不會飛走（Threads 回饋：宣傳文寫了「躲在賞鳥屋裡鳥不會跑」，以前觀察屋只是一棟房子）。
 // 觀察屋 6×3.2 m、正面朝 look；玩家在屋裡（各邊多 0.4 m，含門口）＝鳥看不到人，不會警戒
 const inHide = (P) => HIDES.some((h) => { const a = Math.atan2(h.look[0] - h.x, h.look[1] - h.z), dx = P.x - h.x, dz = P.z - h.z, lz = dx * Math.sin(a) + dz * Math.cos(a), lx = dx * Math.cos(a) - dz * Math.sin(a); return Math.abs(lx) < h.w / 2 + 0.4 && Math.abs(lz) < h.d / 2 + 0.4 })
@@ -128,7 +129,7 @@ export const ESCAPE = {
   // 2026-11-17 使用者「非洲都沒鳥」：這五種站的地方離步道 9～12 m，以前驚飛距離 11～13 m → 走在步道上就把牠們全部嚇跑（跑步經過更是直接飛走）。
   // 改成步道上走路不會驚動（r 7～8）；離開步道走進草原靠近才會跑、再靠近才飛
   sbstork: { r: 8, run: 2, fly: { speed: 8, hz: 1.8, style: 'glide', k: 2.8 } },   // 2026-11-17 三角洲四種
-  bccrane: { r: 7.5, run: 2, fly: { speed: 9, hz: 2.4, style: 'flap', k: 1.95 } },
+  bccrane: { r: 5.2, pair: true, fly: { speed: 9 } },   // 2026-12-26 整隻重做：跳舞和飛是同一隻、同一副骨架（crane.js CraneFlight），不先跑、直接兩隻一起起飛；步道上走路（9 m 外）不會驚動
   ahoopoe: { r: 5, fly: { speed: 7, hz: 6, style: 'flap', k: 0.4 } },
   yhornbill: { r: 5.5, nest: [30, 70], fly: { speed: 6, hz: 5, style: 'flap', k: 0.76 } },   // nest：每隔幾秒飛去樹洞餵食一次（savanna.js savNest）
   secretarybird: { r: 8, run: 3, fly: { speed: 8, hz: 1.8, style: 'glide', k: 2.6 } },   // 2026-11-16 蛇鷲：先跑開（很會跑），逼近才起飛滑翔
@@ -241,7 +242,7 @@ export function createFlight(world, player) {
     if (!esc || b.pending || units.some((u) => u.b === b)) return
     const ms = membersOf(b).map((m) => {
       const s = { m, mode: 'perch', home: V(), from: V(), curve: null, len: 0, dist: 0, t: 0, wait: 0, delay: 0, head: 0, roll: 0, pitch: 0, phase: Math.random() * 6, act: '' }
-      if (esc.fly) {
+      if (esc.fly && !esc.pair) {
         m.obj.updateMatrixWorld(true)
         _box.setFromObject(m.obj)
         const f = makeFlier(b.def.id, _box.getSize(_v).y)
@@ -250,11 +251,11 @@ export function createFlight(world, player) {
       }
       // 原本的 update：perch 以外都不跑（停在原地、不再動）
       const orig = m.update
-      m.update = (t, dt) => { if (s.mode === 'perch' || s.mode === 'flee') orig(t, dt) }
+      m.update = (t, dt) => { if (s.mode === 'perch' || s.mode === 'flee' || (esc.pair && s.mode === 'wait')) orig(t, dt) }
       m.flight = s
       return s
     })
-    units.push({ b, esc, ms, alarm: 0, calm: 0, state: 'home', home: b.target.clone(), base: { ...b.def } })
+    units.push({ b, esc, ms, alarm: 0, calm: 0, state: 'home', home: b.target.clone(), base: { ...b.def }, pair: esc.pair ? new CraneFlight({ ground: terrainHeight, obst: colliders, solid: xgSolid }) : null })
     if (esc.colony && b.def.colonySpots?.length) addColony(b, esc)
   }
   for (const b of world.birds) addUnit(b)
@@ -322,6 +323,7 @@ export function createFlight(world, player) {
   function flush(u, t, short = false) {
     u.state = 'away'
     const P = world.camera.position
+    if (u.pair) { u.pair.flush(u, P); return }   // 黑冠鶴一對：兩隻的路線一起算
     if (u.esc.fly) {
       for (const s of u.ms) restoreWalker(s)   // 剛剛在跑：起飛前把走路速度還原（落地後照平常走）
       let flock = null
@@ -347,6 +349,9 @@ export function createFlight(world, player) {
     }
   }
   const restoreWalker = (s) => { const w = s.m.walker; if (w && s.mode === 'flee') { w.speed = s.speed0; w.turn = s.turn0; s.mode = 'perch'; s.act = '' } }
+  function settle(u) {   // 飛走的（還沒回來）直接變成「已經站在原位」
+    for (const s of u.ms) { s.mode = 'perch'; s.act = ''; if (s.root) s.root.visible = false; s.m.obj.visible = true } u.state = 'home'; u.leaving = u.trip = false; u.alarm = 0; u.pair?.settle(u)
+  }
   // 跑或游開：目的地在背離玩家的方向 2～3 公尺（游泳的要在開闊水面）；會飛的地上鳥沒有 run/swim 就用跳的（走路速度 2.5 倍）
   function fleeOnGround(u, s) {
     const m = s.m, w = m.walker
@@ -2340,6 +2345,7 @@ export function createFlight(world, player) {
     const mult = hidden ? 0 : sneak ? 0.5 : speed > 6 ? 1.5 : speed > 0.6 ? 1 : 0.7
     for (const u of units) {
       if (u.b.absent) continue   // 這個時段不在（main.js presence）
+      if (u.leaving && !u.b.leaving && u.ms.every((s) => s.mode === 'away')) settle(u)   // 2026-12-26 時段到了飛走、下次出現時玩家在 130 公尺外（presence.js 直接顯示，不飛進來）：站回原位。以前少了這一步，那隻鳥會像雕像一樣定住、不怕人、也拍不到
       if (u.ms[0]?.nest?.on || u.ms[0]?.disp?.on || u.ms[0]?.dig?.on || u.ms[0]?.hunt?.on || u.ms[0]?.song?.on) continue   // 正在樹洞餵食／展示飛行（nestTick、displayTick 管）
       if (u.state === 'home') {
         // 自己出巢覓食（ESCAPE.sortie）：沒在警戒時倒數，時間到就照驚飛那一套從岩面朝外（穿過水簾）飛出去，在遠處待一陣子再飛回巢
@@ -2369,6 +2375,8 @@ export function createFlight(world, player) {
         u.calm = d > u.esc.r * mult * 1.3 ? u.calm + dt : 0
         for (const s of u.ms) { if (s.m.walker && !s.m.walker.goal && u.calm < 1.5) fleeOnGround(u, s); s.act = 'run' }
         if (u.calm > 4) { for (const s of u.ms) restoreWalker(s); u.state = 'home'; u.alarm = 0 }
+      } else if (u.pair) {
+        if (u.pair.step(u, dt, P, world.camera.getWorldDirection(_w))) { u.state = 'home'; u.trip = false }
       } else if (u.esc.fly) {
         for (const s of u.ms) if (s.mode !== 'perch') flyStep(u, s, t, dt)
         if (u.ms.every((s) => s.mode === 'perch')) { u.state = 'home'; u.trip = false }
@@ -2395,6 +2403,7 @@ export function createFlight(world, player) {
     const s = m.flight
     if (!s) return { obj: m.obj, act: m.acts?.name ?? '' }
     if (s.mode === 'away' || (s.mode === 'wait' && !m.obj.visible)) return null
+    if (m.crane) return !m.obj.visible ? null : { obj: m.obj, act: s.mode === 'out' || s.mode === 'back' ? s.act : m.acts.name }   // 黑冠鶴：飛的也是同一隻
     if (s.nut?.sit.visible) return { obj: s.nut.sit, act: s.nut.tag || 'look' }   // 2026-11-18 茶腹鳾在神木上
     if (s.song?.on) return { obj: s.root, act: s.act || 'songflight' }   // 2026-11-18 小雲雀鳴唱飛行
     if (s.hunt?.on) { const H = s.hunt; if (H.sit.visible) return { obj: H.sit, act: s.act || 'look' }; return s.root.visible ? { obj: s.root, act: s.act || 'fly' } : null }   // 2026-11-18 貓頭鷹狩獵
@@ -2412,6 +2421,7 @@ export function createFlight(world, player) {
     const u = unitOf(b)
     if (!u?.esc.fly || (u.state !== 'home' && !u.leaving)) return false
     u.leaving = false; u.state = 'away'; u.alarm = 0
+    if (u.pair) { u.pair.arrive(u, world.camera.position, world.camera.getWorldDirection(_w)); return true }
     let flock = null
     for (const s of u.ms) {
       const m = s.m
@@ -2434,6 +2444,7 @@ export function createFlight(world, player) {
   function depart(b) {
     const u = unitOf(b)
     if (!u?.esc.fly || u.state !== 'home') return false
+    if (u.pair && !u.pair.resting(u)) return false   // 正在跳舞：等跳完、兩隻都站著再走（presence 半秒後會再問一次）
     u.leaving = true; flush(u, 0)
     return true
   }

@@ -11,6 +11,7 @@ import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js'
 import { ripple } from './structures.js'
 import { fixBill, BILL_FIX as BILL_SHAPE } from './billfix.js'
 import { Gait, HopGait, NestGait, Stomp, PerchLegs, gaitFor, hopFor, perchFor, lawStep, hockBack } from './birdgait.js'
+import { cranePair } from './crane.js'
 import { FishSchool, fishGeo, fishMat } from './fish.js'
 import { FIG_FORCED, BURROW } from './layout.js'
 import { canopyGeometry, leafify, barkify, leafCardGeometry, leafCardMaterial } from './fju-foliage.js'
@@ -343,10 +344,11 @@ const MODEL_NAMES = ['night-heron-rig', 'barbet-rig', 'bulbul-rig', 'whiteeye2-r
     'flamecrest-rig', 'bushrobin-rig', 'rosefinch-rig', 'yellowtit-rig', 'laughingthrush-rig', 'niltava-rig', 'yuhina-rig', 'sibia-rig', 'goshawk-rig', 'serpenteagle-rig', 'serpenteagle-fly-rig', 'woodowl-rig', 'scopsowl-rig', 'mtscops-rig', 'jacana-rig', 'psnipe-rig', 'woodcock-rig', 'shelduck-rig', 'pheron-rig', 'stilt-rig', 'harrier-rig', 'wbwood2-rig', 'wbwood-rig', 'peregrine-rig', 'blackswift-rig', 'greatgreyowl-rig', 'rnpheasant-rig', 'skylark-rig', 'cisticola-rig', 'nutcracker-rig', 'dipper-rig', 'dipper-fly-rig', 'forktail-rig', 'forktail-fly-rig', 'redstart-rig', 'redstart-fly-rig', 'harlequin-rig', 'harlequin-fly-rig', 'lapwing-fly-rig', 'avocet-rig', 'avocet-fly-rig', 'pratincole-rig', 'pratincole-fly-rig', 'bwkite-rig', 'bwkite-fly-rig', 'shrike-rig', 'shrike-fly-rig',
     'mandarin-rig', 'mandarinf-rig', 'spotbill-rig', 'partridge-rig', 'nuthatch-rig', 'finchbill-rig', 'minivet-rig', 'pitta-rig', 'grassowl-rig',
     'liocichla-rig', 'whitebrow-rig', 'bullfinch-rig', 'barwing-rig', 'islandthrush-rig', 'tit-rig', 'rustylt-rig', 'whitethroat-rig', 'hwamei-rig', 'styan-rig', 'scimitar-rig', 'fulvetta-rig', 'bamboo-rig', 'flowing-rig', 'bushwarbler-rig', 'cupwing-rig', 'shortwing-rig',
-    'shoebill-rig', 'flamingo-rig', 'ajacana-rig', 'rspoonbill-rig', 'sarus-rig', 'gallinule-rig', 'skimmer-fly-rig', 'skimmer-rig', 'redcrowned-rig', 'ruff-rig', 'grebe-rig', 'lapwing-rig', 'secretarybird-rig', 'secretarybird-fly-rig', 'sbstork-rig', 'sbstork-fly-rig', 'bccrane-rig', 'bccrane-wingsonly-rig', 'bccrane-fly-rig', 'ahoopoe-rig', 'ahoopoe-fly-rig', 'yhornbill-rig', 'yhornbill-fly-rig']
+    'shoebill-rig', 'flamingo-rig', 'ajacana-rig', 'rspoonbill-rig', 'sarus-rig', 'gallinule-rig', 'skimmer-fly-rig', 'skimmer-rig', 'redcrowned-rig', 'ruff-rig', 'grebe-rig', 'lapwing-rig', 'secretarybird-rig', 'secretarybird-fly-rig', 'sbstork-rig', 'sbstork-fly-rig', 'bccrane2-rig', 'ahoopoe-rig', 'ahoopoe-fly-rig', 'yhornbill-rig', 'yhornbill-fly-rig']
 MODEL_NAMES.push(...PIT_MODELS.filter((n) => !MODEL_NAMES.includes(n)))   // 2026-12-22 天坑的鳥
 export class MissingModel extends Error { constructor(n) { super('model not loaded: ' + n); this.model = n } }
 let _loader = null, _extra = []
+const MOTION = {}   // 模型檔裡附的動作資料（src/crane.js 用）
 const _loading = new Map(), FAILED = new Set()
 const loader = () => {
   if (!_loader) { _loader = new GLTFLoader(); const D = new DRACOLoader(); D.setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/'); _loader.setDRACOLoader(D) }
@@ -370,6 +372,7 @@ export function ensureModel(n) {
       if (BILL_SHAPE[n]) fixBill(g.scene, BILL_SHAPE[n])   // 2026-12-02 嘴巴修形（src/billfix.js）：黑面琵鷺嘴整支綁頭
       if (!ms.some((o) => o.userData.legs)) cleanFootWeights(g.scene)   // legs＝腿和腳趾的皮膚已經修好、存在模型檔裡（tools/birdlab/bake.mjs），不用再算
       if (WING_SPLIT.has(n)) { g.scene.userData.rigName = n; splitWings(g.scene) }
+      g.scene.traverse((o) => { if (o.userData.crane) { MOTION[n] = o.userData.crane; delete o.userData.crane } })   // 模型檔裡附的動作資料（黑冠鶴）：搬出來，不然每複製一隻就抄一次
       GLB[n] = g.scene
       return true
     }).catch(() => { FAILED.add(n); console.warn('[birds] 沒有模型', n); return false }).finally(() => _loading.delete(n))
@@ -3410,18 +3413,10 @@ function sbstork(env) {
     walk: { radius: 2.4, speed: 0.12 }, swingT: 0.6, lift: 0, knee: [1.0, 1.8], focusY: 0.75,
     acts: { stand: [2, 2, 5], hunt: [5, 3, 6], walk: [3, 99, 99], turn: [1, 99, 99], strike: [1.5, 1.4, 1.4], look: [1.5, 1.5, 3] } })
 }
-// 黑冠鶴：一對，濕草地上踱步、低頭啄（同丹頂鶴）
-// 2026-11-19 #101 Crowned Crane Dance（ChatGPT 規格：雙鳥在濕草地相互靠近，先鞠躬再跳起，張開翅膀短暫拍動，落地轉身繼續展示；先用低幅度跳躍避免模型變形）：
-// 用 craneShow，跳 0.15～0.3 m、不做齊鳴；翅膀拆成獨立網格（splitWings）再張開——11/13 丹頂鶴／赤頸鶴就是因為翅膀拉壞身體才拿掉跳舞
-function bccrane(env) {
-  const show = env.guide || (globalThis.location && /[?&]nocraneshow/.test(location.search)) ? undefined
-    : craneShow(0.3, { call: false, leapMin: 0.15, tagKey: 'bccrane', gap: [30, 60], dur: [12, 18], first: [8, 20], borrow: true })
-  return groundGroup(2, 1.4, (avoid) => groundTripo(env, { name: 'bccrane-rig', H: 1.0, h0: 0.98, ...TRIPO, reach: 0.25, bill: 0.1, show, latIK: true, footFb: true,   // latIK：轉身時踩著的腳會被拉離 6～9 cm（量到）
-    // 2026-11-19 翅膀：Tripo 生成的張翅模型（使用者要求）只拿翅膀、裝在站姿模型肩膀上（ChatGPT V3：整隻換模型會跳變，身體只用站姿那一個）
-    borrowWings: show ? { name: 'bccrane-wingsonly-rig', span: 1.2, flapAx: 'z', amp: 0.3, tipK: 0.6, up: +(globalThis.location?.search.match(/[?&]bwup=([-\d.]+)/)?.[1] ?? 0), ...(globalThis.__bwCfg ?? {}) } : null,
-    walk: { radius: 2.6, speed: 0.14, avoid, turn: 0.45 }, swingT: 0.5, lift: 0.03, knee: [1.0, 1.8], focusY: 0.7,   // 原地轉身慢一點、跨步快一點：轉太快時踩著的腳跟不上（量到浮 2～4 cm）
-    acts: { walk: [4, 99, 99], peck: [3, 1.2, 2.4], stand: [2.5, 2, 5], look: [2.5, 1.5, 3], turn: [1, 99, 99], ...(show ? { show: [0, 999, 999] } : {}) } }))
-}
+// 黑冠鶴：一對，濕草地上找食、互相鞠躬、張翅繞圈、面對面跳起來（64 秒一輪），被嚇到一起起飛
+// 2026-12-26 整隻換成 UE 版那一隻（使用者：「鳥動作修好…去修網頁版」）：以前是站姿模型＋借來的翅膀＋飛行模型三個檔，張翅時看得出是另外裝上去的；
+// 現在一個模型、每根飛羽都有骨頭，站、跳舞、飛都是同一隻（src/crane.js；資料怎麼做的：tools/crane-web/README.txt）
+function bccrane(env) { return cranePair(env, () => rigged('bccrane2-rig').model, MOTION['bccrane2-rig']) }
 // 非洲戴勝：走（不跳），常常停下來把長嘴往土裡探
 // 2026-11-17 招牌行為（使用者：每隻鳥一個特別的行為；戴勝＝「抓蟲瞬間」）：worm 那一套——長嘴戳進裸土、分幾下把甲蟲幼蟲拔出來、甩一甩、往上一拋接住吞下
 function ahoopoe(env) { return endemicGround('ahoopoe-rig', 0.26, 0.66, { hop: 0, flick: 0.15, radius: 1.3, speed: 0.15, stride: 0.06, bob: 0.012,
