@@ -133,7 +133,7 @@ function backLink(ctx) {
 const PARK_ONLY = demoOn() && !/[?&]book=all/.test(location.search)
 const sciKey = (s) => s.toLowerCase().split(' ').slice(0, 2).join(' ')
 const ENTRIES = (() => {
-  const bySci = new Map(BIRDS.map((b) => [sciKey(b.sci), b])), byName = new Map(BIRDS.map((b) => [b.name.replace(/^台/, '臺'), b]))
+  const bySci = new Map(BIRDS.map((b) => [sciKey(b.sci), b])), byName = new Map(BIRDS.map((b) => [(b.zhName ?? b.name).replace(/^台/, '臺'), b]))   // 2026-12-26：要用中文原名（zhName）。英日韓版的 name 已經換成外文，鳳頭蒼鷹、星鴉對不到名錄，被排成 715、716 號，分布和地圖變成烏林鴞、黑雨燕的
   const used = new Set(), hasPlate = new Set(PLATES), has3d = new Set(M3D ?? [])
   const out = TW.map(([no, zh, sci, en, fam, famL, st, end, cons]) => {
     const park = bySci.get(sciKey(sci)) ?? byName.get(zh) ?? null
@@ -142,8 +142,9 @@ const ENTRIES = (() => {
   })
   let no = TW.length
   for (const [region, list] of WORLD) for (const [id, range] of list) {
+    no++   // 2026-12-26：Demo 沒開放的鳥也佔一個號碼。以前跳過不算，後面八種（白鵜鶘、大紅鸛、烏林鴞…）的編號往前擠，分布和地圖變成別種鳥的（range.json 用完整版的編號）
     const park = BIRDS.find((b) => b.id === id); if (!park || used.has(id)) continue
-    used.add(id); no++
+    used.add(id)
     out.push({ no, zh: park.name, sci: park.sci, en: '', region, range, park, plate: hasPlate.has(no) })
   }
   for (const park of BIRDS) if (!used.has(park.id)) out.push({ no: ++no, zh: park.name, sci: park.sci, en: '', region: '其他', range: '', park, plate: false })
