@@ -67,6 +67,27 @@ export function lawStep(w, dt) {
   return step
 }
 
+/* ---------- 看不到的鳥，骨頭不用每格都整理（2026-12-27） ---------- */
+// 一百多種鳥的骨頭有五千多根，佔整個場景三分之一以上；大部分的鳥這一刻都太遠、飛走了、或還沒到出場的時段。
+// 每格整理場景的那一趟（flight.js 把 scene.updateMatrixWorld 包起來）碰到藏著的骨架就跳過，輪流每 30 格才整理一次；
+// 看得到的照舊每格整理；別的程式直接叫某隻鳥重算（走路、起飛、拍照量外框）也照舊
+// 藏著的鳥也可能在移動（飛遠的黑雨燕小到不畫，但還在飛）：量外框（拍照、對焦）之前先把這隻的骨頭整理好，不然框會偏、而且只量一次就記住
+export const LEAN = { on: false, n: 0, k: 0 }
+export function leanBones(model) {
+  const full = THREE.Object3D.prototype.updateMatrixWorld, tops = []
+  model.traverse((o) => { if (o.isBone && !o.parent?.isBone) tops.push(o) })   // 只掛在每副骨架最上面那根
+  for (const o of tops) {
+    const k = LEAN.k++ % 30
+    o.updateMatrixWorld = function (force) {
+      if (LEAN.on && LEAN.n % 30 !== k) for (let p = this; p; p = p.parent) if (!p.visible) return
+      full.call(this, force)
+    }
+  }
+  model.traverse((o) => {
+    if (o.isSkinnedMesh) for (const f of ['computeBoundingBox', 'computeBoundingSphere']) o[f] = function () { if (LEAN.n) for (const b of tops) full.call(b, true); THREE.SkinnedMesh.prototype[f].call(this) }
+  })
+}
+
 /* ---------- 腳的形狀：腳底在哪、腳趾多長（每個模型只量一次；單位＝模型縮放前） ---------- */
 const GEO = new Map(), _v = V()
 function footGeom(name, rig, k) {

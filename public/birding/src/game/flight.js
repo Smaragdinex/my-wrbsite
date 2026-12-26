@@ -8,6 +8,7 @@ import { HIDES } from '../east.js'
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js'
 import { savNest } from '../savanna.js'
 import { CraneFlight } from '../crane.js'
+import { LEAN } from '../birdgait.js'
 // 2026-11-11 使用者：躲在觀察屋裡，鳥不會飛走（Threads 回饋：宣傳文寫了「躲在賞鳥屋裡鳥不會跑」，以前觀察屋只是一棟房子）。
 // 觀察屋 6×3.2 m、正面朝 look；玩家在屋裡（各邊多 0.4 m，含門口）＝鳥看不到人，不會警戒
 const inHide = (P) => HIDES.some((h) => { const a = Math.atan2(h.look[0] - h.x, h.look[1] - h.z), dx = P.x - h.x, dz = P.z - h.z, lz = dx * Math.sin(a) + dz * Math.cos(a), lx = dx * Math.cos(a) - dz * Math.sin(a); return Math.abs(lx) < h.w / 2 + 0.4 && Math.abs(lz) < h.d / 2 + 0.4 })
@@ -171,6 +172,7 @@ function membersOf(b) { return b.built.birds ?? [b.built] }
 export function createFlight(world, player) {
   const { scene } = world
   const units = []   // 一個站點一組
+  { const all = scene.updateMatrixWorld; scene.updateMatrixWorld = function (force) { if (force) return all.call(this, force); LEAN.on = true; LEAN.n++; try { all.call(this) } finally { LEAN.on = false } } }   // 看不到的鳥不用每格整理骨頭（birdgait.js 的 leanBones）
   // 2026-11-11 串流載入：模型還沒載到的鳥（b.pending）先跳過，載到後 main.js 再呼叫 flight.add(b)
   /* ---------- 2026-11-15 黑雨燕一小群（使用者「3 個巢，至少 1 隻一直在瀑布底下和湖上飛，另外兩隻隨機飛或停在巢上」）----------
      第 82 號那隻本身照舊（巢裡坐著、每 45～100 秒自己出去一趟）；另外兩隻是同一筆圖鑑的成員（拍到一樣算黑雨燕）：

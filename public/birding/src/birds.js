@@ -10,7 +10,7 @@ import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js'
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js'
 import { ripple } from './structures.js'
 import { fixBill, BILL_FIX as BILL_SHAPE } from './billfix.js'
-import { Gait, HopGait, NestGait, Stomp, PerchLegs, gaitFor, hopFor, perchFor, lawStep, hockBack } from './birdgait.js'
+import { Gait, HopGait, NestGait, Stomp, PerchLegs, gaitFor, hopFor, perchFor, lawStep, hockBack, leanBones } from './birdgait.js'
 import { cranePair } from './crane.js'
 import { FishSchool, fishGeo, fishMat } from './fish.js'
 import { FIG_FORCED, BURROW } from './layout.js'
@@ -636,6 +636,7 @@ export function rigged(name, { straight = {} } = {}) {
   }
   const about = (c, m) => _M3.makeTranslation(c.x, c.y, c.z).multiply(m).multiply(_M2.makeTranslation(-c.x, -c.y, -c.z))
   const _o = V(), _pq = new THREE.Quaternion()
+  leanBones(model)
   return {
     model, bones,
     reset() { yawAcc = 0; ymAcc = 0; for (const b of Object.values(bones)) { b.quaternion.copy(b.userData.rest); b.position.copy(b.userData.restP) } },
